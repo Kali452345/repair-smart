@@ -2,18 +2,20 @@
 
 namespace Tests\Feature;
 
-// use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
-    /**
-     * A basic test example.
-     */
-    public function test_the_application_returns_a_successful_response(): void
+    public function test_the_public_landing_loads(): void
     {
-        $response = $this->get('/');
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('Repair Smart')
+            ->assertSee('Repair tracking for electronics shops.');
+    }
 
-        $response->assertStatus(200);
+    public function test_the_liveness_endpoint_loads(): void
+    {
+        $this->get('/up')->assertOk();
     }
 }

@@ -1,12 +1,12 @@
 # Local Development
 
-Status **local prerequisites, application environment, and two-role database configured** (F01-03)
+Status **local prerequisites, application environment, two-role database, and PostgreSQL test runner configured** (F01-05)
 
 Last verified **2026-11-10**
 
 Companion [Toolchain baseline](toolchain.md) and [Technical design](technical-design.md)
 
-This document records the local development services installed for this repository, the application environment configured in F01-02, and the two-role PostgreSQL connection configured in F01-03. It does not describe production deployment or the final application configuration.
+This document records the local development services installed for this repository, the application environment configured in F01-02, the two-role PostgreSQL connection configured in F01-03, and the isolated PostgreSQL test runner configured in F01-05. It does not describe production deployment or the final application configuration.
 
 ## Installed toolchain
 
@@ -67,6 +67,7 @@ DB_PORT=5432
 DB_DATABASE=repair_smart_local
 DB_USERNAME=repair_smart_runtime
 DB_PASSWORD=<generated-locally>
+DB_TEST_DATABASE=repair_smart_test
 ```
 
 ```dotenv
@@ -112,6 +113,23 @@ php artisan migrate:fresh --database=pgsql_migration --force
 ```
 
 For incremental migrations after the first setup, use `php artisan migrate --database=pgsql_migration` or the Composer script `composer migrate` with the migration environment exported. Do not run migrations through the runtime connection.
+
+### PostgreSQL test database
+
+PHPUnit uses a separate `repair_smart_test` database with the same migrator/runtime roles. Create or refresh it with:
+
+```shell
+set -a
+. /home/ubuntu/.config/repair-smart/local-db.env
+. /home/ubuntu/.config/repair-smart/migrator-db.env
+set +a
+
+./scripts/setup-test-database.sh
+composer test
+composer lint
+```
+
+`tests/TestCase.php` forces the test database connection so an exported local `DB_DATABASE` cannot redirect tests. A missing PostgreSQL connection fails the suite; it does not fall back to SQLite.
 
 ### Connection check
 

@@ -878,3 +878,75 @@ The only external URL in the compiled CSS is Tailwind's license comment (`https:
 ### Next AI
 
 Start F01-05. Establish Laravel PHPUnit and Pint checks, configure the test environment to use PostgreSQL with the runtime/migrator role shape, and add a PostgreSQL application smoke test that fails on a bad connection instead of silently using SQLite. Add the planned TypeScript strict-check script when the counter runner exists. Do not start CI until F01-06.
+
+## 2026-11-10 F01-05 Set up test runners and style checks
+
+### Worked on
+
+Completed F01-05 only. Configured PHPUnit to use an isolated PostgreSQL test database, added a PostgreSQL connection smoke test and public-entry/liveness coverage, established Pint and Composer test/lint scripts, added reusable test-database setup, and proved a database outage fails the suite instead of falling back to SQLite. TypeScript and browser runners remain deferred to F07-01.
+
+### Changed
+
+- Added `repair_smart_test` as the isolated PostgreSQL test database.
+- Updated `phpunit.xml` to use PostgreSQL and `repair_smart_test` instead of SQLite.
+- Added a `tests/TestCase.php` environment guard so an exported local `DB_DATABASE` cannot redirect tests to the development database.
+- Added `tests/Feature/PostgresConnectionTest.php` to assert the PostgreSQL driver, database name, a successful query, and PostgreSQL 18.6.
+- Updated `tests/Feature/ExampleTest.php` to cover the public landing and `/up` liveness route.
+- Added `scripts/setup-test-database.sh` to create/refresh the test database, apply the same roles, migrate, and grant runtime access.
+- Added Composer `lint` and `format` scripts; `composer test` remains the PHPUnit entry point.
+- Added ADR-013 and updated `docs/testing.md`, `docs/local-development.md`, `docs/toolchain.md`, `docs/verification-and-release.md`, `docs/launch-boundaries.md`, `README.md`, `AGENTS.md`, `logs/progress.md`, and `logs/handoff.md`.
+- Added `DB_TEST_DATABASE=repair_smart_test` to the local-only environment file.
+- Rotated the local runtime database password after a command accidentally printed it to the session log; recorded the incident in `logs/errors.md`, updated the local-only secret, and reran tests.
+
+### Test database and commands
+
+- Test database: `repair_smart_test`.
+- Migrator role: `repair_smart_migrator`; runtime role: `repair_smart_runtime`.
+- `phpunit.xml`: `DB_CONNECTION=pgsql`, `DB_HOST=127.0.0.1`, `DB_PORT=5432`, `DB_DATABASE=repair_smart_test`.
+- `tests/TestCase.php`: forces the same values before boot, so shell-exported local DB settings cannot redirect tests.
+- Setup command:
+  ```shell
+  set -a
+  . /home/ubuntu/.config/repair-smart/local-db.env
+  . /home/ubuntu/.config/repair-smart/migrator-db.env
+  set +a
+  ./scripts/setup-test-database.sh
+  composer test
+  composer lint
+  ```
+- Planned TypeScript commands remain `npm run typecheck`, `npm run test:unit`, and `npm run test:e2e`, introduced with the counter in F07-01.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `./scripts/setup-test-database.sh` | Created/refreshed `repair_smart_test`; roles, migrations, and runtime grants applied |
+| `composer test` | 4 tests, 9 assertions, passed |
+| `php artisan test` | 4 tests, 9 assertions, passed |
+| `vendor/bin/pint --test` | Passed |
+| `composer lint` | Passed |
+| Database-down test (`pg_ctlcluster stop`, then `php artisan test --filter=PostgresConnectionTest`) | Failed with `SQLSTATE[08006]` connection refused against `repair_smart_test`; no SQLite fallback |
+| Database restore (`pg_ctlcluster start`) | Passed; `pg_isready` healthy |
+| `PostgresConnectionTest` | Asserts `pgsql`, `repair_smart_test`, `select 1`, and PostgreSQL 18.6 |
+| Public entry tests | `/` and `/up` return 200 and the landing contains the expected product copy |
+
+### Verification
+
+- PHPUnit runs on PostgreSQL and cannot silently use SQLite.
+- A stopped PostgreSQL cluster fails the test with a connection error.
+- The test database is isolated from `repair_smart_local`.
+- Pint passes and Composer test/lint scripts work.
+- The test database setup script is idempotent and reusable by CI.
+- TypeScript/browser runners are not configured yet and are explicitly deferred to F07-01.
+- No secrets were added to the repository; the runtime password remains in ignored mode-`600` files outside the repo.
+
+### Remaining
+
+- **F01-06 Add continuous integration** is next.
+- F01-06 must build the same PostgreSQL roles and test database in CI, run migrations, tests, build, and Pint, and cache by lockfile.
+- F01-07 verifies a clean checkout.
+- TypeScript and browser runners are added with the counter in F07-01.
+
+### Next AI
+
+Start F01-06. Add GitHub Actions for locked Composer/npm installs, PostgreSQL service or setup with the same migrator/runtime roles, test database creation, migrations, `composer test`, `npm run build`, and `composer lint`. Keep CI credentials synthetic, cache by `composer.lock`/`package-lock.json`, and verify a deliberately failing check. Do not start the application domain work until F01-07 closes the phase gate.

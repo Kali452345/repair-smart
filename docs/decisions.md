@@ -264,3 +264,39 @@ The split enforces least privilege with one disposable database, keeps migration
 - Runtime needs temporary tables, extensions, or functions that require additional privileges.
 - A managed database service changes database/schema ownership semantics.
 - The runtime role must be further restricted to specific tables rather than all pilot tables.
+
+## ADR-013 Isolated PostgreSQL test database
+
+### Decision
+
+Run automated Laravel tests against a dedicated PostgreSQL database, `repair_smart_test`, using the same migrator/runtime role split as local development.
+
+- `repair_smart_migrator` owns the test schema and runs migrations.
+- `repair_smart_runtime` is the test application role.
+- `tests/TestCase.php` forces `DB_CONNECTION=pgsql`, the test host/port, and `DB_DATABASE=repair_smart_test` before the application boots.
+- `phpunit.xml` also defaults to the PostgreSQL test database, but the PHP bootstrap guard prevents an exported local `DB_DATABASE` from redirecting tests.
+- `tests/Feature/PostgresConnectionTest.php` asserts the driver, database name, a query, and PostgreSQL 18.6.
+- `scripts/setup-test-database.sh` creates/refreshes the test database, applies the roles, migrates, and grants runtime access.
+
+### Context
+
+F01-05 must prove tests hit PostgreSQL and fail when the connection is unavailable. The Laravel skeleton defaulted to SQLite in memory, which would hide PostgreSQL role, transaction, and future row-security behavior. Reusing the local development database would risk destructive test runs against developer data.
+
+### Alternatives considered
+
+- Keep SQLite in-memory for speed. This is fast but cannot prove PostgreSQL behavior or the runtime/migrator boundary.
+- Reuse `repair_smart_local` for tests. This avoids another database but risks deleting local records and makes failures less isolated.
+- Run tests as the migrator. This would hide runtime privilege errors and weaken the future RLS tests.
+- Create a fresh database per test worker. This is useful later for parallel tests but adds setup cost now.
+
+### Why this was selected
+
+The dedicated database gives real PostgreSQL behavior, keeps test data separate from local development, and exercises the same roles that staging and CI will use. The PHP bootstrap guard prevents a common shell-environment mistake, and the explicit smoke test makes a silent SQLite fallback fail immediately.
+
+### Revisit when
+
+- Test parallelism needs one database per worker or schema.
+- CI uses a disposable PostgreSQL service and changes the connection setup.
+- Row-level security tests need a different role/context shape.
+- The test suite needs a migration strategy other than the setup script.
+- A hosted test database replaces the local cluster.

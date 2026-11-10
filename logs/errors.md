@@ -116,3 +116,60 @@ The `/tmp` tmpfs quota was already exhausted by existing session data. `df` stil
 ### Status
 
 RESOLVED
+
+## 2026-11-10 - Local runtime database password printed in tool output
+
+### Date
+
+2026-11-10
+
+### Area
+
+Local development credentials and session logging.
+
+### Symptoms
+
+A `tail` command used while updating the local-only environment file printed the `repair_smart_runtime` password into the agent session output.
+
+### Environment
+
+- OS: Ubuntu 26.04.1 LTS
+- Database: PostgreSQL 18.6, local disposable cluster
+- Credential: local-only synthetic runtime role; not a production credential
+
+### Error
+
+```text
+The local DB_PASSWORD value was displayed by a tail command.
+```
+
+### Root Cause
+
+The command inspected the secret file directly instead of checking only the expected non-secret key names.
+
+### Failed Attempts
+
+1. None; the exposure was detected immediately after the command.
+
+### Working Fix
+
+- Generated a new random password for `repair_smart_runtime`.
+- Updated `/home/ubuntu/.config/repair-smart/local-db.env` and the ignored local `.env` with the new value.
+- Altered the PostgreSQL role password and reran the tests.
+- Avoided printing secret-file values in subsequent checks.
+
+### Verification
+
+- `composer test` passes after the rotation.
+- `vendor/bin/pint --test` passes.
+- No credential is tracked in Git; both local credential files and `.env` remain outside the repository with mode `600`.
+
+### Related Files
+
+- `/home/ubuntu/.config/repair-smart/local-db.env`
+- `/home/ubuntu/repair-smart/.env` (ignored)
+- `docs/local-development.md`
+
+### Status
+
+RESOLVED

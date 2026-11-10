@@ -78,6 +78,9 @@ TypeScript, Vitest, and Playwright are intentionally not pinned in F00-02. F07-0
 | `npm run build` | Exit 0; public CSS 16.68 kB, JS 0.00 kB, manifest generated |
 | `php artisan db:show --database=pgsql` | Connected to PostgreSQL 18.6, database `repair_smart_local` |
 | `GET /` and `GET /up` | Both returned HTTP 200 from the compiled build |
+| `php artisan test` | 4 tests passed; PostgreSQL test database `repair_smart_test` |
+| `vendor/bin/pint --test` | Passed |
+| Database-down test | Failed with `SQLSTATE[08006]` connection refused; no SQLite fallback |
 
 The extension assertion used:
 

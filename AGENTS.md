@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 is complete and the gate is closed. F01-01 through F01-04 are complete; Phase 01 continues with F01-05 test runners and style checks. See [logs/handoff.md](logs/handoff.md) for the exact current state.
+Phase 00 is complete and the gate is closed. F01-01 through F01-05 are complete; Phase 01 continues with F01-06 continuous integration. See [logs/handoff.md](logs/handoff.md) for the exact current state.
 
 ### Working Features
 
@@ -317,10 +317,11 @@ Phase 00 is complete and the gate is closed. F01-01 through F01-04 are complete;
 - The local environment uses PostgreSQL, database sessions/cache/queue, log mail, private local storage, and committed Composer/npm lockfiles.
 - Separate migrator and runtime PostgreSQL roles are configured; runtime DML works and schema creation/alteration is denied.
 - The public landing, public Tailwind/Vite bundle, and `/up` liveness route load from the compiled build; no third-party font assets are used.
+- PHPUnit runs against the isolated `repair_smart_test` PostgreSQL database, Pint passes, and a database-down run fails instead of falling back to SQLite.
 
 ### In Progress
 
-- F01-05 establishes Laravel PHPUnit and Pint checks, a PostgreSQL application smoke test, and scripts for future TypeScript strict checking.
+- F01-06 adds GitHub Actions for locked installs, PostgreSQL provisioning, migrations, application tests, build, and formatting, with synthetic CI credentials and dependency caching.
 
 ### Not Yet Implemented
 
@@ -329,7 +330,6 @@ Phase 00 is complete and the gate is closed. F01-01 through F01-04 are complete;
 ### Known Risks
 
 - External API, framework, package, or platform behavior may change over time.
-- `phpunit.xml` still uses SQLite; F01-05 replaces it with the PostgreSQL test runner.
 - Windows and CI toolchain paths are documented but unverified in this environment.
 - PHP 8.4 leaves active support on 2026-12-31; Node 24 is Maintenance LTS. Revisit before those support windows become a constraint.
 - Owner policy and external inputs remain open for SMS consent/retention, production hosting, SMS sender approval, incident ownership, and pilot participants. See [docs/launch-boundaries.md](docs/launch-boundaries.md) and [docs/external-inputs.md](docs/external-inputs.md).

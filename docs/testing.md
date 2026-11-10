@@ -2,7 +2,38 @@
 
 The [phased implementation plan](phased-implementation-plan.md) adds task-level checks, phase gates and handoff requirements. Use these acceptance checks to review the combined release. The day-one scope, pilot defaults, and owner inputs are in [Launch boundaries](launch-boundaries.md). Use the synthetic identities in [Staging fixtures](fixtures.md) for tenant and branch checks.
 
-The canonical command registry and evidence ownership are frozen in [Verification and release ownership](verification-and-release.md). After Laravel setup, record verified command results in `logs/progress.md` and link detailed browser, bandwidth, and recovery evidence from `reports/`. The initial planned commands are `composer install`, `npm ci`, `npm run build`, `php artisan test`, and `vendor/bin/pint --test`. Run tenant isolation checks on PostgreSQL with the runtime database role.
+The canonical command registry and evidence ownership are frozen in [Verification and release ownership](verification-and-release.md). Record verified command results in `logs/progress.md` and link detailed browser, bandwidth, and recovery evidence from `reports/`.
+
+## Test runner baseline (F01-05)
+
+The application tests run against a dedicated PostgreSQL database, `repair_smart_test`, not SQLite. The database uses the same migrator/runtime role shape as local development:
+
+- `repair_smart_migrator` owns the test schema and runs migrations.
+- `repair_smart_runtime` is the test application role.
+- `tests/TestCase.php` forces `DB_CONNECTION=pgsql`, the test host/port, and `DB_DATABASE=repair_smart_test`, so an exported development database name cannot redirect tests.
+- `tests/Feature/PostgresConnectionTest.php` asserts the PostgreSQL driver, test database name, a successful query, and PostgreSQL 18.6.
+- The public landing and `/up` have feature coverage in `tests/Feature/ExampleTest.php`.
+
+Create or refresh the test database and run the checks:
+
+```shell
+set -a
+. /home/ubuntu/.config/repair-smart/local-db.env
+. /home/ubuntu/.config/repair-smart/migrator-db.env
+set +a
+
+./scripts/setup-test-database.sh
+composer test
+composer lint
+```
+
+`npm run build` is required after public asset changes and before browser acceptance runs. The landing page remains PHP-testable without a build.
+
+Planned TypeScript and browser commands are introduced with the counter entry in F07-01: `npm run typecheck`, `npm run test:unit`, and `npm run test:e2e`. They are not configured yet.
+
+If PostgreSQL is unavailable, the run must fail with a connection error rather than falling back to SQLite. A stopped cluster or unreachable test database is the failure check for this task.
+
+Run tenant isolation checks on PostgreSQL with the runtime database role. Use the expected fixtures in [Staging fixtures](fixtures.md).
 
 | Area | Test and expected result |
 |---|---|
