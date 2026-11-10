@@ -2,77 +2,64 @@
 
 ## Current phase
 
-**Phase 00 through Phase 02 are complete. F03-01 through F03-04 are complete.** Filament panels, provisioning/lifecycle, owner invitations, and owner-managed staff/branch grants are in place. **Next task: F03-05 Manage branch lifecycle.**
+**Phase 00 through Phase 03 are complete.** Phase 03 closed with independent Alpha/Beta onboarding evidence, owner settings, branding, branches, workflow labels, and restricted staff access. **Next task: F04-01 Migrate customers and devices.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F03-05 in the [phased plan](../docs/phased-implementation-plan.md#f03-05-manage-branch-lifecycle).
-2. Read [Data model and constraints](../docs/technical-design.md#5-data-model-and-constraints), [Routes and permissions](../docs/technical-design.md#3-routes-and-permissions), and [ADR-024](../docs/decisions.md#adr-024---owner-managed-front-desk-grants-with-last-owner-protection).
-3. Inspect `app/Shops/StaffManager.php`, `app/Models/Branch.php`, `app/Models/MembershipBranchGrant.php`, `app/Tenancy/ShopAccessResolver.php`, `app/Tenancy/TenantContext.php`, and the owner panel resources.
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F04-01 in the [phased plan](../docs/phased-implementation-plan.md#f04-01-migrate-customers-and-devices).
+2. Read [Data model and constraints](../docs/technical-design.md#5-data-model-and-constraints), [Intake fields and data decisions](../docs/technical-design.md#intake-fields-and-data-decisions), and [Tenant context](../docs/technical-design.md#4-tenant-context-and-security-boundaries).
+3. Read [ADR-015](../docs/decisions.md#adr-015---uuid-tenant-keys-with-shop-matching-composite-references), [ADR-022](../docs/decisions.md#adr-022---atomic-shop-provisioning-and-retain-on-suspend-lifecycle), and [ADR-025](../docs/decisions.md#adr-025---owner-panel-tenant-transaction-and-branch-lifecycle).
+4. Verify the current Ghana-capable phone library and Laravel 13 compatibility against official documentation before adding it.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `3f625ea` (`Add owner staff grants and last-owner protection`), plus the F03-04 logging commit after it
+- HEAD: `e0494f8` (`Verify independent Alpha and Beta onboarding`), plus the Phase 03 evidence/logging commit after it
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean at the F03-04 checkpoint after commit/push.
+- Working tree: expected clean at the Phase 03 checkpoint after commit/push.
 
-## F03-04 result
+## Phase 03 result
 
-- `shop_invitation_branches` stores shop-scoped branch grants for front-desk invitations with composite foreign keys.
-- Front-desk invitations require at least one active branch; owner invitations reject branch grants.
-- Redemption re-checks active branches and creates/enables branch grants atomically.
-- `StaffManager` handles front-desk invitations, grant sync, membership deactivate/reactivate, individual grant enable/disable, and last-owner protection.
-- Owner panel `/shop/{tenant}/shop-memberships` lists staff and supports branch-grant management and membership deactivation.
-- Owner panel `/shop/{tenant}/invite-staff` issues front-desk invitations with a branch multi-select and copy-once URL.
-- Last active owner cannot be deactivated.
-- Cross-shop grants fail in services and PostgreSQL.
-- ADR-024 records the design.
+- Filament 5.11.2 platform and owner shop panels, shared Fortify auth, owner-only shop panel, persistent tenant middleware.
+- Atomic platform shop provisioning, initial settings, first branch, default statuses, suspend/reactivate, and audit.
+- Digest-only one-time owner invitations with email binding, row locking, copy-once URLs, no-store/no-referrer headers, and safe audit.
+- Owner staff management with front-desk branch-grant invitations, immediate grant/membership deactivation, cross-shop rejection, and last-owner protection.
+- Owner branch lifecycle under a panel-level tenant transaction.
+- Owner branding with JPEG/PNG/WebP validation, private temporary originals, 256 px/32 KiB WebP derivatives, content-digest public route, and failure preservation.
+- Owner workflow labels/public labels and collection SMS preference with stable keys, revision, audit, and escaped text.
+- Independent Alpha/Beta onboarding test and evidence report.
 
-Verification:
+Phase 03 verification:
 
 | Command | Result |
 |---|---|
-| `./scripts/setup-test-database.sh` | Fresh test database; invitation-branch migration applied |
-| `composer test` | 84 tests, 550 assertions passed |
+| `php artisan test --filter=IndependentOnboardingTest` | 4 tests, 56 assertions passed |
+| `composer test` | 105 tests, 723 assertions passed |
 | `composer lint` | Passed |
-| `npm run build` | Passed; public CSS 45.82 kB, JS 0.00 kB |
-| Local migration and grants | Passed |
-| Route list | Owner staff and invite-staff routes registered |
+| `npm run build` | Passed; public CSS 45.94 kB, JS 0.00 kB |
+| Phase 03 report | [reports/onboarding/2026-11-10-e0494f8-independent-onboarding.md](../reports/onboarding/2026-11-10-e0494f8-independent-onboarding.md) |
 
-Behavior proven:
+## F04-01 requirements
 
-- Main-only front-desk invitation creates the membership and enabled Main grant.
-- Staff sees Main only; Annex is denied.
-- Grant revocation removes access immediately; re-enable restores it.
-- Membership deactivation/reactivation changes access.
-- Cross-shop grants fail in services and direct database writes.
-- Deactivated-branch invitation redemption fails safely.
-- Last active owner is protected; a second owner permits deactivation of the first.
-- Owner staff pages load; front desk is denied.
-- The invite-staff Filament action stores branch rows.
-
-## F03-05 requirements
-
-- Add owner branch management in the shop panel:
-  - Create a branch.
-  - Rename a branch.
-  - Deactivate and reactivate a branch.
-- Keep inactive branch rows and all historical grants/relations.
-- Reject deactivation of the only active branch unless the shop is suspended by the platform flow.
-- Use `TenantContext` for every branch read/write because `branches` has forced RLS.
-- Audit branch create/rename/deactivate/reactivate with safe field names.
+- Add tenant-scoped `customers` and `devices` schema:
+  - `customers`: UUID, shop, name up to 80, optional normalized phone, timestamps.
+  - `devices`: UUID, shop, customer, device type, make up to 40, model up to 40, optional lock state, timestamps.
+- Keep phone nullable and non-unique; two customers may share a phone.
+- Normalize Ghana numbers to E.164 with a validated library; reject invalid contact formats.
+- Enforce device ownership with shop-matching composite foreign keys and a `(shop_id, customer_id)` reference.
+- Enable/force shop RLS on both tables using the existing transaction-local policy shape.
+- Add models, relationships, factories, and tests.
 - Prove:
-  - A disabled branch cannot be selected for new grants.
-  - A stale request cannot write to or select a disabled branch.
-  - Existing grants to a disabled branch no longer grant access.
-  - Historical relations remain after deactivation.
-- Continue to keep the owner panel owner-only and the platform panel separate.
+  - Two customers can share a phone.
+  - Cross-shop customer-device linkage is rejected by PostgreSQL.
+  - An invalid contact format is rejected.
+  - A device cannot point at another shop's customer.
+  - No-context reads see zero rows; tenant context sees only its shop.
 
-Likely additions: `BranchManager` service, owner Filament branch resource/page, and branch action tests. Check whether `branches.next_display_number` and `branches.change_cursor` should be added now for the later counter, or defer to F04; do not add unused fields without deciding.
+Do not build intake forms or repair records yet. F04-02 owns repairs and status events.
 
 ## Deferred CI gate
 
@@ -86,20 +73,17 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - PHPUnit on isolated PostgreSQL; Pint; Composer test/lint scripts.
 - CI workflow ready with synthetic credentials and dependency caches.
 - Documented clean-checkout setup verified from a fresh worktree.
-- Tenant directory, tenant context, and forced branch RLS.
-- Directory resolution with owner/front-desk policies and platform-admin separation.
-- Fortify session authentication, password reset, throttling, disabled-user handling, same-origin redirects, and guarded first-admin bootstrap.
-- Alpha/Beta fixtures for HTTP, policy, and RLS tests.
+- Tenant directory, context, and forced branch/settings/status RLS.
+- Directory resolution, owner/front-desk policies, and platform-admin separation.
+- Fortify authentication, password reset, throttling, disabled-user handling, same-origin redirects, and guarded first-admin bootstrap.
+- Alpha/Beta fixtures and phase-gate evidence.
 - Audit events, request IDs, and sensitive-data redaction.
-- Filament 5.11.2 platform and owner shop panels with shared auth and tenant isolation.
-- Atomic platform shop provisioning, initial settings, first branch, default statuses, suspend/reactivate, and audit.
-- Digest-only one-time owner invitations with copy-once URLs and email-bound redemption.
-- Owner-managed front-desk invitations, branch grants, membership/grant deactivation, cross-shop rejection, and last-owner protection.
-- Project documentation, launch boundaries, fixtures, external-input register, verification ownership, and reporting templates.
+- Filament platform/shop panels, provisioning/lifecycle, owner invitations, staff grants, branch lifecycle, branding/logos, and workflow/SMS settings.
+- Independent two-shop onboarding verification.
 
 ## In progress
 
-- F03-05 branch lifecycle management.
+- F04-01 customer and device schema, phone normalization, ownership constraints, RLS, models, factories, and tests.
 
 ## Broken or risky areas
 
@@ -112,14 +96,12 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - Filament assets are ignored and must be republished by `composer install`/`filament:upgrade` or `php artisan filament:assets`.
 - `/shop/{slug}/admin` is a redirect; `/shop/{slug}` is the canonical Filament tenant URL.
 - Front desk is intentionally denied the owner shop panel; the counter is not built yet.
-- Invitation revocation has a service but no operator list/action yet.
-- Suspension does not forcibly roll back a tenant transaction already in progress; new actions are denied by access checks.
-- `shop_settings`, `repair_statuses`, and `branches` have RLS, so owner-panel code must establish `TenantContext` before reading or writing them.
+- Owner-panel requests run inside a request-length tenant transaction. Keep an eye on long-running Livewire pages and future uploads.
+- `shop_settings`, `repair_statuses`, and `branches` have RLS, so all reads/writes need `TenantContext` (the panel middleware provides it).
 - Branch grants to deactivated branches remain rows but are ignored by access resolution; do not delete them.
+- Public logo files are content-digested and cached immutably. Replacing a logo deletes the old derivative after commit.
 - Password reset is not separately rate-limited yet; sign-in throttling is in place.
 - Session secure-cookie detection depends on `APP_ENV=production` or an explicit `SESSION_SECURE_COOKIE`.
-- Branch/settings/status RLS currently covers `branches`, `shop_settings`, and `repair_statuses`; future tenant tables need their own policies.
-- Migrations that backfill branch rows must set tenant context or temporarily use `NO FORCE ROW LEVEL SECURITY`.
 - External inputs remain open. See [docs/external-inputs.md](../docs/external-inputs.md).
 - Windows tooling remains unverified.
 - PHP 8.4 leaves active support on 2026-12-31; security support continues to 2028-12-31.
@@ -132,47 +114,49 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: added front-desk invitation branch grants, owner staff management, immediate grant/membership deactivation, last-owner protection, cross-shop rejection, audit events, and ADR-024.
+2026-11-10: completed Phase 03 with branding/logo derivatives, workflow label/SMS settings, owner branch lifecycle, independent two-shop onboarding evidence, and the Phase 03 gate.
 
 ## Last test
 
-- `composer test`: 84 tests, 550 assertions passed.
+- `composer test`: 105 tests, 723 assertions passed.
 - `composer lint`: passed.
 - `npm run build`: passed.
-- Local migration and grants: passed.
+- Independent onboarding: 4 tests, 56 assertions passed.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
 
 - **GitHub Actions billing/account availability.** Owner action required before staging/launch evidence.
 - Refresh or revoke the exposed GitHub CLI token before further privileged GitHub operations.
+- External policy inputs remain open for SMS consent/retention, hosting, sender approval, incident ownership, and pilot participants.
 
 ## Recommended next action
 
-1. Add a `BranchManager` service for create, rename, deactivate, and reactivate.
-2. Reject deactivating the only active branch unless the shop is platform-suspended.
-3. Add owner-panel branch management using `TenantContext` and safe audit events.
-4. Prove disabled branches cannot be selected or written by stale requests and grants to them no longer grant access.
-5. Keep historical branch and grant rows.
-6. Run `./scripts/setup-test-database.sh`, `composer test`, `composer lint`, and `npm run build`; record results.
-7. Continue with F03-06 branding and sanitized logos.
+1. Verify the current phone library against official docs and add it to Composer/toolchain notes.
+2. Add `customers` and `devices` migrations with shop-matching keys and forced RLS.
+3. Add models, relationships, factories, and normalization/validation tests.
+4. Prove shared phones, cross-shop rejection, invalid formats, and tenant-context RLS.
+5. Run `./scripts/setup-test-database.sh`, `composer test`, `composer lint`, and `npm run build`; record results.
+6. Continue with F04-02 repairs and status events.
 
 ## Files most relevant to the next action
 
-- `app/Models/Branch.php`, `MembershipBranchGrant.php`, `Shop.php`
-- `app/Shops/StaffManager.php`, `ShopProvisioner.php`, `ShopLifecycle.php`
-- `app/Tenancy/ShopAccessResolver.php`, `TenantContext.php`
-- `app/Policies/BranchPolicy.php`
-- `app/Filament/Shop/`
-- `app/Audit/AuditLogger.php`
-- `database/migrations/`
+- `database/migrations/` (follow `000005` grants, `000009` settings, `000011` RLS patterns)
+- `app/Models/` (Shop, Branch, ShopMembership, ShopSettings, RepairStatus)
+- `app/Tenancy/TenantContext.php`
 - `tests/Support/TenantFixtures.php`
-- `docs/technical-design.md` sections 3-6
-- `docs/decisions.md` ADR-018, ADR-024
+- `tests/Feature/TenantDirectoryTest.php`, `BranchRowLevelSecurityTest.php`
+- `docs/technical-design.md` sections 4-5
+- `docs/decisions.md` ADR-012, ADR-015, ADR-020, ADR-025
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- `e0494f8` Phase 03 independent onboarding verification
+- `4de898e` F03-07 owner workflow labels and SMS preference
+- `a22d92c` F03-06 owner branding and sanitized logo derivatives
+- `18a2401` F03-05 owner branch lifecycle and panel tenant context
+- `a98d80c` F03-04 staff grants checkpoint
 - `3f625ea` F03-04 owner staff grants and last-owner protection
 - `66f8338` F03-03 invitation checkpoint
 - `e58c1b5` F03-03 one-time shop owner invitations

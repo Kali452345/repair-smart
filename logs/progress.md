@@ -1680,3 +1680,156 @@ Extended front-desk invitations with shop-scoped branch grants and added owner-p
 ### Next AI
 
 Start F03-05. Add owner branch management: create, rename, deactivate, and reactivate branches. Keep inactive branch rows and historical grants. Reject deactivating the only active branch unless the shop is platform-suspended. Use `TenantContext` for branch reads/writes and audit safe field names. Prove a disabled branch cannot be selected or written by a stale request, grants to it no longer grant access, and historical relations remain. Continue to keep the owner panel owner-only.
+
+## 2026-11-10 F03-05 Manage branch lifecycle
+
+### Worked on
+
+Added owner branch creation, rename, deactivation, and reactivation, plus a panel-level tenant transaction so RLS-protected branches are available to Filament.
+
+### Changed
+
+- Added `EstablishShopTenantContext` to the persistent shop-panel tenant middleware.
+- Added `BranchManager` with create, rename, deactivate, and reactivate.
+- Rejected deactivating the only active branch while the shop is enabled; allowed it when the shop is platform-suspended.
+- Rejected edits to inactive branches and duplicate active names.
+- Added owner `BranchResource` at `/shop/{tenant}/branches` with create, rename, deactivate, and reactivate actions.
+- Added ADR-025 and updated architecture, local development, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `composer test` | 90 tests, 581 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 45.82 kB, JS 0.00 kB |
+| `php artisan route:list` | Branch owner routes registered |
+
+### Verification
+
+- Owner can create, rename, deactivate, and reactivate a branch.
+- Duplicate active branch names fail validation.
+- Deactivating a branch removes staff access immediately while the grant row remains.
+- The only active branch cannot be deactivated in an enabled shop; a suspended shop allows it.
+- Inactive branches cannot be renamed, selected for new grants, or used in new invitations.
+- Owner branch pages load under panel tenant context; front desk is denied.
+- The Filament branch create action works.
+- Adr-025 records the panel transaction and lifecycle rules.
+
+### Remaining
+
+- F03-06 branding and sanitized logos was next at this checkpoint; it is complete in the following entry.
+
+## 2026-11-10 F03-06 Add branding and sanitized logos
+
+### Worked on
+
+Added owner name/color/logo editing and a public content-digested logo derivative route with private temporary originals and bounded WebP re-encoding.
+
+### Changed
+
+- Added `BrandingManager`, `LogoProcessor`, and `ProcessedLogo`.
+- Added owner settings form at `/shop/{tenant}/settings`.
+- Added public `/s/{shopSlug}/logo/{digest}` route with immutable caching, ETag, `nosniff`, and 404 for wrong/suspended cases.
+- Validated JPEG/PNG/WebP, 2 MiB, and 2,048 px source limits; re-encoded to <=256 px WebP and <=32 KiB.
+- Stored originals privately and temporarily; deleted them after processing.
+- Preserved existing branding on processing/storage failure.
+- Added ADR-026 and updated architecture, local development, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `composer test` | 97 tests, 647 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 45.94 kB, JS 0.00 kB |
+| `php artisan route:list` | Public logo and owner settings routes registered |
+
+### Verification
+
+- Name/color changes increment the settings revision and audit.
+- PNG/JPEG/WebP inputs produce scoped WebP derivatives within 256 px and 32 KiB.
+- Public logo route serves the correct shop/digest and 404s for wrong shop, wrong digest, or suspended shop.
+- Replacing a logo deletes the previous derivative after commit.
+- SVG, disguised, corrupt, oversized, and oversized-dimension files fail.
+- Storage failure leaves the existing name, color, logo, and revision unchanged.
+- Owner settings page and save action work.
+
+### Remaining
+
+- F03-07 workflow labels and SMS preference was next at this checkpoint; it is complete in the following entry.
+
+## 2026-11-10 F03-07 Add workflow label and SMS preferences
+
+### Worked on
+
+Added owner editing of staff/public status labels and the collection-ready SMS flag while keeping stable keys and the fixed transition dictionary.
+
+### Changed
+
+- Added `WorkflowManager` requiring the full status dictionary and validating labels.
+- Added owner `/shop/{tenant}/workflow` page with SMS toggle and non-reorderable, non-addable label fields.
+- Incremented settings revision and audited `shop.workflow.updated`.
+- Added a saved-label preview that renders escaped text.
+- Added ADR-027 and updated architecture, local development, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `composer test` | 101 tests, 667 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 45.94 kB, JS 0.00 kB |
+| `php artisan route:list` | Owner workflow route registered |
+
+### Verification
+
+- Alpha label/SMS changes leave Beta labels unchanged.
+- Revision increments and audit records field names only.
+- Missing or changed status keys fail and leave values/revision unchanged.
+- A stored `<script>` label is rendered escaped in the saved-label preview.
+- Owner workflow page and save action work.
+
+### Remaining
+
+- F03-08 independent onboarding verification closed Phase 03 in the following entry.
+
+## 2026-11-10 F03-08 Verify independent onboarding
+
+### Worked on
+
+Added an end-to-end two-shop onboarding test covering platform provisioning, owner invitation/redeem, second Alpha branch, branding/logos, workflow labels, restricted staff, panel scoping, public logo isolation, and cross-shop denial.
+
+### Changed
+
+- Added `tests/Feature/IndependentOnboardingTest.php` with four scenarios.
+- Added `reports/onboarding/` with the F03-08 evidence report and updated the reports index.
+- Added Phase 02 and Phase 03 gate evidence to `docs/verification-and-release.md`.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=IndependentOnboardingTest` | 4 tests, 56 assertions passed |
+| `composer test` | 105 tests, 723 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 45.94 kB, JS 0.00 kB |
+
+### Verification
+
+- Alpha and Beta provision independently with one owner each.
+- Alpha has two branches; Beta has one.
+- Alpha/Beta branding, logo digests, and workflow labels stay isolated.
+- Restricted staff sees Alpha Main only; Annex and Beta are denied.
+- Alpha/Beta owner panels are scoped; platform admin and front desk are denied owner panels.
+- Alpha logo digest works on Alpha and 404s on Beta.
+- Phase 03 gate is complete locally; CI remains deferred under ADR-014.
+
+### Remaining
+
+- Phase 04 starts at F04-01 customers and devices.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F04-01. Verify a current Ghana-capable phone normalization library against its official documentation before adding it. Add tenant-scoped `customers` and `devices` tables with UUIDs, bounded names/models, nullable non-unique normalized phone, lock state, shop-matching composite keys, forced shop RLS, models, and factories. Prove two customers can share a phone, cross-shop customer-device linkage is rejected, invalid contact formats are rejected, and devices cannot point at another shop's customer.

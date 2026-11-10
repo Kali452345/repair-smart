@@ -199,6 +199,34 @@ Local development is not blocked by these inputs. Local uses synthetic fixtures,
 
 The Phase 00 gate is closed. Phase 01 is complete: F01-07 passed from a clean worktree, and F01-06 CI is deferred at owner request because of the GitHub Actions billing issue. [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) requires the workflow to run and both jobs to be inspected before staging or launch. Staging and launch external inputs remain pending and are tracked.
 
+## Phase 02 gate
+
+| Gate item | Status | Evidence |
+|---|---|---|
+| Tenant directory, context, and branch RLS | Complete | F02-01 through F02-03; `tests/Feature/TenantDirectoryTest.php`, `TenantContextTest.php`, `BranchRowLevelSecurityTest.php` |
+| Directory resolution and policies | Complete | F02-04; `ShopAccessTest.php`, ADR-018 |
+| Authentication and session scope | Complete | F02-05; `AuthenticationTest.php`, ADR-019 |
+| Reusable Alpha/Beta fixtures | Complete | F02-06; `TenantFixtureTest.php` |
+| Audit, request IDs, and redaction | Complete | F02-07; `AuditLoggerTest.php`, `RequestIdAndRedactionTest.php`, ADR-020 |
+| Restricted SQL, scoped HTTP, and session tests | Complete | Focused gate 39 tests / 272 assertions at `10b0eee` |
+| Deferred CI | Open launch gate | [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) |
+
+## Phase 03 gate
+
+| Gate item | Status | Evidence |
+|---|---|---|
+| Independent shop provisioning | Complete | F03-02; `ShopProvisioningTest.php` |
+| Owner invitations and redemption | Complete | F03-03; `InvitationTest.php`, ADR-023 |
+| Staff and branch grants | Complete | F03-04; `StaffManagementTest.php`, ADR-024 |
+| Branch lifecycle | Complete | F03-05; `BranchLifecycleTest.php`, ADR-025 |
+| Branding and sanitized logos | Complete | F03-06; `BrandingTest.php`, ADR-026 |
+| Workflow labels and SMS preference | Complete | F03-07; `WorkflowSettingsTest.php`, ADR-027 |
+| Two-shop onboarding and cross-shop denial | Complete | F03-08; `IndependentOnboardingTest.php`; [evidence](../reports/onboarding/2026-11-10-e0494f8-independent-onboarding.md) |
+| Full local suite | Complete | 105 tests, 723 assertions at `e0494f8` |
+| Deferred CI | Open launch gate | [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) |
+
+The Phase 00 gate is closed. Phase 01 is complete: F01-07 passed from a clean worktree, and F01-06 CI is deferred at owner request because of the GitHub Actions billing issue. [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) requires the workflow to run and both jobs to be inspected before staging or launch. Phase 02 and Phase 03 local gates are complete; CI and the staging/browser walkthrough remain launch gates. Staging and launch external inputs remain pending and are tracked.
+
 ## Review cadence
 
 - Review this ownership record at every phase gate.

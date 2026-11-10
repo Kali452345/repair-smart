@@ -10,6 +10,7 @@ reports/
   browser/     Manual and automated browser evidence
   bandwidth/   Cold, warm, action, and update measurements
   recovery/    Replay, conflict, upgrade, restore, and rollback evidence
+  onboarding/  Independent shop provisioning, ownership, branding, and access evidence
 ```
 
 ## Rules
@@ -27,5 +28,6 @@ reports/
 - Browser: `reports/browser/YYYY-MM-DD-<short-commit>-<device>.md`
 - Bandwidth: `reports/bandwidth/YYYY-MM-DD-<short-commit>.md`
 - Recovery: `reports/recovery/YYYY-MM-DD-<scenario>.md`
+- Onboarding: `reports/onboarding/YYYY-MM-DD-<short-commit>-<scenario>.md`
 
 Use the templates in each subdirectory.
