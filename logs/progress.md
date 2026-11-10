@@ -1089,3 +1089,53 @@ The first clean run failed at key generation because the README ordered it befor
 ### Next AI
 
 Phase 01 is closed with the CI deferral recorded in ADR-014. Start F02-01: migrate the identity and tenant directory (shops, memberships, branches, branch grants), with UUIDs, shop-matching foreign keys, active flags, and a PostgreSQL proof that cross-shop references are rejected.
+
+## 2026-11-10 F02-01 Migrate identities and tenant directory
+
+### Worked on
+
+Added the identity and tenant directory schema needed before tenant context: shops, branches, shop memberships, branch grants, and user access flags. The database now rejects cross-shop membership or branch references through shop-matching composite foreign keys rather than relying on application checks.
+
+### Changed
+
+- Added `users.is_platform_admin` and `users.enabled`. The platform flag is excluded from mass assignment.
+- Added `shops` with a UUID primary key, unique lowercase hyphenated slug, display name, enabled flag, and timestamps.
+- Added `branches` with a UUID primary key, shop reference, name, active flag, timestamps, and a partial unique index on `(shop_id, lower(name)) WHERE active`.
+- Added `shop_memberships` with a UUID primary key, shop and user references, `owner` or `front_desk` role, enabled flag, timestamps, and a unique `(shop_id, user_id)` key.
+- Added `membership_branch_grants` with a UUID primary key, shop reference, and composite foreign keys to the membership and branch, both including `shop_id`.
+- Added `App\Enums\MembershipRole`, directory models, relationships, and factories for shops, branches, and memberships.
+- Added `tests/Feature/TenantDirectoryTest.php` covering UUID generation, relationships, roles, flags, uniqueness, slug format, and cross-shop rejection.
+- Recorded the key decision in ADR-015 and updated the architecture summary.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `./scripts/setup-test-database.sh` | Fresh `repair_smart_test`; all five new migrations applied |
+| `composer test` | 10 tests, 26 assertions passed |
+| `composer lint` | Passed |
+| `php artisan migrate --database=pgsql_migration` | Five new migrations applied to local `repair_smart_local` |
+| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
+| `php artisan about` | Laravel 13.42.0 on PHP 8.4.27; database driver `pgsql` |
+| Schema inspection | Composite FKs, active branch-name partial unique index, membership uniqueness, and slug check present |
+
+### Cross-shop proof
+
+The test inserts an Alpha membership with a Beta branch and asserts PostgreSQL SQLSTATE `23503` on `membership_branch_grants_shop_id_branch_id_foreign`. A second test inserts a Beta membership with an Alpha branch and asserts `23503` on `membership_branch_grants_shop_id_membership_id_foreign`. Both fail inside a savepoint, so the outer test transaction remains usable. Duplicate shop memberships and active branch names return `23505`; an invalid shop slug returns `23514`.
+
+### Verification
+
+- Migrations run cleanly on a freshly dropped test database.
+- Valid directory records create UUIDs and cast roles and flags correctly.
+- Cross-shop grants cannot be written even when application validation is bypassed.
+- Runtime grants cover the new tables through `ALTER DEFAULT PRIVILEGES` and the applied grant script.
+- Working tree contained only the intended source, test, and documentation changes after verification.
+
+### Remaining
+
+- F02-02 transaction-scoped tenant context is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F02-02. Read the tenant-context section of the technical design and use the directory keys from F02-01. Implement a single transaction entry point that sets `app.shop_id` with a parameterized transaction-local `set_config`, keeps all queries on the same connection, scopes Laravel request state, and clears it in a `finally` path. Prove that reusing one connection across two shops, an exception, and an unscoped read cannot leak the prior shop.

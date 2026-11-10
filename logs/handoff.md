@@ -2,31 +2,62 @@
 
 ## Current phase
 
-**Phase 00 and Phase 01 are complete.** Phase 01 closed with a recorded exception: F01-07 clean-checkout verification passed locally, while F01-06 GitHub Actions execution is deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)). **Next task: F02-01 Migrate identities and tenant directory.**
+**Phase 00 and Phase 01 are complete. F02-01 is complete.** The tenant directory (shops, branches, memberships, branch grants) is migrated with UUIDv7 keys and shop-matching composite foreign keys. **Next task: F02-02 Add transaction-scoped tenant context.**
+
+F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F02-01 in the [phased plan](../docs/phased-implementation-plan.md#f02-01-migrate-identities-and-tenant-directory).
-2. Read [Routes and permissions](../docs/technical-design.md#3-routes-and-permissions), [Tenant context](../docs/technical-design.md#4-tenant-context-and-security-boundaries), and [Data model](../docs/technical-design.md#5-data-model-and-constraints).
-3. Read [Staging fixtures](../docs/fixtures.md) for the Alpha/Beta identities and the cross-shop grant rejection.
-4. Inspect `database/migrations`, `app/Models`, and the runtime/migrator role scripts before changing schema.
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F02-02 in the [phased plan](../docs/phased-implementation-plan.md#f02-02-add-transaction-scoped-tenant-context).
+2. Read [Tenant context and security boundaries](../docs/technical-design.md#4-tenant-context-and-security-boundaries) and [Data model and constraints](../docs/technical-design.md#5-data-model-and-constraints).
+3. Read [ADR-015](../docs/decisions.md#adr-015---uuid-tenant-keys-with-shop-matching-composite-references) for the directory key design.
+4. Inspect `app/Models`, `database/migrations/2026_11_10_*`, and `tests/Feature/TenantDirectoryTest.php` before extending tenant behavior.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F01-07 setup fixes; see `git log --oneline -5`
+- HEAD: `c3554ed` (`Add tenant directory schema and isolation constraints`), plus the F02-01 logging commit after it
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean at the F01-07 documentation checkpoint after commit/push.
+- Working tree: expected clean at the F02-01 checkpoint after commit/push.
 
-## Phase 01 result
+## F02-01 result
 
-- F01-07 clean worktree: `/home/ubuntu/.cache/opencode/f01-07-clean-checkout`, detached at `0299abd` (removed after verification).
-- Documented steps passed: `composer install`, key generation, `npm ci`, `npm run build`, role setup, `migrate:fresh`, runtime grants, test database setup, `composer test` (4 tests/9 assertions), `composer lint`, `GET /` 200, `GET /up` 200.
-- Two setup bugs were found and fixed:
-  - `php artisan key:generate` was documented before `composer install`.
-  - `.env.example` used the removed `repair_smart_local` role instead of `repair_smart_runtime`.
-- Evidence logs: `/home/ubuntu/.cache/opencode/f01-07-clean-checkout.log` and `/home/ubuntu/.cache/opencode/f01-07-serve.log`.
+Added:
+
+- `users.is_platform_admin` and `users.enabled`; the platform flag is excluded from mass assignment.
+- `shops`: UUID primary key, unique lowercase hyphenated slug up to 40 characters, display name up to 80, enabled flag.
+- `branches`: UUID primary key, shop reference, name, active flag, partial unique active name per shop, `(shop_id, id)` key.
+- `shop_memberships`: UUID primary key, shop and user references, `owner`/`front_desk` enum, enabled flag, unique `(shop_id, user_id)`, `(shop_id, id)` key.
+- `membership_branch_grants`: UUID primary key, shop reference, and composite foreign keys to `shop_memberships (shop_id, id)` and `branches (shop_id, id)`.
+- `App\Enums\MembershipRole`, directory models and relationships, and factories for shops, branches, and memberships.
+- `tests/Feature/TenantDirectoryTest.php` covering UUIDs, relationships, role and flag casts, uniqueness, slug format, and cross-shop rejection.
+- ADR-015 and an architecture update describing the key and constraint shape.
+
+Verification:
+
+| Command | Result |
+|---|---|
+| `./scripts/setup-test-database.sh` | Fresh `repair_smart_test`; all five new migrations applied |
+| `composer test` | 10 tests, 26 assertions passed |
+| `composer lint` | Passed |
+| `php artisan migrate --database=pgsql_migration` | Five new migrations applied to local `repair_smart_local` |
+| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
+| `php artisan about` | Laravel 13.42.0, PHP 8.4.27, database driver `pgsql` |
+| Schema inspection | Composite FKs, partial unique branch-name index, membership uniqueness, and shop slug check present |
+
+Cross-shop proof: both cross-shop grant inserts return PostgreSQL SQLSTATE `23503` on the expected composite constraint. Duplicate memberships and active branch names return `23505`; an invalid shop slug returns `23514`.
+
+## F02-02 requirements
+
+- Read the tenant-context section of the technical design.
+- Implement a single tenant transaction entry point.
+- Set the shop ID with a parameterized transaction-local `set_config('app.shop_id', ..., true)`.
+- Keep all tenant queries on the same database connection.
+- Scope Laravel request state and clear it in a `finally` path.
+- Prove that reusing one connection across two shops, an exception, and an unscoped read cannot leak the prior shop.
+
+The current directory tables are available for the tests. Do not add RLS policies yet; F02-03 owns those.
 
 ## Deferred CI gate
 
@@ -40,19 +71,12 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - PHPUnit on isolated PostgreSQL; Pint; Composer test/lint scripts.
 - CI workflow ready with synthetic credentials and dependency caches.
 - Documented clean-checkout setup verified from a fresh worktree.
+- Tenant directory schema with UUIDs, roles, active flags, uniqueness, and cross-shop database constraints.
 - Project documentation, launch boundaries, fixtures, external-input register, verification ownership, and reporting templates.
 
 ## In progress
 
-- F02-01 Migrate identities and tenant directory.
-
-### F02-01 requirements
-
-- Add the shop directory, memberships, branches, and branch grants in dependency order.
-- Use application-generated UUIDs for shop and business records.
-- Add uniqueness, roles, active flags, and shop-matching composite references.
-- Establish the narrow access-directory fields used before tenant context.
-- Prove migrations work on a fresh database and that a grant or branch reference belonging to another shop is rejected by PostgreSQL.
+- F02-02 transaction-scoped tenant context.
 
 ## Broken or risky areas
 
@@ -66,17 +90,19 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - The host reports a pending kernel upgrade from `7.0.0-1014-aws` to `7.0.0-1016-aws`. It was not activated during F00-03.
 - The host `/tmp` quota is tight; use the documented home-cache temp paths.
 - The local runtime password was rotated after an accidental session-log exposure; see [logs/errors.md](errors.md).
+- Tests assume the isolated test database has already been migrated by `scripts/setup-test-database.sh`; they use transactions for data isolation, not `migrate:fresh` on the runtime role.
 
 ## Last change
 
-2026-11-10: verified F01-07 from a clean worktree, fixed the key-generation order and `.env.example` runtime role, added ADR-014 for the owner-approved CI deferral, and closed Phase 01.
+2026-11-10: added the F02-01 tenant directory migrations, models, enum, factories, cross-shop constraints, and feature tests; recorded ADR-015 and updated the architecture and project status.
 
 ## Last test
 
-- Clean worktree: `composer test` 4 tests/9 assertions passed; `composer lint` passed.
-- Clean worktree smoke: `/` and `/up` returned 200; hashed public assets present.
-- GitHub Actions: all runs `startup_failure`, zero jobs, no logs.
-- Actionlint: passed.
+- `./scripts/setup-test-database.sh`: passed with all new migrations.
+- `composer test`: 10 tests, 26 assertions passed.
+- `composer lint`: passed.
+- Cross-shop grant tests: PostgreSQL `23503` on both composite constraints.
+- GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
 
@@ -85,24 +111,28 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Implement F02-01 migrations, models, and factories for shops, memberships, branches, and membership branch grants.
-2. Add PostgreSQL constraints and tests proving cross-shop branch grants and cross-shop branch references are rejected.
-3. Run `php artisan migrate:fresh`, `composer test`, and `composer lint`; record results in `logs/progress.md`.
-4. Continue with F02-02 transaction-scoped tenant context.
+1. Implement F02-02's tenant transaction entry point and request-scope cleanup.
+2. Add tests for two shops on one connection, exception cleanup, and an unscoped read.
+3. Run `composer test`, `composer lint`, and a fresh test-database setup; record results in `logs/progress.md`.
+4. Continue with F02-03 PostgreSQL RLS.
 
 ## Files most relevant to the next action
 
-- `database/migrations/`
-- `app/Models/`
-- `database/factories/`
-- `tests/Feature/`
-- `docs/technical-design.md` sections 3-5
-- `docs/fixtures.md`
-- `docs/decisions.md` (ADR-012, ADR-013, ADR-014)
+- `app/Models/Shop.php`
+- `app/Models/ShopMembership.php`
+- `app/Models/Branch.php`
+- `app/Models/MembershipBranchGrant.php`
+- `database/migrations/2026_11_10_000002_create_shops_table.php` through `...000005_create_membership_branch_grants_table.php`
+- `tests/Feature/TenantDirectoryTest.php`
+- `tests/TestCase.php`
+- `docs/technical-design.md` section 4
+- `docs/decisions.md` ADR-015
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- `c3554ed` F02-01 tenant directory schema and isolation constraints.
+- `eb16387` F01-07 verification and CI deferral.
 - `0299abd` F01-07 runtime role fix in example environment.
 - `f67335c` F01-07 clean-checkout setup order fix.
 - `c5a9109` F01-07 documented local setup.
