@@ -2908,3 +2908,59 @@ Added the dedicated counter Vite/TypeScript entry, native shell modules, shared 
 ### Next AI
 
 Start F07-02. Build the counter's scoped startup: unauthenticated, loading, no membership, shop/branch selection, bootstrap failure, and authorized startup states. Use `GET /session` and the bootstrap route, keep the active scope in a persistent header, and ensure switching shops/branches never carries the previous scope's local data. Prove multi-shop switching and sign-out return to the login flow. Keep the shell data-free until authorized startup.
+
+## 2026-11-10 F07-02 Build scoped startup and selection
+
+### Worked on
+
+Built the counter startup/selection state machine on top of the shell: session discovery, authorized bootstrap, persistent scope header, shop/branch switching, retry, no-membership, unauthenticated, and sign-out states.
+
+### Changed
+
+- Added `types.ts`, `state.ts`, `api.ts`, `views/app.ts`, and `CounterController` in `app.ts`.
+- Replaced the static mount with session/bootstrap startup.
+- Added per-user `sessionStorage` scope selection (`{shopSlug, branchId}` only).
+- Added persistent header scope, selectors, retry, sign-out, and escaped server labels.
+- Added stale-response scope versioning and bootstrap clearing on switches.
+- Added Vitest + jsdom startup tests; added the anonymous Playwright startup test.
+- Added `reports/counter/` index and `reports/counter/2026-11-10-c09d3de-scoped-startup.md`.
+- Recorded ADR-049 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 11 tests passed |
+| `npm run test:e2e` | 1 Playwright test passed at 360x800 |
+| `npm run build` | Passed; counter JS 10.31 kB, counter CSS 22.79 kB |
+| `composer test` | 236 tests, 1837 assertions passed |
+| `composer lint` | Passed |
+
+### Chrome evidence
+
+- Initial Alpha Main: `/home/ubuntu/.cache/opencode/f07-02-alpha-main-360.png`
+- Switched Beta Main: `/home/ubuntu/.cache/opencode/f07-02-beta-main-360.png`
+- Switched Alpha Annex: `/home/ubuntu/.cache/opencode/f07-02-alpha-annex-360.png`
+- Signed out: `/home/ubuntu/.cache/opencode/f07-02-signed-out-360.png`
+
+The beta screenshot had no Alpha Main text in the counter body; sign-out showed the sign-in state. Local DB was reset after evidence.
+
+### Verification
+
+- Loading, unauthenticated, no-membership, ready, and error states are covered.
+- Stored invalid scope falls back to the first authorized scope.
+- Switching shops clears the previous bootstrap before the new request and ignores stale responses.
+- Branch selection saves the per-user scope and reloads bootstrap.
+- Sign-out calls `/logout`, clears scope, and returns to sign-in.
+- Escaped shop labels cannot inject a script.
+- Chrome at 360x800 verified multi-shop/branch switching and sign-out.
+
+### Remaining
+
+- F07-03 repair queue is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F07-03. Add the repair queue view using the bootstrap working set: compact rows/cards, status filter, local search affordance, distinct empty-branch and empty-filter copy, a New intake action placeholder, and links to a detail view (F07-05). Keep all data scoped to the active shop/branch. Prove at 360px with touch and keyboard, and cover the two empty states with unit/e2e or Chrome evidence.

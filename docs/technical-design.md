@@ -166,6 +166,8 @@ F06-06 adds `ProtectPublicPageResponse` to the shop entry, referrer/noindex head
 
 F07-01 adds the dedicated `resources/counter` Vite entry: strict TypeScript, native shell modules, and a separate Tailwind CSS bundle. `GET /counter` serves a public, data-free shell with a no-JS fallback. Vitest covers view logic and Playwright loads the shell at 360x800 using the host Chrome channel. Filament assets remain outside both Vite entries.
 
+F07-02 adds `CounterController` startup/selection. It loads `/session` and the selected branch bootstrap, renders loading/unauth/no-membership/ready/error states, keeps the active shop/branch in a persistent header, clears stale bootstrap data on switches, and stores only the selected scope per user in `sessionStorage`. Sign-out POSTs `/logout`, clears scope, and returns to the sign-in state. Vitest covers the state machine; Chrome evidence verifies multi-shop/branch switching and sign-out.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 06 are complete. F07-01 is complete: the counter has a dedicated strict-TypeScript Vite entry, native shell modules, a shared CSS bundle, public `/counter` shell, and Vitest/Playwright scripts. Phase 07 continues at F07-02 scoped startup and selection. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 06 are complete. F07-01 and F07-02 are complete: the counter has a strict-TypeScript entry, public shell, scoped startup, shop/branch switching, persistent scope header, and sign-out. Phase 07 continues at F07-03 repair queue. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -353,14 +353,15 @@ Phase 00 through Phase 06 are complete. F07-01 is complete: the counter has a de
 - Public pages enforce privacy headers, throttles, token path redaction, same-origin assets, and escaped/no-JS rendering; privacy evidence is recorded.
 - F06-07 verified the staff-to-guest handoff in headless Chrome at 360 px, including two status refreshes and private-field omission; the Phase 06 gate is complete.
 - The counter has a public data-free shell at `/counter`, strict TypeScript, native view modules, a separate CSS bundle, and passing typecheck/unit/e2e/build checks; Filament stays out.
+- Scoped startup loads session/bootstrap, renders loading/unauth/no-membership/ready/error states, keeps shop/branch in a persistent header, clears stale data on switches, and signs out to login.
 
 ### In Progress
 
-- F07-02: scoped counter startup, shop/branch selection, persistent scope header, bootstrap failure, and sign-out flow.
+- F07-03: repair queue rows, status filter, local search affordance, empty states, New intake action, and detail links.
 
 ### Not Yet Implemented
 
-- Counter queue/intake/detail UI, offline sync, SMS delivery, and production launch gates.
+- Counter intake/detail UI, offline sync, SMS delivery, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

@@ -1,4 +1,4 @@
-import { mountCounterShell } from './app';
+import { CounterController } from './app';
 
 const root = document.querySelector<HTMLElement>('#counter-root');
 
@@ -6,4 +6,4 @@ if (!root) {
     throw new Error('Counter root element is missing.');
 }
 
-mountCounterShell(root);
+void new CounterController(root).start();

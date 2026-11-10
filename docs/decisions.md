@@ -2041,3 +2041,49 @@ The separate entry isolates the counter's future offline code and CSS from both 
 - Playwright needs a downloaded browser in CI or a different channel.
 - The shell moves under `/counter/` with a trailing slash or a locale prefix.
 - Counter CSS or JS grows enough to need code splitting.
+
+## ADR-049 - Scoped counter startup and selection
+
+### Decision
+
+Replace the static counter mount with `CounterController` and a small native state model:
+
+- Startup calls `GET /api/counter/v1/session`, then `GET .../bootstrap` for the selected active branch.
+- States: `loading`, `unauthenticated`, `no_membership`, `ready`, and `error`.
+- Pick the stored shop/branch if it is still authorized; otherwise fall back to the first shop/branch.
+- Store only `{shopSlug, branchId}` per user in `sessionStorage`. Never store bootstrap/repair/customer data there.
+- A persistent header shows the signed-in identity implicitly through the current shop/branch scope and a sign-out button.
+- Switching shop or branch clears the previous bootstrap before the next request, renders a loading state, and ignores stale responses with a scope version counter.
+- Sign-out POSTs `/logout` with the session CSRF token, clears the per-user selected scope, and renders the sign-in state even if the server session already expired.
+- `no_membership` covers empty shop scope; `error` covers bootstrap failure and offers retry.
+- All server-provided labels are HTML-escaped before insertion.
+
+Use a `CounterApi` port and `ScopeStorage` interface so Vitest can exercise startup, switching, retry, and sign-out without a live backend. Playwright verifies the real anonymous shell at 360x800; a one-off Chrome run verifies the authenticated multi-shop flow.
+
+### Context
+
+F07-02 turns the public shell into a real authenticated counter entry. Staff can belong to multiple shops and have different branches; a failed or revoked bootstrap must not leave the previous branch's data on screen. Sign-out must clear local scope and return to the login flow. The counter is not offline-capable until later tasks, so only the selected scope may persist now.
+
+### Alternatives considered
+
+- Store the whole session/bootstrap in localStorage. This would leave tenant/repair data on shared devices before the offline design exists.
+- Trust a stored shop/branch forever. Authorization can change; always resolve against the fresh session.
+- Keep the previous bootstrap visible during a switch. This can show the wrong branch's data.
+- Use cookies for the selected scope. The server must not trust a browser-selected scope as authorization; `sessionStorage` is only a convenience.
+- Build a framework/store dependency. The state is small and native modules are sufficient.
+- Hide sign-out in the Filament panel. The counter needs its own session handoff.
+- Show a generic error for every bootstrap failure. A 401/419 should return to sign-in; 403/404 should prompt scope review.
+- Insert server labels with `innerHTML` unescaped. Shop/user names are data and must be escaped.
+
+### Why this was selected
+
+The controller centralizes scope transitions and clears data at the right boundary. A per-user sessionStorage key keeps selection convenient without persisting operational data. The API port and storage interface make the state machine testable without network flakiness. The persistent header keeps the active branch visible, and the stale-response guard prevents rapid switching from showing an older branch.
+
+### Revisit when
+
+- F07-03 adds the repair queue and shared state.
+- F07-06 adds IndexedDB, leases, and per-scope offline data.
+- The counter needs remembered branch selection across browser sessions/device profiles.
+- Staff need an explicit shop-switching screen rather than inline selects.
+- Sign-out must also clear service-worker caches or IndexedDB.
+- The counter adopts a router or global store.
