@@ -1180,3 +1180,54 @@ Added a single tenant transaction entry point that sets a PostgreSQL transaction
 ### Next AI
 
 Start F02-03. Add forced row-level security to `branches` and any other tenant relation that is safe to protect now. Keep the narrow pre-context directory lookup (shops, memberships, grants) working; do not force a policy that makes F02-04 unable to resolve access. Use the runtime role and `TenantContext` for positive cases. Prove direct runtime SQL sees zero rows with no context and cannot read or write another shop's branch even without an Eloquent filter.
+
+## 2026-11-10 F02-03 Apply and test PostgreSQL RLS
+
+### Worked on
+
+Applied forced row-level security to `branches` and proved the runtime role cannot see or write another shop's branch without an explicit filter. Kept the narrow pre-context directory tables usable for the upcoming access-resolution task.
+
+### Changed
+
+- Added `2026_11_10_000006_enable_branch_row_level_security.php`.
+- Enabled and forced RLS on `branches`.
+- Added the `branches_tenant_isolation` policy for all commands using:
+  - `USING (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid)`
+  - `WITH CHECK (shop_id = nullif(current_setting('app.shop_id', true), '')::uuid)`
+- Applied the policy to `PUBLIC` so it covers any runtime role without hardcoding `repair_smart_runtime`.
+- Left `shops`, `shop_memberships`, and `membership_branch_grants` without RLS because they are the narrow pre-context access directory. Recorded the rationale and revisit conditions in ADR-017.
+- Updated `TenantDirectoryTest` to create and read branches inside `TenantContext`.
+- Added `BranchRowLevelSecurityTest`.
+- Documented the RLS coverage in `docs/testing.md`.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `./scripts/setup-test-database.sh` | Fresh `repair_smart_test`; all six new migrations applied |
+| `composer test` | 22 tests, 83 assertions passed |
+| `composer lint` | Passed |
+| `php artisan migrate --database=pgsql_migration` | RLS migration applied to local `repair_smart_local` |
+| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
+| Schema inspection | `relrowsecurity = true`, `relforcerowsecurity = true`, owner `repair_smart_migrator`, runtime `NOBYPASSRLS` |
+
+### Verification
+
+- The runtime role is `repair_smart_runtime`, is not a superuser, and does not bypass RLS.
+- Direct `select * from branches` with no `app.shop_id` returns zero rows.
+- Setting `app.shop_id` to an empty string also returns zero rows.
+- An unknown shop UUID returns zero rows.
+- Inside Alpha context, an unfiltered `branches` query returns only Alpha branches; Beta is invisible.
+- Inserting a Beta branch inside Alpha context returns SQLSTATE `42501`.
+- Updating a Beta branch by ID inside Alpha context affects zero rows.
+- Changing an Alpha branch's `shop_id` to Beta returns SQLSTATE `42501`.
+- Existing directory tests now set tenant context for branch creation and reads.
+
+### Remaining
+
+- F02-04 shop, branch, and permission resolution is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F02-04. Resolve a shop by exact slug and an authenticated user's enabled membership from the narrow directory, then enter `TenantContext` before reading branches. Owners see all active branches in their shop; front desk sees only granted active branches. Keep platform admin access separate and do not grant repair access from `is_platform_admin`. Add explicit owner/front-desk policies with branch predicates. Prove Alpha owner sees Main and Annex, Alpha Main desk is denied Annex and Beta, and a platform admin without membership is denied.

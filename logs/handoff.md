@@ -2,59 +2,67 @@
 
 ## Current phase
 
-**Phase 00 and Phase 01 are complete. F02-01 and F02-02 are complete.** The tenant directory exists with UUIDv7 keys and shop-matching composite foreign keys. `App\Tenancy\TenantContext` sets a transaction-local `app.shop_id`, reuses the default connection, and clears state on every exit path. **Next task: F02-03 Apply and test PostgreSQL RLS.**
+**Phase 00 and Phase 01 are complete. F02-01, F02-02, and F02-03 are complete.** The tenant directory, transaction-scoped context, and forced branch RLS are in place. **Next task: F02-04 Resolve shop, branch and permission.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F02-03 in the [phased plan](../docs/phased-implementation-plan.md#f02-03-apply-and-test-postgresql-rls).
-2. Read [Tenant context and security boundaries](../docs/technical-design.md#4-tenant-context-and-security-boundaries), especially items 2-4.
-3. Read [ADR-015](../docs/decisions.md#adr-015---uuid-tenant-keys-with-shop-matching-composite-references) and [ADR-016](../docs/decisions.md#adr-016---single-transaction-scoped-tenant-context-entry-point).
-4. Inspect `app/Tenancy/TenantContext.php`, `database/migrations/2026_11_10_*`, and `tests/Feature/TenantContextTest.php` before adding policies.
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F02-04 in the [phased plan](../docs/phased-implementation-plan.md#f02-04-resolve-shop-branch-and-permission).
+2. Read [Routes and permissions](../docs/technical-design.md#3-routes-and-permissions) and [Tenant context and security boundaries](../docs/technical-design.md#4-tenant-context-and-security-boundaries).
+3. Read [ADR-015](../docs/decisions.md#adr-015---uuid-tenant-keys-with-shop-matching-composite-references), [ADR-016](../docs/decisions.md#adr-016---single-transaction-scoped-tenant-context-entry-point), and [ADR-017](../docs/decisions.md#adr-017---forced-branch-rls-with-pre-context-directory-exemption).
+4. Inspect `app/Tenancy/TenantContext.php`, the directory models, and `tests/Feature/BranchRowLevelSecurityTest.php` before adding access resolution.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `6ffdb5e` (`Add transaction-scoped tenant context`), plus the F02-02 logging commit after it
+- HEAD: `b387838` (`Enable forced row-level security for branches`), plus the F02-03 logging commit after it
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean at the F02-02 checkpoint after commit/push.
+- Working tree: expected clean at the F02-03 checkpoint after commit/push.
 
-## F02-02 result
+## F02-03 result
 
-Added `App\Tenancy\TenantContext`:
-
-- `run(string $shopId, Closure $callback)` validates the UUID, opens one transaction on the default connection, and sets `app.shop_id` with `select set_config('app.shop_id', ?, true)`.
-- Same-shop re-entry reuses the active context. A different shop inside the same transaction throws `LogicException`.
-- `finally` clears the request shop and, when an outer transaction remains, clears the database setting.
-- `shopId()`, `hasShop()`, and `requireShopId()` expose the active context.
-- Registered as a scoped binding in `AppServiceProvider`; long-lived workers flush it between jobs.
+- `branches` has `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY`.
+- The `branches_tenant_isolation` policy applies to all commands and `PUBLIC` with `shop_id = nullif(current_setting('app.shop_id', true), '')::uuid` in both `USING` and `WITH CHECK`.
+- The policy is not tied to a hardcoded role name.
+- The runtime role is `repair_smart_runtime`, is not the owner, is not a superuser, and has no `BYPASSRLS`.
+- The narrow directory tables (`shops`, `shop_memberships`, `membership_branch_grants`) remain pre-context and are not RLS-protected yet.
+- Directory tests now create and read branches inside `TenantContext`.
+- ADR-017 records the policy shape and directory exemption.
 
 Verification:
 
 | Command | Result |
 |---|---|
-| `composer test` | 15 tests, 57 assertions passed |
-| `vendor/bin/pint --test app/Tenancy app/Providers tests/Feature/TenantContextTest.php` | Passed |
+| `./scripts/setup-test-database.sh` | Fresh `repair_smart_test`; six new migrations applied |
+| `composer test` | 22 tests, 83 assertions passed |
+| `composer lint` | Passed |
+| `php artisan migrate --database=pgsql_migration` | RLS migration applied to local `repair_smart_local` |
+| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
+| Schema inspection | RLS enabled and forced; owner `repair_smart_migrator`; policy applies to `public` |
 
-Tests prove:
+RLS proof:
 
-- Two shops reuse the same connection object.
-- The database setting matches the active shop inside the callback.
-- Context and setting are null after each callback.
-- An exception rolls back work and clears the context.
-- Same-shop re-entry works; switching shops is rejected.
-- `requireShopId()` fails without context.
+- No setting, an empty setting, or an unknown shop UUID sees zero branches.
+- An unfiltered query inside Alpha context sees only Alpha and cannot fetch Beta by ID.
+- A cross-shop insert returns SQLSTATE `42501`.
+- A cross-shop update by ID affects zero rows.
+- Moving an Alpha branch to Beta returns SQLSTATE `42501`.
 
-## F02-03 requirements
+## F02-04 requirements
 
-- Add `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` to `branches` and any other tenant relation that is safe to protect now.
-- Policies use shop equality in both `USING` and `WITH CHECK` and treat a missing or empty setting as null. A shape such as `shop_id = nullif(current_setting('app.shop_id', true), '')::uuid` is expected.
-- The runtime role is not a table owner or superuser and has no `BYPASSRLS`.
-- Keep the narrow pre-context directory lookup working: shops, shop memberships, and branch grants are resolved before tenant context. Do not force a policy that prevents F02-04 from resolving access. `branches` is the first tenant relation to protect.
-- Test direct runtime SQL with no context, a valid context, an alternate shop, and cross-tenant inserts or updates. A missing filter must still see zero rows, not another shop's branch.
-- Use `TenantContext` for positive cases and raw SQL for the direct-policy proof.
+- Resolve a shop by exact immutable slug from the narrow directory.
+- Resolve the authenticated user's enabled membership for that shop.
+- Check active shop, membership, and branch grant independently of RLS.
+- Enter `TenantContext` before reading branches so RLS applies.
+- Owners enumerate all active branches in their shop.
+- Front desk sees only branches with an enabled grant.
+- Keep platform admin separate; `is_platform_admin` must not grant shop or repair access.
+- Add owner and front-desk policies with explicit branch predicates.
+- Prove the Alpha owner sees Alpha Main and Alpha Annex, the Alpha Main-only desk is denied Annex and Beta, and a platform admin without membership is denied.
+
+Do not implement session sign-in yet; F02-05 owns authentication. Use the user identity and directory records directly in tests.
 
 ## Deferred CI gate
 
@@ -70,16 +78,19 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - Documented clean-checkout setup verified from a fresh worktree.
 - Tenant directory schema with UUIDs, roles, active flags, uniqueness, and cross-shop database constraints.
 - Transaction-scoped tenant context with connection reuse and leak tests.
+- Forced branch RLS with missing-context and cross-tenant read/write tests.
 - Project documentation, launch boundaries, fixtures, external-input register, verification ownership, and reporting templates.
 
 ## In progress
 
-- F02-03 forced PostgreSQL row-level security.
+- F02-04 shop, branch, and permission resolution.
 
 ## Broken or risky areas
 
 - GitHub Actions cannot start any workflow due to the billing issue; CI evidence is unavailable.
 - The GitHub CLI OAuth token was printed during troubleshooting and lacks the `workflow` scope. Refresh or revoke it before further privileged use. Temporary deploy keys were used for workflow-file pushes and removed.
+- The directory tables are intentionally outside RLS. F02-04 must use explicit user, shop, active-state, and grant predicates; do not treat them as tenant-scoped queries.
+- Migrations that backfill branch rows must set tenant context or temporarily use `NO FORCE ROW LEVEL SECURITY`.
 - External inputs remain open. See [docs/external-inputs.md](../docs/external-inputs.md).
 - Windows tooling remains unverified.
 - PHP 8.4 leaves active support on 2026-12-31; security support continues to 2028-12-31.
@@ -92,13 +103,13 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: added the transaction-scoped `TenantContext`, its scoped binding, connection-reuse and cleanup tests, ADR-016, and the technical-design entry-point note.
+2026-11-10: enabled and forced branch RLS, added the PUBLIC shop policy, updated directory tests to use tenant context, added the RLS proof suite, and recorded ADR-017.
 
 ## Last test
 
-- `composer test`: 15 tests, 57 assertions passed.
-- `vendor/bin/pint --test`: passed for the new context and tests.
-- Cross-shop directory constraints from F02-01 remain covered.
+- `composer test`: 22 tests, 83 assertions passed.
+- `composer lint`: passed.
+- RLS schema inspection: enabled and forced; runtime role lacks ownership and bypass.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -108,28 +119,32 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add RLS migrations for `branches` first, leaving the narrow directory tables usable before context.
-2. Add feature tests for no context, valid context, alternate shop, and cross-tenant writes using the runtime role.
-3. Run `./scripts/setup-test-database.sh`, `composer test`, and `composer lint`; record results in `logs/progress.md`.
-4. Continue with F02-04 shop, branch, and permission resolution.
+1. Implement the directory resolver for user, shop slug, membership, and branch grants.
+2. Enter `TenantContext` for branch reads and keep platform access separate.
+3. Add owner and front-desk authorization policies with explicit branch checks.
+4. Add feature tests for Alpha owner, Alpha Main-only desk, Beta, and a platform admin without membership.
+5. Run `composer test` and `composer lint`; record results in `logs/progress.md`.
+6. Continue with F02-05 authentication integration.
 
 ## Files most relevant to the next action
 
 - `app/Tenancy/TenantContext.php`
-- `app/Models/Branch.php`
 - `app/Models/Shop.php`
 - `app/Models/ShopMembership.php`
+- `app/Models/Branch.php`
 - `app/Models/MembershipBranchGrant.php`
-- `database/migrations/2026_11_10_000003_create_branches_table.php`
+- `app/Enums/MembershipRole.php`
 - `tests/Feature/TenantDirectoryTest.php`
-- `tests/Feature/TenantContextTest.php`
-- `database/setup/runtime-grants.sql`
-- `docs/technical-design.md` section 4
-- `docs/decisions.md` ADR-015 and ADR-016
+- `tests/Feature/BranchRowLevelSecurityTest.php`
+- `docs/fixtures.md`
+- `docs/technical-design.md` sections 3-4
+- `docs/decisions.md` ADR-015 to ADR-017
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- `b387838` F02-03 forced branch RLS.
+- `04f076c` F02-02 tenant context checkpoint.
 - `6ffdb5e` F02-02 transaction-scoped tenant context.
 - `85421b2` F02-01 tenant directory checkpoint.
 - `c3554ed` F02-01 tenant directory schema and isolation constraints.
