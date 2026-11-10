@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 07 are complete.** The online counter, public tracking, and committed compiled-build browser suite are in place; the Phase 07 gate is complete locally. **Next task: F08-01 Establish versioned IndexedDB storage.**
+**Phase 00 through Phase 07 are complete. F08-01 is complete.** The counter has versioned IndexedDB storage, one active user/shop/branch namespace, draft autosave, and bounded storage-failure recovery. **Next task: F08-02 Persist bootstrap and the offline lease.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F08-01 in the [phased plan](../docs/phased-implementation-plan.md#f08-01-establish-versioned-indexeddb-storage).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F08-02 in the [phased plan](../docs/phased-implementation-plan.md#f08-02-persist-bootstrap-and-offline-lease).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-053](../docs/decisions.md#adr-053---transient-tracking-link-copyshare-and-post-intake-feedback), and [ADR-054](../docs/decisions.md#adr-054---deterministic-browser-fixtures-and-the-phase-07-gate).
-4. Inspect `resources/counter/`, `resources/counter/app.ts`, `resources/counter/types.ts`, `tests/js/`, `tests/e2e/`, `vite.config.js`, `package.json`, and `docs/technical-design.md` section 8.
+3. Read [Offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence) and [ADR-055](../docs/decisions.md#adr-055---versioned-indexeddb-storage-with-one-active-scope).
+4. Inspect `resources/counter/storage.ts`, `resources/counter/app.ts`, `resources/counter/types.ts`, `tests/js/storage.test.ts`, `tests/js/startup.test.ts`, `app/Counter/CounterFeed.php`, and `docs/technical-design.md` section 8.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `a63b0db` (`Verify counter mobile and keyboard flows`)
+- HEAD: F08-01 IndexedDB storage commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F07-07 commit/push.
+- Working tree: expected clean after the F08-01 commit/push.
 
 ## Phase 04 result
 
@@ -79,14 +79,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F08-01 requirements
+## F08-02 requirements
 
-- Add typed, versioned IndexedDB storage for metadata, scoped summaries, drafts, commands, receipts, and cursors.
-- Open one user/shop/branch namespace at a time.
-- Implement a first schema migration and quota/error reporting.
-- Prove separate profiles, identities, and branches cannot show each other's data.
-- Keep the entered form available for recovery when storage fails.
-- Do not build the sync runner yet; F08-02 through F08-09 own leases, drafts, queues, and reconciliation.
+- Save the bootstrap working set and watermark atomically with lease and readiness metadata.
+- Apply the 24-hour expiry and the observed clock floor.
+- Limit the number of locally stored repair summaries.
+- Keep pre-cache readiness separate until Phase 10.
+- Prove a valid lease opens authorized local data; missing bootstrap or an expired lease prevents new offline writes and retains queued work.
+- Do not build the sync runner yet; F08-04 through F08-09 own queues and reconciliation.
 
 ## Deferred CI gate
 
@@ -113,7 +113,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F08-01 versioned IndexedDB storage, one active user/shop/branch namespace, first migration, and quota/error reporting.
+- F08-02 bootstrap working-set persistence, watermark/readiness metadata, 24-hour lease, clock floor, and summary limits.
 
 ## Broken or risky areas
 
@@ -159,14 +159,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: added deterministic compiled-build Playwright flows, keyboard/long-label checks, branch denial, and the Phase 07 gate.
+2026-11-10: added IndexedDB schema version 1, one active counter namespace, draft autosave, and storage/quota recovery; fixed a background-refresh focus race.
 
 ## Last test
 
 - `composer test`: 237 tests, 1850 assertions passed.
 - `composer lint`: passed.
-- `npm run typecheck`, `test:unit` (29), `test:e2e` (3), and `build`: passed.
-- Phase 07 gate evidence: `reports/counter/2026-11-10-97a858c-mobile-keyboard.md`.
+- `npm run typecheck`, `test:unit` (39), `test:e2e` (3), and `build`: passed.
+- F08-01 storage evidence: `reports/counter/2026-11-10-a63b0db-indexeddb-storage.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -177,26 +177,28 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add a typed IndexedDB schema with a version and explicit migrations.
-2. Open exactly one user/shop/branch namespace and keep other scopes inaccessible.
-3. Add quota/error reporting that preserves an in-progress intake form.
-4. Prove identity/branch separation and storage-failure recovery in unit/browser tests.
+1. Persist bootstrap summaries, cursor, settings revision, lease, and readiness atomically for the active scope.
+2. Implement the 24-hour lease, clock floor, and summary cap, with separate pre-cache readiness.
+3. Add offline-write gating that retains queued work after expiry/missing bootstrap.
+4. Prove valid, expired, clock-rollback, and missing-bootstrap cases in storage/controller tests.
 5. Run the full PHP/front-end/e2e suite and update handoff.
 
 ## Files most relevant to the next action
 
-- `resources/counter/` (`app.ts`, `types.ts`, `state.ts`, views)
-- `tests/js/`, `tests/e2e/counter-flow.spec.ts`, `playwright.config.ts`
-- `scripts/run-e2e.sh`, `tests/e2e/seed.php`
+- `resources/counter/storage.ts`, `app.ts`, `types.ts`
+- `tests/js/storage.test.ts`, `tests/js/startup.test.ts`
+- `app/Counter/CounterFeed.php` (bootstrap lease/server time)
+- `tests/Feature/CounterBootstrapDeltaTest.php`
 - `docs/technical-design.md` section 8
-- `docs/decisions.md` ADR-048 through ADR-054
-- `reports/counter/2026-11-10-97a858c-mobile-keyboard.md`
-- `docs/verification-and-release.md`
+- `docs/decisions.md` ADR-055
+- `reports/counter/2026-11-10-a63b0db-indexeddb-storage.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F08-01 IndexedDB storage commit
 - `a63b0db` F07-07 mobile/keyboard verification and Phase 07 gate
+- `1c14399` generated E2E fixture passwords
 - `0f39434` F07-06 tracking link copy/share
 - `be05d80` F07-05 job detail and status changes
 - `1a6e139` F07-04 counter intake form

@@ -2334,3 +2334,57 @@ The browser suite is repeatable, refuses to touch non-test databases, and exerci
 - Offline/service-worker flows arrive in Phase 08 and need storage-state controls.
 - Fixture metadata should move to a structured JSON schema or Playwright project fixture.
 - Test data retention or cleanup policy changes.
+
+
+## ADR-055 - Versioned IndexedDB storage with one active scope
+
+### Decision
+
+Add `resources/counter/storage.ts` with database `repair-smart-counter`, schema version 1:
+
+- `metadata` (schema version, active scope key), `scopes`, `summaries`, `drafts`, `commands`, `receipts`, and `cursors`.
+- Scoped key format `userId|shopId|branchId`, with record keys adding the record ID.
+- A `scopeKey` index on summaries, drafts, commands, and receipts.
+- `openScope()` writes the scope record, schema version, and active scope key in one transaction, then makes that scope the only active namespace in memory.
+- `closeScope()` clears the active pointer but retains records for recovery. `clearScope()` deletes only the active scope.
+- Typed methods for summaries, drafts, commands, receipts, cursors, metadata, estimate, and persistence requests.
+- `CounterStorageError` with bounded codes (`UNAVAILABLE`, `BLOCKED`, `QUOTA_EXCEEDED`, `SCOPE_REQUIRED`, `SCOPE_MISMATCH`, `FAILED`) and recovery-oriented messages.
+
+Integrate the store with the counter controller:
+
+- After a session scope is resolved, open the matching user/shop/branch namespace. A storage failure keeps the counter online, shows a storage banner, and disables draft persistence.
+- Autosave a typed intake draft after a short debounce. A failed draft write keeps the form values in place and shows the error; it does not re-render or clear the form.
+- Delete the draft after an accepted intake. Cancel pending draft timers when submitting, leaving the form, switching scope, or signing out.
+- Close the active storage scope on sign-out. Do not clear stored data yet; F08-08 owns logout/revocation cleanup.
+
+Keep summaries, commands, receipts, and cursors in the schema for F08-02 through F08-07; F08-01 does not render cached summaries or run sync.
+
+### Context
+
+Phase 08 needs a durable, typed browser store before leases, offline drafts, queued commands, or sync can exist. Data must never bleed between staff identities, shops, or branches, including on shared counter devices. The schema also needs a migration path and explicit quota/unavailable handling because browser storage can fail or be cleared. The intake form is the first write surface, so a storage failure must not discard what the operator typed.
+
+### Alternatives considered
+
+- Use `localStorage` or `sessionStorage`. They are synchronous, string-only, size-limited, and already hold the small scope selection; IndexedDB is the right store for structured queues and summaries.
+- Create one database per shop/branch. Connections and migrations multiply, and cleanup/versioning becomes harder.
+- Use one global object store without scope keys and filter in memory. Easy to query the wrong scope; explicit scope keys and indexes make isolation visible.
+- Store the active scope only in memory. A reload would lose the namespace pointer; persist it in metadata and still resolve authorization against a fresh session.
+- Delete stored data on sign-out. Pending writes may need recovery; F08-08 owns explicit discard/recovery rules.
+- Load and render cached summaries now. F08-02 owns bootstrap persistence and lease readiness; F08-01 only establishes the schema and draft path.
+- Ignore storage errors. The operator would think a draft or offline queue was saved when it was not.
+- Autosave on every keystroke without debounce. This creates excessive transactions and can interleave with navigation.
+- Keep a pending draft timer after submit. A completed intake could re-create a stale draft; timers are cancelled at every boundary.
+
+### Why this was selected
+
+The scope-prefixed keys plus a single active scope make cross-branch reads explicit and testable. Version 1 creates a forward-compatible base for later stores/migrations without binding the UI to unfinished sync. Normalized storage errors let the controller keep online work available while telling the operator when drafts cannot be saved. Debounced autosave plus timer cancellation keeps the first write path useful without creating stale data after success or navigation.
+
+### Revisit when
+
+- F08-02 adds bootstrap/lease readiness and chooses which summaries to prune.
+- F08-03 adds draft restore/optimistic views and may change the draft payload.
+- F08-05 adds single-writer claims and may add a store/index.
+- F08-07 adds conflict resolution records.
+- F08-08 adds synchronized-data clearing, pending-queue locking, and recovery confirmation.
+- Schema version 2 adds migrations; test old-version records through the upgrade path.
+- Storage quotas or browser APIs require a different estimate/persistence policy.

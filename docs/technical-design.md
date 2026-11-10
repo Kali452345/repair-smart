@@ -178,6 +178,8 @@ F07-06 adds the detail share panel. `Get tracking link` calls the authorized lin
 
 F07-07 closes the online counter phase with committed Playwright flows against a reset, seeded test database and the compiled build. The suite uses port 8010 with a matching `APP_URL`, Chrome at 360x800, serial execution, and clipboard permissions. It covers staff/owner scope, keyboard intake and status changes, long-label wrapping, copy/guest tracking, front-desk branch denial, keyboard filtering, and logout. Evidence: `reports/counter/2026-11-10-97a858c-mobile-keyboard.md`.
 
+F08-01 adds `repair-smart-counter` IndexedDB schema version 1 with metadata, scopes, summaries, drafts, commands, receipts, and cursors. One user/shop/branch namespace is active at a time; scoped records use `scopeKey` indexes. The controller opens the matching scope, autosaves a typed intake draft, keeps the form on storage failure, deletes the draft after success, and closes the scope on sign-out. Cached summaries and sync remain for F08-02 onward.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

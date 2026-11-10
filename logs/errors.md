@@ -297,3 +297,55 @@ The active GitHub CLI token was printed by a diagnostic command.
 ### Status
 
 OPEN - owner must refresh or revoke the exposed token.
+
+
+## 2026-11-10 - Background bootstrap refresh replaced the focused detail control
+
+### Area
+
+Counter front-end state and keyboard interaction.
+
+### Symptoms
+
+The compiled-build Playwright flow focused the first status button in job detail, confirmed focus, pressed Enter, and the status did not change. The saved-repair notice remained and the test timed out waiting for the accepted-status notice.
+
+### Environment
+
+- Ubuntu 26.04.1 LTS
+- Google Chrome 156.0.8078.47
+- Node 24.22.2
+- Laravel 13.42.0 / PHP 8.4.27
+
+### Error
+
+```text
+Expected "is now Under Diagnosis" but received "Repair RS-000002 saved. Share the tracking link when needed."
+```
+
+### Root Cause
+
+After accepted intake, the controller opened the repair detail and then refreshed the branch bootstrap in the background. `refreshBootstrap()` always called `render()`, so a late bootstrap response replaced the detail DOM after the test had focused a status button. The Enter key then went to a detached element/body rather than the re-rendered button.
+
+### Failed Attempts
+
+1. Re-ran the E2E flow; it passed on the earlier timing and failed after the IndexedDB work slowed the startup path.
+2. Checked the status command and server tests; the command was not being invoked, so the failure was client-side.
+
+### Working Fix
+
+`refreshBootstrap()` now updates state but only re-renders when the current screen is the queue. Detail and intake screens keep their DOM and focus during background queue refreshes.
+
+### Verification
+
+- `npm run typecheck` passed.
+- `npm run test:e2e` passed all 3 Playwright tests, including keyboard focus + Enter on the status action.
+- The owner flow still refreshes the queue after returning from detail.
+
+### Related Files
+
+- `resources/counter/app.ts`
+- `tests/e2e/counter-flow.spec.ts`
+
+### Status
+
+RESOLVED

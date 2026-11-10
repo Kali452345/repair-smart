@@ -1,0 +1,553 @@
+import type { CounterCommandPayload } from './types';
+
+export type CounterStorageErrorCode =
+    | 'UNAVAILABLE'
+    | 'BLOCKED'
+    | 'QUOTA_EXCEEDED'
+    | 'SCOPE_REQUIRED'
+    | 'SCOPE_MISMATCH'
+    | 'FAILED';
+
+export class CounterStorageError extends Error {
+    public constructor(
+        public readonly code: CounterStorageErrorCode,
+        message: string,
+    ) {
+        super(message);
+    }
+}
+
+export function toStorageError(error: unknown): CounterStorageError {
+    if (error instanceof CounterStorageError) {
+        return error;
+    }
+
+    if (typeof DOMException !== 'undefined' && error instanceof DOMException) {
+        if (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED') {
+            return new CounterStorageError(
+                'QUOTA_EXCEEDED',
+                'This device is out of storage space. Keep the form open and free some space before retrying.',
+            );
+        }
+
+        if (error.name === 'InvalidStateError' || error.name === 'VersionError') {
+            return new CounterStorageError('FAILED', 'Device storage could not be opened in its current state.');
+        }
+    }
+
+    return new CounterStorageError('FAILED', 'Device storage is unavailable.');
+}
+
+export interface CounterStorageScope {
+    userId: number;
+    shopId: string;
+    shopSlug: string;
+    branchId: string;
+    branchName: string;
+}
+
+export interface StoredRepairSummary {
+    key: string;
+    scopeKey: string;
+    repairId: string;
+    reference: string;
+    deviceSummary: string;
+    status: string;
+    version: number;
+    updatedAt: string;
+}
+
+export interface IntakeDraftPayload {
+    customerMode: 'new' | 'existing';
+    customerName: string;
+    customerPhone: string;
+    customerId: string;
+    deviceMode: 'new' | 'existing';
+    deviceType: string;
+    deviceBrand: string;
+    deviceModel: string;
+    deviceLockState: string;
+    deviceId: string;
+    complaint: string;
+    conditionNote: string;
+    smsOptIn: boolean;
+}
+
+export interface StoredDraft {
+    key: string;
+    scopeKey: string;
+    draftId: string;
+    payload: IntakeDraftPayload;
+    updatedAt: string;
+}
+
+export interface StoredCommand {
+    key: string;
+    scopeKey: string;
+    opId: string;
+    type: CounterCommandPayload['type'];
+    payload: CounterCommandPayload;
+    state: 'pending' | 'syncing' | 'accepted' | 'conflict' | 'rejected';
+    createdAt: string;
+}
+
+export interface StoredReceipt {
+    key: string;
+    scopeKey: string;
+    opId: string;
+    repairId: string;
+    version: number;
+    reference: string;
+    acceptedAt: string;
+    storedAt: string;
+}
+
+export interface StoredCursor {
+    scopeKey: string;
+    cursor: string;
+    settingsRevision: number;
+    leaseExpiresAt: string;
+    serverTime: string;
+    updatedAt: string;
+}
+
+export interface CounterStorePort {
+    openScope(scope: CounterStorageScope): Promise<void>;
+    closeScope(): Promise<void>;
+    putDraft(draftId: string, payload: IntakeDraftPayload): Promise<void>;
+    deleteDraft(draftId: string): Promise<void>;
+}
+
+const DATABASE_VERSION = 1;
+const DATABASE_NAME = 'repair-smart-counter';
+
+const STORES = {
+    metadata: 'metadata',
+    scopes: 'scopes',
+    summaries: 'summaries',
+    drafts: 'drafts',
+    commands: 'commands',
+    receipts: 'receipts',
+    cursors: 'cursors',
+} as const;
+
+const SCOPED_STORES = [
+    STORES.summaries,
+    STORES.drafts,
+    STORES.commands,
+    STORES.receipts,
+] as const;
+
+function defaultFactory(): IDBFactory | null {
+    try {
+        return typeof indexedDB === 'undefined' ? null : indexedDB;
+    } catch {
+        return null;
+    }
+}
+
+export function scopeKeyFor(scope: CounterStorageScope): string {
+    return `${scope.userId}|${scope.shopId}|${scope.branchId}`;
+}
+
+function recordKey(scopeKey: string, id: string): string {
+    return `${scopeKey}|${id}`;
+}
+
+function requestResult<T>(request: IDBRequest<T>): Promise<T> {
+    return new Promise((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+}
+
+function transactionComplete(transaction: IDBTransaction): Promise<void> {
+    return new Promise((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+    });
+}
+
+export class CounterStore implements CounterStorePort {
+    private databasePromise: Promise<IDBDatabase> | null = null;
+    private activeScope: CounterStorageScope | null = null;
+
+    public constructor(
+        private readonly factory: IDBFactory | null = defaultFactory(),
+        private readonly databaseName: string = DATABASE_NAME,
+    ) {}
+
+    public get scopeKey(): string {
+        if (!this.activeScope) {
+            throw new CounterStorageError('SCOPE_REQUIRED', 'Open a shop and branch before using device storage.');
+        }
+
+        return scopeKeyFor(this.activeScope);
+    }
+
+    public get scope(): CounterStorageScope | null {
+        return this.activeScope;
+    }
+
+    public async openScope(scope: CounterStorageScope): Promise<void> {
+        const key = scopeKeyFor(scope);
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction([STORES.metadata, STORES.scopes], 'readwrite');
+
+            transaction.objectStore(STORES.scopes).put({
+                key,
+                scopeKey: key,
+                ...scope,
+                openedAt: new Date().toISOString(),
+            });
+            transaction.objectStore(STORES.metadata).put({ key: 'schema_version', value: DATABASE_VERSION });
+            transaction.objectStore(STORES.metadata).put({ key: 'active_scope_key', value: key });
+
+            await transactionComplete(transaction);
+        });
+
+        this.activeScope = scope;
+    }
+
+    public async closeScope(): Promise<void> {
+        const key = this.activeScope ? scopeKeyFor(this.activeScope) : null;
+
+        if (key) {
+            await this.guard(async () => {
+                const database = await this.database();
+                const transaction = database.transaction(STORES.metadata, 'readwrite');
+
+                transaction.objectStore(STORES.metadata).delete('active_scope_key');
+
+                await transactionComplete(transaction);
+            });
+        }
+
+        this.activeScope = null;
+    }
+
+    public async close(): Promise<void> {
+        if (!this.databasePromise) {
+            return;
+        }
+
+        const database = await this.databasePromise.catch(() => null);
+
+        database?.close();
+        this.databasePromise = null;
+        this.activeScope = null;
+    }
+
+    public async putSummaries(summaries: Array<Omit<StoredRepairSummary, 'key' | 'scopeKey'>>): Promise<void> {
+        const scopeKey = this.scopeKey;
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.summaries, 'readwrite');
+
+            for (const summary of summaries) {
+                transaction.objectStore(STORES.summaries).put({
+                    key: recordKey(scopeKey, summary.repairId),
+                    scopeKey,
+                    ...summary,
+                });
+            }
+
+            await transactionComplete(transaction);
+        });
+    }
+
+    public async listSummaries(): Promise<StoredRepairSummary[]> {
+        return this.listByScope<StoredRepairSummary>(STORES.summaries);
+    }
+
+    public async putDraft(draftId: string, payload: IntakeDraftPayload): Promise<void> {
+        const scopeKey = this.scopeKey;
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.drafts, 'readwrite');
+
+            transaction.objectStore(STORES.drafts).put({
+                key: recordKey(scopeKey, draftId),
+                scopeKey,
+                draftId,
+                payload,
+                updatedAt: new Date().toISOString(),
+            });
+
+            await transactionComplete(transaction);
+        });
+    }
+
+    public async getDraft(draftId: string): Promise<StoredDraft | null> {
+        const scopeKey = this.scopeKey;
+
+        return this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.drafts, 'readonly');
+            const draft = await requestResult(
+                transaction.objectStore(STORES.drafts).get(recordKey(scopeKey, draftId)),
+            ) as StoredDraft | undefined;
+
+            await transactionComplete(transaction);
+
+            return draft ?? null;
+        });
+    }
+
+    public async deleteDraft(draftId: string): Promise<void> {
+        const scopeKey = this.scopeKey;
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.drafts, 'readwrite');
+
+            transaction.objectStore(STORES.drafts).delete(recordKey(scopeKey, draftId));
+
+            await transactionComplete(transaction);
+        });
+    }
+
+    public async putCommand(command: Omit<StoredCommand, 'key' | 'scopeKey' | 'createdAt'>): Promise<void> {
+        const scopeKey = this.scopeKey;
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.commands, 'readwrite');
+
+            transaction.objectStore(STORES.commands).put({
+                key: recordKey(scopeKey, command.opId),
+                scopeKey,
+                ...command,
+                createdAt: new Date().toISOString(),
+            });
+
+            await transactionComplete(transaction);
+        });
+    }
+
+    public async listCommands(): Promise<StoredCommand[]> {
+        return this.listByScope<StoredCommand>(STORES.commands);
+    }
+
+    public async putReceipt(receipt: Omit<StoredReceipt, 'key' | 'scopeKey' | 'storedAt'>): Promise<void> {
+        const scopeKey = this.scopeKey;
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.receipts, 'readwrite');
+
+            transaction.objectStore(STORES.receipts).put({
+                key: recordKey(scopeKey, receipt.opId),
+                scopeKey,
+                ...receipt,
+                storedAt: new Date().toISOString(),
+            });
+
+            await transactionComplete(transaction);
+        });
+    }
+
+    public async getReceipt(opId: string): Promise<StoredReceipt | null> {
+        const scopeKey = this.scopeKey;
+
+        return this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.receipts, 'readonly');
+            const receipt = await requestResult(
+                transaction.objectStore(STORES.receipts).get(recordKey(scopeKey, opId)),
+            ) as StoredReceipt | undefined;
+
+            await transactionComplete(transaction);
+
+            return receipt ?? null;
+        });
+    }
+
+    public async putCursor(cursor: Omit<StoredCursor, 'scopeKey' | 'updatedAt'>): Promise<void> {
+        const scopeKey = this.scopeKey;
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.cursors, 'readwrite');
+
+            transaction.objectStore(STORES.cursors).put({
+                scopeKey,
+                ...cursor,
+                updatedAt: new Date().toISOString(),
+            });
+
+            await transactionComplete(transaction);
+        });
+    }
+
+    public async getCursor(): Promise<StoredCursor | null> {
+        const scopeKey = this.scopeKey;
+
+        return this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.cursors, 'readonly');
+            const cursor = await requestResult(
+                transaction.objectStore(STORES.cursors).get(scopeKey),
+            ) as StoredCursor | undefined;
+
+            await transactionComplete(transaction);
+
+            return cursor ?? null;
+        });
+    }
+
+    public async getMetadata(key: string): Promise<unknown> {
+        return this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.metadata, 'readonly');
+            const record = await requestResult(
+                transaction.objectStore(STORES.metadata).get(key),
+            ) as { value?: unknown } | undefined;
+
+            await transactionComplete(transaction);
+
+            return record?.value ?? null;
+        });
+    }
+
+    public async clearScope(): Promise<void> {
+        const scopeKey = this.scopeKey;
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(
+                [STORES.summaries, STORES.drafts, STORES.commands, STORES.receipts, STORES.cursors, STORES.scopes, STORES.metadata],
+                'readwrite',
+            );
+
+            for (const storeName of SCOPED_STORES) {
+                const index = transaction.objectStore(storeName).index('scopeKey');
+                const keys = await requestResult(index.getAllKeys(scopeKey));
+
+                for (const key of keys) {
+                    transaction.objectStore(storeName).delete(key);
+                }
+            }
+
+            transaction.objectStore(STORES.cursors).delete(scopeKey);
+            transaction.objectStore(STORES.scopes).delete(scopeKey);
+            transaction.objectStore(STORES.metadata).delete('active_scope_key');
+
+            await transactionComplete(transaction);
+        });
+
+        this.activeScope = null;
+    }
+
+    public async estimate(): Promise<StorageEstimate | null> {
+        if (typeof navigator === 'undefined' || typeof navigator.storage?.estimate !== 'function') {
+            return null;
+        }
+
+        try {
+            return await navigator.storage.estimate();
+        } catch {
+            return null;
+        }
+    }
+
+    public async requestPersistence(): Promise<boolean> {
+        if (typeof navigator === 'undefined' || typeof navigator.storage?.persist !== 'function') {
+            return false;
+        }
+
+        try {
+            return await navigator.storage.persist();
+        } catch {
+            return false;
+        }
+    }
+
+    private async listByScope<T>(storeName: typeof SCOPED_STORES[number]): Promise<T[]> {
+        const scopeKey = this.scopeKey;
+
+        return this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(storeName, 'readonly');
+            const records = await requestResult(
+                transaction.objectStore(storeName).index('scopeKey').getAll(scopeKey),
+            ) as T[];
+
+            await transactionComplete(transaction);
+
+            return records;
+        });
+    }
+
+    private async database(): Promise<IDBDatabase> {
+        if (!this.factory) {
+            throw new CounterStorageError('UNAVAILABLE', 'This browser does not provide device storage.');
+        }
+
+        if (!this.databasePromise) {
+            this.databasePromise = new Promise<IDBDatabase>((resolve, reject) => {
+                const request = this.factory!.open(this.databaseName, DATABASE_VERSION);
+
+                request.onupgradeneeded = () => {
+                    const database = request.result;
+
+                    if (!database.objectStoreNames.contains(STORES.metadata)) {
+                        database.createObjectStore(STORES.metadata, { keyPath: 'key' });
+                    }
+
+                    if (!database.objectStoreNames.contains(STORES.scopes)) {
+                        database.createObjectStore(STORES.scopes, { keyPath: 'key' });
+                    }
+
+                    for (const storeName of SCOPED_STORES) {
+                        if (!database.objectStoreNames.contains(storeName)) {
+                            const store = database.createObjectStore(storeName, { keyPath: 'key' });
+                            store.createIndex('scopeKey', 'scopeKey', { unique: false });
+                        }
+                    }
+
+                    if (!database.objectStoreNames.contains(STORES.cursors)) {
+                        database.createObjectStore(STORES.cursors, { keyPath: 'scopeKey' });
+                    }
+                };
+
+                request.onsuccess = () => {
+                    const database = request.result;
+
+                    database.onversionchange = () => database.close();
+                    resolve(database);
+                };
+                request.onerror = () => reject(toStorageError(request.error));
+                request.onblocked = () => reject(new CounterStorageError(
+                    'BLOCKED',
+                    'Close other counter tabs before device storage can open.',
+                ));
+            }).catch((error) => {
+                this.databasePromise = null;
+
+                throw error;
+            });
+        }
+
+        const promise = this.databasePromise;
+
+        if (!promise) {
+            throw new CounterStorageError('UNAVAILABLE', 'Device storage could not be opened.');
+        }
+
+        return promise;
+    }
+
+    private async guard<T>(operation: () => Promise<T>): Promise<T> {
+        try {
+            return await operation();
+        } catch (error) {
+            throw toStorageError(error);
+        }
+    }
+}

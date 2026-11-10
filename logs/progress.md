@@ -3235,3 +3235,60 @@ Added the deterministic compiled-build Playwright suite, keyboard/long-label che
 ### Next AI
 
 Start F08-01. Add typed, versioned IndexedDB storage for metadata, scoped summaries, drafts, commands, receipts, and cursors. Open one user/shop/branch namespace at a time and implement a first migration plus quota/error reporting. Prove separate profiles/identities/branches cannot see each other's data and a storage error keeps the entered form available for recovery.
+
+## 2026-11-10 F08-01 Establish versioned IndexedDB storage
+
+### Worked on
+
+Added the first versioned IndexedDB schema for the counter, wired one active user/shop/branch namespace into startup, and added draft autosave with bounded storage-failure recovery.
+
+### Changed
+
+- Added `resources/counter/storage.ts`:
+  - Database `repair-smart-counter`, version 1.
+  - Stores: metadata, scopes, summaries, drafts, commands, receipts, cursors.
+  - Scope keys `userId|shopId|branchId`, record keys plus record ID, `scopeKey` indexes.
+  - `CounterStore` scope open/close/clear, summaries/drafts/commands/receipts/cursors, metadata, estimate, persistence.
+  - `CounterStorageError` with `UNAVAILABLE`, `BLOCKED`, `QUOTA_EXCEEDED`, `SCOPE_REQUIRED`, `SCOPE_MISMATCH`, `FAILED`.
+- Extended counter state with storage/draft status.
+- Controller now opens the matching storage namespace after session scope resolution and closes it on sign-out.
+- Intake form autosaves a typed draft after a 300 ms debounce; storage failure keeps the form entries and shows a banner. Successful intake deletes the draft and cancels pending timers.
+- Added storage status to the queue and draft/error feedback to intake.
+- Fixed background bootstrap refresh re-rendering detail/intake and stealing keyboard focus; it now only re-renders the queue.
+- Added `tests/js/storage.test.ts` (5 tests) and controller storage tests.
+- Added E2E assertion that the real IndexedDB active scope key matches Alpha Main and not Alpha Annex.
+- Installed `fake-indexeddb` for unit tests.
+- Added `reports/counter/2026-11-10-a63b0db-indexeddb-storage.md`.
+- Recorded ADR-055 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 39 tests passed |
+| `npm run test:e2e` | 3 Playwright tests passed |
+| `composer test` | 237 tests, 1850 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; counter JS 59.85 kB, counter CSS 24.04 kB |
+
+### Verification
+
+- Store records persist across close/reopen and schema version 1 is recorded.
+- Alpha Main, Alpha Annex, and Beta namespaces cannot read each other's records.
+- Scoped operations fail with `SCOPE_REQUIRED` without an open scope.
+- Clearing Alpha Main keeps Alpha Annex data.
+- Quota errors map to `QUOTA_EXCEEDED`; missing IndexedDB maps to `UNAVAILABLE`.
+- Online startup continues when storage is unavailable, with a visible banner.
+- Draft autosave saves typed values; draft failure keeps the form entries; successful intake deletes the draft and stale timers cannot re-save it.
+- Real Chrome IndexedDB contains the selected Alpha Main scope key.
+- Background bootstrap refresh no longer replaces a focused detail/intake screen.
+
+### Remaining
+
+- F08-02 persist bootstrap/working set with the offline lease is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F08-02. Save the bootstrap working set and watermark atomically with lease and readiness metadata. Apply the 24-hour lease, observed clock floor, summary limits, and separate pre-cache readiness. Prove a valid lease opens authorized local data, while missing bootstrap or an expired lease blocks new offline writes and retains queued work.

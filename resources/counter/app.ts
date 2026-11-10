@@ -1,5 +1,6 @@
 import { CounterApi, CounterApiError, type CounterApiPort } from './api';
 import { BrowserScopeStorage, firstScope, resolveStoredScope, scopeFor, type ScopeStorage } from './state';
+import { CounterStorageError, CounterStore, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload } from './storage';
 import { createInitialState, type ActiveScope, type CounterState, type IntakeCommandPayload, type StatusCommandPayload } from './types';
 import { renderApp } from './views/app';
 
@@ -8,11 +9,13 @@ export class CounterController {
     private scopeVersion = 0;
     private detailVersion = 0;
     private readonly canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+    private draftTimer: ReturnType<typeof setTimeout> | null = null;
 
     public constructor(
         private readonly root: HTMLElement,
         private readonly api: CounterApiPort = new CounterApi(),
         private readonly storage: ScopeStorage = new BrowserScopeStorage(),
+        private readonly store: CounterStorePort = new CounterStore(),
     ) {
         this.state = { ...createInitialState(), canShare: this.canShare };
     }
@@ -51,7 +54,7 @@ export class CounterController {
                 return;
             }
 
-            this.setScope(scope);
+            await this.setScope(scope);
             await this.loadBootstrap(scope);
         } catch (error) {
             this.handleError(error);
@@ -74,7 +77,7 @@ export class CounterController {
             return;
         }
 
-        this.setScope(scope);
+        await this.setScope(scope);
         await this.loadBootstrap(scope);
     }
 
@@ -89,7 +92,7 @@ export class CounterController {
             return;
         }
 
-        this.setScope(scope);
+        await this.setScope(scope);
         await this.loadBootstrap(scope);
     }
 
@@ -113,11 +116,13 @@ export class CounterController {
             screen: 'intake',
             notice: null,
             intakeSubmitting: false,
+            draftStatus: 'idle',
         };
         this.render();
     }
 
     public backToQueue(): void {
+        this.cancelDraftSave();
         this.detailVersion++;
         this.state = {
             ...this.state,
@@ -133,6 +138,7 @@ export class CounterController {
             shareUrl: null,
             shareLoading: false,
             shareFeedback: null,
+            draftStatus: 'idle',
         };
         this.render();
     }
@@ -143,6 +149,8 @@ export class CounterController {
         if (!scope) {
             return;
         }
+
+        this.cancelDraftSave();
 
         this.state = {
             ...this.state,
@@ -189,6 +197,7 @@ export class CounterController {
     }
 
     public async signOut(): Promise<void> {
+        this.cancelDraftSave();
         const userId = this.state.user?.id;
         const csrfToken = this.state.csrfToken;
 
@@ -201,6 +210,12 @@ export class CounterController {
         } finally {
             this.scopeVersion++;
 
+            try {
+                await this.store.closeScope();
+            } catch {
+                // Sign-out must still clear the in-memory counter state.
+            }
+
             if (userId !== undefined) {
                 this.storage.clear(userId);
             }
@@ -210,7 +225,9 @@ export class CounterController {
         }
     }
 
-    private setScope(scope: ActiveScope): void {
+    private async setScope(scope: ActiveScope): Promise<void> {
+        this.cancelDraftSave();
+
         this.state = {
             ...this.state,
             status: 'loading',
@@ -231,6 +248,9 @@ export class CounterController {
             shareUrl: null,
             shareLoading: false,
             shareFeedback: null,
+            storageStatus: 'initializing',
+            storageMessage: null,
+            draftStatus: 'idle',
         };
         this.detailVersion++;
 
@@ -239,6 +259,42 @@ export class CounterController {
                 shopSlug: scope.shop.slug,
                 branchId: scope.branch.id,
             });
+        }
+
+        this.render();
+        await this.openStorageScope(scope);
+    }
+
+    private async openStorageScope(scope: ActiveScope): Promise<void> {
+        const userId = this.state.user?.id;
+
+        if (!userId) {
+            return;
+        }
+
+        const storageScope: CounterStorageScope = {
+            userId,
+            shopId: scope.shop.id,
+            shopSlug: scope.shop.slug,
+            branchId: scope.branch.id,
+            branchName: scope.branch.name,
+        };
+
+        try {
+            await this.store.openScope(storageScope);
+            this.state = {
+                ...this.state,
+                storageStatus: 'ready',
+                storageMessage: null,
+            };
+        } catch (error) {
+            this.state = {
+                ...this.state,
+                storageStatus: 'error',
+                storageMessage: error instanceof CounterStorageError
+                    ? error.message
+                    : 'Device storage is unavailable. Online work continues, but drafts will not be saved.',
+            };
         }
 
         this.render();
@@ -616,9 +672,85 @@ export class CounterController {
             }
 
             this.state = { ...this.state, bootstrap };
-            this.render();
+
+            if (this.state.screen === 'queue') {
+                this.render();
+            }
         } catch {
             // Leave the last known working set in place; the next sync refreshes it.
+        }
+    }
+
+    private cancelDraftSave(): void {
+        if (this.draftTimer) {
+            clearTimeout(this.draftTimer);
+            this.draftTimer = null;
+        }
+    }
+
+    private scheduleDraftSave(form: HTMLFormElement): void {
+        if (!this.state.scope || !this.state.user || this.state.storageStatus !== 'ready') {
+            return;
+        }
+
+        if (this.draftTimer) {
+            clearTimeout(this.draftTimer);
+        }
+
+        this.setDraftStatus('saving');
+
+        this.draftTimer = setTimeout(() => {
+            this.draftTimer = null;
+            void this.saveDraft(form);
+        }, 300);
+    }
+
+    private async saveDraft(form: HTMLFormElement): Promise<void> {
+        if (!this.state.scope || !this.state.user || this.state.storageStatus !== 'ready') {
+            return;
+        }
+
+        try {
+            await this.store.putDraft('intake', readIntakeDraft(form));
+            this.setDraftStatus('saved');
+        } catch (error) {
+            const message = error instanceof CounterStorageError
+                ? error.message
+                : 'The draft could not be saved on this device. Your entries are still here.';
+
+            this.state = {
+                ...this.state,
+                storageStatus: 'error',
+                storageMessage: message,
+                draftStatus: 'error',
+            };
+            this.updateStorageErrorDom(message);
+            this.setDraftStatus('error');
+        }
+    }
+
+    private setDraftStatus(status: CounterState['draftStatus']): void {
+        this.state = { ...this.state, draftStatus: status };
+
+        const label = this.root.querySelector<HTMLElement>('[data-draft-status]');
+
+        if (label) {
+            label.textContent = status === 'saved'
+                ? 'Draft saved on this device.'
+                : status === 'saving'
+                    ? 'Saving draft…'
+                    : status === 'error'
+                        ? 'Draft could not be saved. Your entries are still here.'
+                        : 'Entries are kept in this tab until you save the repair.';
+        }
+    }
+
+    private updateStorageErrorDom(message: string): void {
+        const error = this.root.querySelector<HTMLElement>('[data-storage-error]');
+
+        if (error) {
+            error.textContent = message;
+            error.hidden = false;
         }
     }
 
@@ -633,6 +765,11 @@ export class CounterController {
             event.preventDefault();
             void this.submitIntake(form);
         });
+
+        const schedule = (): void => this.scheduleDraftSave(form);
+
+        form.addEventListener('input', schedule);
+        form.addEventListener('change', schedule);
 
         this.root.querySelectorAll<HTMLInputElement>('[data-customer-mode], [data-device-mode]')
             .forEach((input) => input.addEventListener('change', () => this.toggleIntakeModes()));
@@ -660,6 +797,7 @@ export class CounterController {
             return;
         }
 
+        this.cancelDraftSave();
         this.clearIntakeErrors();
 
         const data = new FormData(form);
@@ -754,6 +892,14 @@ export class CounterController {
             );
 
             this.state = { ...this.state, intakeSubmitting: false };
+
+            if (this.state.storageStatus === 'ready') {
+                try {
+                    await this.store.deleteDraft('intake');
+                } catch {
+                    // The accepted repair is authoritative; a stale draft can be cleared later.
+                }
+            }
 
             await this.openDetail(
                 receipt.repair_id,
@@ -926,6 +1072,27 @@ export class CounterController {
     }
 }
 
+
+function readIntakeDraft(form: HTMLFormElement): IntakeDraftPayload {
+    const data = new FormData(form);
+    const value = (name: string): string => String(data.get(name) ?? '').trim();
+
+    return {
+        customerMode: String(data.get('customer_mode') ?? 'new') === 'existing' ? 'existing' : 'new',
+        customerName: value('customer_name'),
+        customerPhone: value('customer_phone'),
+        customerId: value('customer_id'),
+        deviceMode: String(data.get('device_mode') ?? 'new') === 'existing' ? 'existing' : 'new',
+        deviceType: value('device_type'),
+        deviceBrand: value('device_brand'),
+        deviceModel: value('device_model'),
+        deviceLockState: value('device_lock_state') || 'unknown',
+        deviceId: value('device_id'),
+        complaint: value('complaint'),
+        conditionNote: value('condition_note'),
+        smsOptIn: data.get('sms_opt_in') === 'on',
+    };
+}
 
 function newId(): string {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {

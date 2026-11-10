@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CounterController } from '../../resources/counter/app';
 import { CounterApiError, type CounterApiPort } from '../../resources/counter/api';
+import { CounterStorageError, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload } from '../../resources/counter/storage';
 import type { CommandReceipt, CounterBootstrap, CounterCommandPayload, CounterRepairDetail, CounterSession, IntakeCommandPayload, RepairDetail, RepairStatusChoice, RepairSummary, TrackingLinkResponse } from '../../resources/counter/types';
 
 const statuses: RepairStatusChoice[] = [
@@ -144,6 +145,36 @@ function intakeCall(api: FakeApi, index = 0): IntakeCommandPayload {
     return payload;
 }
 
+class FakeStore implements CounterStorePort {
+    public openScopeCalls: CounterStorageScope[] = [];
+    public closeScopeCalls = 0;
+    public drafts = new Map<string, IntakeDraftPayload>();
+    public putDraftCalls = 0;
+    public deleteDraftCalls = 0;
+    public openScopeImpl: () => Promise<void> = async () => {};
+    public putDraftImpl: () => Promise<void> = async () => {};
+
+    public async openScope(scope: CounterStorageScope): Promise<void> {
+        this.openScopeCalls.push(scope);
+        await this.openScopeImpl();
+    }
+
+    public async closeScope(): Promise<void> {
+        this.closeScopeCalls++;
+    }
+
+    public async putDraft(draftId: string, payload: IntakeDraftPayload): Promise<void> {
+        this.putDraftCalls++;
+        await this.putDraftImpl();
+        this.drafts.set(draftId, payload);
+    }
+
+    public async deleteDraft(draftId: string): Promise<void> {
+        this.deleteDraftCalls++;
+        this.drafts.delete(draftId);
+    }
+}
+
 function bootstrapFor(shopSlug: string, branchId: string): CounterBootstrap {
     const shop = session.shops.find((candidate) => candidate.slug === shopSlug);
     const branch = shop?.branches.find((candidate) => candidate.id === branchId);
@@ -190,11 +221,11 @@ function fillIntake(root: HTMLElement, values: Record<string, string | boolean>)
     }
 }
 
-function makeController(api = new FakeApi()): { controller: CounterController; root: HTMLElement } {
+function makeController(api = new FakeApi(), store = new FakeStore()): { controller: CounterController; root: HTMLElement; store: FakeStore } {
     const root = document.createElement('div');
     document.body.append(root);
 
-    return { controller: new CounterController(root, api), root };
+    return { controller: new CounterController(root, api, undefined, store), root, store };
 }
 
 beforeEach(() => {
@@ -822,6 +853,104 @@ describe('counter startup', () => {
 
         expect(controller.getState().screen).toBe('queue');
         expect(root.textContent).toContain('Repair queue');
+    });
+
+    it('opens one device-storage namespace per authorized scope', async () => {
+        const { controller, store } = makeController();
+        await controller.start();
+
+        expect(store.openScopeCalls[0]).toMatchObject({
+            userId: 7,
+            shopId: 'shop-alpha',
+            shopSlug: 'alpha-repairs',
+            branchId: 'branch-alpha-main',
+            branchName: 'Alpha Main',
+        });
+
+        await controller.selectShop('beta-repairs');
+
+        expect(store.openScopeCalls.at(-1)).toMatchObject({
+            userId: 7,
+            shopId: 'shop-beta',
+            shopSlug: 'beta-repairs',
+            branchId: 'branch-beta-main',
+            branchName: 'Beta Main',
+        });
+    });
+
+    it('saves an intake draft and deletes it after an accepted command', async () => {
+        const { controller, root, store } = makeController();
+        await controller.start();
+        openIntake(root);
+        fillIntake(root, {
+            customer_name: 'Draft Customer',
+            device_type: 'phone',
+            device_brand: 'Example',
+            device_model: 'Demo 9',
+            complaint: 'Will not charge',
+        });
+
+        root.querySelector<HTMLInputElement>('[name="customer_name"]')
+            ?.dispatchEvent(new Event('input', { bubbles: true }));
+
+        await vi.waitFor(() => expect(store.drafts.get('intake')?.customerName).toBe('Draft Customer'));
+        expect(controller.getState().draftStatus).toBe('saved');
+        expect(root.textContent).toContain('Draft saved on this device.');
+
+        submitForm(root);
+
+        await vi.waitFor(() => expect(controller.getState().screen).toBe('detail'));
+        expect(store.deleteDraftCalls).toBe(1);
+        expect(store.drafts.has('intake')).toBe(false);
+
+        await new Promise((resolve) => setTimeout(resolve, 400));
+
+        expect(store.drafts.has('intake')).toBe(false);
+    });
+
+    it('keeps online startup working when device storage is unavailable', async () => {
+        const store = new FakeStore();
+        store.openScopeImpl = async () => {
+            throw new CounterStorageError('UNAVAILABLE', 'This browser does not provide device storage.');
+        };
+        const { controller, root } = makeController(new FakeApi(), store);
+
+        await controller.start();
+
+        expect(controller.getState().status).toBe('ready');
+        expect(controller.getState().storageStatus).toBe('error');
+        expect(root.textContent).toContain('This browser does not provide device storage.');
+        expect(root.textContent).toContain('Repair queue');
+    });
+
+    it('keeps intake entries when the draft cannot be stored', async () => {
+        const store = new FakeStore();
+        store.putDraftImpl = async () => {
+            throw new CounterStorageError('QUOTA_EXCEEDED', 'This device is out of storage space.');
+        };
+        const { controller, root } = makeController(new FakeApi(), store);
+        await controller.start();
+        openIntake(root);
+        const name = root.querySelector<HTMLInputElement>('[name="customer_name"]');
+        name!.value = 'Recoverable Customer';
+        name!.dispatchEvent(new Event('input', { bubbles: true }));
+
+        await vi.waitFor(() => expect(controller.getState().storageStatus).toBe('error'));
+
+        expect(name?.value).toBe('Recoverable Customer');
+        expect(root.querySelector<HTMLElement>('[data-storage-error]')?.hidden).toBe(false);
+        expect(root.textContent).toContain('This device is out of storage space.');
+        expect(controller.getState().draftStatus).toBe('error');
+        expect(root.textContent).toContain('Draft could not be saved. Your entries are still here.');
+    });
+
+    it('closes the device-storage scope on sign-out', async () => {
+        const { controller, store } = makeController();
+        await controller.start();
+
+        await controller.signOut();
+
+        expect(store.closeScopeCalls).toBe(1);
     });
 
     it('reacts to shop selector changes', async () => {

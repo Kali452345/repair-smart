@@ -162,6 +162,9 @@ export interface CounterState {
     shareLoading: boolean;
     shareFeedback: string | null;
     canShare: boolean;
+    storageStatus: 'initializing' | 'ready' | 'error';
+    storageMessage: string | null;
+    draftStatus: 'idle' | 'saving' | 'saved' | 'error';
 }
 
 export function createInitialState(): CounterState {
@@ -188,5 +191,8 @@ export function createInitialState(): CounterState {
         shareLoading: false,
         shareFeedback: null,
         canShare: false,
+        storageStatus: 'initializing',
+        storageMessage: null,
+        draftStatus: 'idle',
     };
 }

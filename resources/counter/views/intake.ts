@@ -130,6 +130,8 @@ export function renderIntake(state: CounterState): string {
                 </section>
 
                 <p data-intake-general-error hidden class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"></p>
+                <p data-storage-error role="status" class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" ${state.storageStatus === 'error' ? '' : 'hidden'}>${escapeHtml(state.storageMessage ?? '')}</p>
+                <p data-draft-status class="text-xs text-stone-500">${state.draftStatus === 'saved' ? 'Draft saved on this device.' : state.draftStatus === 'saving' ? 'Saving draft…' : state.draftStatus === 'error' ? 'Draft could not be saved. Your entries are still here.' : 'Entries are kept in this tab until you save the repair.'}</p>
 
                 <div class="flex flex-wrap items-center gap-3">
                     <button type="submit" data-intake-submit class="inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-5 text-sm font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60">Save repair</button>

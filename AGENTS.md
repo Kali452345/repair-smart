@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 07 are complete. Phase 07 delivered the online counter shell, scoped startup/selection, queue, intake, versioned job detail/status changes, transient link copy/share, and a committed compiled-build mobile/keyboard browser suite; the Phase 07 gate is complete locally. Phase 08 starts at F08-01 versioned IndexedDB storage. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 07 are complete. F08-01 is complete: versioned IndexedDB storage with one active user/shop/branch namespace, draft autosave, and bounded storage/quota recovery. Phase 08 continues at F08-02 bootstrap persistence and the offline lease. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -359,10 +359,11 @@ Phase 00 through Phase 07 are complete. Phase 07 delivered the online counter sh
 - Job detail fetches the current version/latest public event, offers server-approved transitions, blocks duplicate submits, shows operator intent beside `VERSION_CONFLICT` server values, and verifies the public timeline handoff in Chrome.
 - Accepted intake opens the new detail; staff can fetch, copy, or natively share the tracking link, with a manual-copy fallback when clipboard permission is denied. The token stays transient and is cleared on back/scope switch/sign-out.
 - Committed Playwright flows exercise the compiled counter at 360x800 with a reset/seeded test database: owner intake/status/copy/guest tracking/logout, front-desk scope and Annex denial, keyboard order, long labels, and anonymous sign-in. The Phase 07 gate is complete locally.
+- IndexedDB schema version 1 stores metadata, scopes, summaries, drafts, commands, receipts, and cursors; one user/shop/branch namespace is active at a time, intake drafts autosave, and storage/quota failures keep the form and online counter usable.
 
 ### In Progress
 
-- F08-01: versioned IndexedDB storage for metadata, scoped summaries, drafts, commands, receipts, and cursors, with one active namespace and quota/error reporting.
+- F08-02: persist the bootstrap working set and watermark atomically with the 24-hour offline lease, clock floor, summary limits, and readiness metadata.
 
 ### Not Yet Implemented
 

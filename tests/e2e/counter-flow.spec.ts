@@ -42,6 +42,25 @@ async function selectAlphaMain(page: Page): Promise<void> {
     });
 }
 
+async function activeStorageScopeKey(page: Page): Promise<string | null> {
+    return page.evaluate(() => new Promise<string | null>((resolve, reject) => {
+        const request = indexedDB.open('repair-smart-counter');
+
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+            const database = request.result;
+            const transaction = database.transaction('metadata', 'readonly');
+            const get = transaction.objectStore('metadata').get('active_scope_key');
+
+            get.onsuccess = () => {
+                resolve((get.result as { value?: string } | undefined)?.value ?? null);
+                database.close();
+            };
+            get.onerror = () => reject(get.error);
+        };
+    }));
+}
+
 async function expectNoHorizontalOverflow(page: Page): Promise<void> {
     const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -55,6 +74,12 @@ test('owner completes intake, status update, tracking link and logout', async ({
     await page.goto('/counter');
     await waitForCounter(page);
     await selectAlphaMain(page);
+    await expect(page.locator('[data-storage-status]')).toContainText('Device storage ready');
+
+    const activeScopeKey = await activeStorageScopeKey(page);
+
+    expect(activeScopeKey).toContain(fixtures.alpha_main);
+    expect(activeScopeKey).not.toContain(fixtures.alpha_annex);
 
     // Keyboard order: header sign-out -> New intake.
     await page.locator('[data-counter-signout]').focus();

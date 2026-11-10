@@ -101,6 +101,18 @@ function row(repair: RepairSummary, statuses: RepairStatusChoice[]): string {
     `;
 }
 
+function storageStatus(state: CounterState): string {
+    if (state.storageStatus === 'ready') {
+        return '<p data-storage-status class="mt-4 text-xs text-stone-500">Device storage ready for this branch.</p>';
+    }
+
+    if (state.storageStatus === 'error') {
+        return `<p data-storage-status role="status" class="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">${escapeHtml(state.storageMessage ?? 'Device storage is unavailable. Online work continues, but drafts will not be saved.')}</p>`;
+    }
+
+    return '<p data-storage-status class="mt-4 text-xs text-stone-500">Preparing device storage…</p>';
+}
+
 export function renderQueue(state: CounterState): string {
     const bootstrap = state.bootstrap;
 
@@ -158,6 +170,7 @@ export function renderQueue(state: CounterState): string {
                     <p class="mt-2 text-xs text-stone-500">An empty branch and a filtered-empty queue are different states.</p>
                 </div>
                 <p data-counter-notice role="status" aria-live="polite" hidden class="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"></p>
+                ${storageStatus(state)}
             </div>
         `;
     }
@@ -188,7 +201,8 @@ export function renderQueue(state: CounterState): string {
                 <button type="button" data-counter-clear-filters class="mt-4 inline-flex min-h-11 items-center justify-center rounded-md border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Clear filters</button>
             </div>
 
-            <p class="mt-6 text-xs leading-5 text-stone-500">Cursor ${escapeHtml(bootstrap.cursor)}. Data stays scoped to the selected shop and branch.</p>
+            ${storageStatus(state)}
+            <p class="mt-2 text-xs leading-5 text-stone-500">Cursor ${escapeHtml(bootstrap.cursor)}. Data stays scoped to the selected shop and branch.</p>
         </div>
     `;
 }
