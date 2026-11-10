@@ -2,22 +2,22 @@
 
 ## Current phase
 
-**Phase 00 through Phase 05 are complete.** Phase 05 closed with the guarded counter JSON API, receipt-backed atomic commands, a gap-free bootstrap/delta feed, bounded read routes, rate limits, and full HTTP contract evidence. **Next task: F06-01 Add token storage and issuance.**
+**Phase 00 through Phase 05 are complete. F06-01 is complete.** Repairs now receive URL-safe tracking tokens at intake, stored as a unique digest plus encrypted recoverable form under forced RLS. **Next task: F06-02 Serve the branded shop entry.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F06-01 in the [phased plan](../docs/phased-implementation-plan.md#f06-01-add-token-storage-and-issuance).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F06-02 in the [phased plan](../docs/phased-implementation-plan.md#f06-02-serve-the-branded-shop-entry).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Repair workflow and tracking](../docs/technical-design.md#6-repair-workflow-and-tracking), [ADR-040](../docs/decisions.md#adr-040---bounded-counter-detail-lookup-and-config-routes), and [ADR-041](../docs/decisions.md#adr-041---counter-rate-limits-and-http-contract-evidence).
-4. Inspect `app/Repairs/CreateRepair.php`, `RepairChangeLog.php`, `app/Models/Repair.php`, the repair migrations, and `tests/Feature/RepairAtomicityTest.php`.
+3. Read [Repair workflow and tracking](../docs/technical-design.md#6-repair-workflow-and-tracking) and [ADR-042](../docs/decisions.md#adr-042---tracking-tokens-stored-as-digest-plus-encrypted-recoverable-form).
+4. Inspect `resources/views/public/home.blade.php`, `app/Http/Controllers/PublicLogoController.php`, `routes/web.php`, `ShopSettings`, and `tests/Feature/PublicEntryTest.php` / `BrandingTest.php`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F05-08 HTTP contract commit
+- HEAD: F06-01 tracking token commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean at the Phase 04 checkpoint after commit/push.
 
@@ -44,14 +44,15 @@ Added:
 - A gap-free branch change feed with consistent bootstrap snapshots, 50-item deltas, collected removals, settings/lease metadata, and cursor resets.
 - Authorized repair detail, explicit customer/repair lookup, and config snapshots with query-term redaction.
 - Per-route rate limits, synthetic 419 coverage, 429 + `Retry-After`, full authenticated flow, lost-response replay, and response-size budgets.
+- Transactional tracking-token issuance with digest lookup, encrypted recovery, one-current-token enforcement, and safe audit/receipt omission.
 
 Verification:
 
 | Command | Result |
 |---|---|
 | `php artisan test --filter='RepairAtomicityTest\|RepairConcurrencyTest'` | 4 tests, 22 assertions passed |
-| `php artisan test --filter=CounterHttpContractTest` | 2 tests, 113 assertions passed |
-| `composer test` | 210 tests, 1547 assertions passed |
+| `php artisan test --filter=TrackingTokenTest` | 5 tests, 29 assertions passed |
+| `composer test` | 215 tests, 1576 assertions passed |
 | `composer lint` | Passed |
 | `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
 | `php artisan migrate --database=pgsql_migration` | Nothing to migrate |
@@ -67,15 +68,13 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F06-01 requirements
+## F06-02 requirements
 
-- Add a repair tracking token generated at intake, URL-safe, and resolving by digest.
-- Store only the token digest plus an encrypted recoverable form.
-- Issue the token in the same transaction as repair/event/receipt/change.
-- Keep plaintext only in authorized link-generation responses.
-- Add a model/migration with shop-scoped RLS, unique digest, and rotation/revocation timestamps.
-- Prove a failed intake leaves no token and plaintext never appears in storage/audit.
-- Do not build the public page yet; F06-02/F06-03 own rendering.
+- Add the public branded shop entry at `/s/{shopSlug}`.
+- Render shop name, safe brand color, current logo, and minimal tracking guidance.
+- Use same-origin styles and the existing public logo derivative; no third-party assets or tracking.
+- Return a generic not-found response for unknown or inactive shops.
+- Prove Alpha and Beta present different brands, and suspended/unknown shops do not leak shop data.
 
 ## Deferred CI gate
 
@@ -102,7 +101,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F06-01 tracking token storage, digest/recoverable form, transactional issuance, and tests.
+- F06-02 branded public shop entry with name, color, logo, same-origin assets, and generic not-found handling.
 
 ## Broken or risky areas
 
@@ -122,6 +121,8 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - Bootstrap locks the branch row briefly; keep the snapshot bounded and avoid adding heavy work inside that lock.
 - Lookup controllers do not log query terms; the shared redactor also strips `q`/query/search parameters from logged URLs.
 - Phase 05 gate evidence is recorded in [reports/api/2026-11-10-055d9d0-counter-http-contract.md](../reports/api/2026-11-10-055d9d0-counter-http-contract.md).
+- Tracking tokens are issued for new intakes only; historical local repairs are not backfilled.
+- The token ciphertext depends on APP_KEY; key rotation must be planned before production link recovery matters.
 - GitHub Actions remains deferred; the 210-test local suite is the current evidence.
 - The feed retains 500 changes; clients older than the floor must rebuild via bootstrap.
 - `GET /session` scope is resolved per membership and may perform several tenant transactions; cache or batch only with an explicit design.
@@ -146,14 +147,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: completed F05-08 with throttles, authenticated end-to-end contract coverage, lost-response replay, response-size budgets, error-code evidence, and the Phase 05 gate.
+2026-11-10: added URL-safe tracking tokens issued inside the intake transaction, stored as a unique digest plus encrypted recoverable form under forced RLS.
 
 ## Last test
 
-- `composer test`: 210 tests, 1547 assertions passed.
+- `composer test`: 215 tests, 1576 assertions passed.
 - `composer lint`: passed.
 - `npm run build`: passed.
-- F05-08 focused suite: 2 tests, 113 assertions passed.
+- F06-01 focused suite: 5 tests, 29 assertions passed.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -164,21 +165,23 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add the tracking token table/model with digest, encrypted recoverable form, rotation/revocation fields, and forced RLS.
-2. Generate the token inside the intake transaction and resolve it by digest.
-3. Prove no token on failed intake and no plaintext in storage/audit.
-4. Run `composer test`, `composer lint`, and `npm run build`; record results.
-5. Continue with F06-02 branded shop entry.
+1. Add the public `/s/{shopSlug}` branded entry route and Blade view.
+2. Render name/color/logo from the RLS-protected settings inside `TenantContext`.
+3. Return a generic 404 for unknown/suspended shops and use only same-origin assets.
+4. Prove Alpha/Beta brand separation and no data leak on inactive shops.
+5. Run `composer test`, `composer lint`, and `npm run build`; record results.
+6. Continue with F06-03 public timeline.
 
 ## Files most relevant to the next action
 
 - `docs/technical-design.md` section 7
 - `routes/counter.php`
 - `app/Http/Controllers/Counter/`
-- `app/Repairs/CreateRepair.php`, `RepairChangeLog.php`
-- `app/Models/Repair.php`, `RepairChange.php`
-- `database/migrations/2026_11_10_000019_create_repairs_table.php` and later migrations
-- `tests/Feature/RepairAtomicityTest.php`, `RepairIntakeTest.php`
+- `resources/views/public/home.blade.php`
+- `app/Http/Controllers/PublicLogoController.php`
+- `routes/web.php`
+- `app/Models/Shop.php`, `ShopSettings.php`
+- `tests/Feature/PublicEntryTest.php`, `BrandingTest.php`
 - `docs/technical-design.md` section 6
 - `app/Tenancy/ShopAccessResolver.php`, `TenantContext.php`
 - `bootstrap/app.php`
@@ -187,14 +190,16 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `app/Tenancy/TenantContext.php`, `ShopAccessResolver.php`
 - `app/Http/Middleware/AssignRequestId.php`
 - `tests/Support/TenantFixtures.php`
-- `tests/Feature/RepairAtomicityTest.php`, `RepairIntakeTest.php`, `CounterHttpContractTest.php`
-- `docs/decisions.md` ADR-016, ADR-020, ADR-028, ADR-031, ADR-036, ADR-041
+- `tests/Feature/TrackingTokenTest.php`, `PublicEntryTest.php`, `BrandingTest.php`
+- `docs/decisions.md` ADR-021, ADR-026, ADR-042
+- `docs/fixtures.md`
 - `reports/api/2026-11-10-055d9d0-counter-http-contract.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
-- F05-08 HTTP contract commit
+- F06-01 tracking token commit
+- F05-08 HTTP contract commit (`6e69d07`)
 - F05-07 detail/lookup/config commit (`055d9d0`)
 - F05-06 bootstrap/delta commit (`f4828db`)
 - F05-05 status command commit (`a3160ac`)

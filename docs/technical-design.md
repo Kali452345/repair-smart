@@ -152,6 +152,8 @@ F05-07 adds authorized detail, explicit-mode lookup, and config routes. Detail r
 
 F05-08 closes the counter contract with per-user/IP throttles (session/lookup 60/min; reads and commands 120/min), `429 RATE_LIMITED` plus `Retry-After`, and an end-to-end HTTP test covering login, bootstrap, intake, lost-response replay, status, changes, lookup, detail, and config. Response-size budgets are session/receipt < 2 KiB, detail/config < 4 KiB, lookup < 8 KiB, and bootstrap/deltas < 32 KiB on synthetic fixtures. Evidence: `reports/api/2026-11-10-055d9d0-counter-http-contract.md`.
 
+F06-01 adds `repair_tracking_tokens` with forced shop RLS, a unique SHA-256 digest, an encrypted recoverable token, rotation/revocation timestamps, and a partial unique current token per repair. `TrackingTokenIssuer` generates a 24-byte URL-safe token inside the intake transaction; `TrackingTokenResolver` resolves current tokens by shop and digest. The receipt, model serialization, and audit omit the plaintext/digest payload.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

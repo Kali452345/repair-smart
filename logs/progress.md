@@ -2543,3 +2543,52 @@ Exercised the complete counter API through authenticated HTTP requests, proved l
 ### Next AI
 
 Start F06-01. Add a repair tracking token that is generated at intake, stored as a digest plus an encrypted recoverable form, URL-safe, and issued in the same transaction as repair/event/receipt/change. Keep raw token generation only in authorized link-generation responses. Add a model/migration with shop-scoped RLS, a unique digest, and rotation/revocation timestamps. Prove tokens resolve by digest, a failed intake leaves no token, and plaintext appears only in the link response. Do not build the public page yet; F06-02/F06-03 own rendering.
+
+## 2026-11-10 F06-01 Add token storage and issuance
+
+### Worked on
+
+Added URL-safe tracking tokens issued inside the intake transaction, stored as a unique digest plus an encrypted recoverable form under forced shop RLS.
+
+### Changed
+
+- Added `repair_tracking_tokens` with shop/branch/repair references, unique SHA-256 digest, encrypted ciphertext, rotation/revocation timestamps, and a partial unique current token per repair.
+- Enabled and forced shop RLS on the table.
+- Added `TrackingTokens` (24-byte base64url generation, format validation, SHA-256 digest).
+- Added `RepairTrackingToken` with hidden ciphertext and current-state helper.
+- Added `TrackingTokenIssuer` with single-current protection, encryption, safe audit, and authorized reveal.
+- Added `TrackingTokenResolver` for shop/digest/current-token lookup.
+- Issued tokens from `CreateRepair` in the same tenant transaction as repair/event/audit/change.
+- Added `tests/Feature/TrackingTokenTest.php`.
+- Recorded ADR-042 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `./scripts/setup-test-database.sh` | Fresh test database; token and RLS migrations applied |
+| `php artisan test --filter=TrackingTokenTest` | 5 tests, 29 assertions passed |
+| `composer test` | 215 tests, 1576 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
+| `php artisan migrate --database=pgsql_migration` | Token and RLS migrations applied locally |
+| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
+
+### Verification
+
+- Tokens are 32-character URL-safe values and match the stored digest.
+- Ciphertext does not contain plaintext; model serialization hides it; current-token lookup works.
+- Wrong tokens, malformed tokens, and other shops resolve to null.
+- Failed intake and outer rollback leave no repair, token, or token audit row.
+- A repair cannot receive a second current token.
+- The intake receipt and audit contain no plaintext or digest.
+- Existing local repairs are not backfilled; new intakes receive tokens.
+
+### Remaining
+
+- F06-02 branded shop entry is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F06-02. Add the public branded shop entry at `/s/{shopSlug}` using the shop name, safe brand color, and current logo. Keep it text-only with same-origin CSS, no third-party assets, no tracking guidance beyond the minimum, and a generic 404 for inactive/unknown shops. Prove Alpha and Beta render different brands and suspended/unknown shops return the generic not-found response.

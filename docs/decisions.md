@@ -1703,3 +1703,62 @@ The limits are generous enough for polling/sync during the pilot while bounding 
 - A CDN or edge cache changes header/rate behavior.
 - The offline runner needs a server-provided backoff schedule.
 - Browser/offline verification starts in Phase 07 or later.
+
+## ADR-042 - Tracking tokens stored as digest plus encrypted recoverable form
+
+### Decision
+
+Add `repair_tracking_tokens`:
+
+- UUID, shop/branch/repair references, unique SHA-256 token digest, encrypted token ciphertext, `rotated_at`, `revoked_at`, and timestamps.
+- Shop-matching branch/repair foreign keys and forced shop RLS.
+- A partial unique index enforces at most one current token per `(shop_id, repair_id)` where `rotated_at` and `revoked_at` are null.
+
+Use `App\Tracking\TrackingTokens`:
+
+- Generate 24 random bytes and encode as unpadded base64url (32 characters).
+- Validate the exact URL-safe 32-character shape.
+- Hash with SHA-256 for lookup; never store plaintext.
+
+Use `App\Tracking\TrackingTokenIssuer`:
+
+- Refuse to issue a second current token for a repair.
+- Encrypt the plaintext with Laravel's `Crypt::encryptString` for the recoverable form.
+- Store the digest and ciphertext, audit `tracking.token.issued` with safe field names, and return the plaintext only to the caller.
+- `reveal()` decrypts only when an authorized link-generation action needs the plaintext.
+
+Use `App\Tracking\TrackingTokenResolver`:
+
+- Require the shop and a format-valid token.
+- Resolve by shop plus digest, restricted to current tokens.
+- Return null for wrong-shop, revoked, rotated, malformed, or unknown tokens.
+
+Issue the token inside `CreateRepair`, after the repair/event/audit/change writes and inside the same tenant transaction. The counter receipt does not include the plaintext or digest.
+
+### Context
+
+F06-01 prepares public tracking without exposing bearer tokens at rest. The public URL cannot be reconstructed from a one-way digest alone when staff explicitly request a link, so a protected recoverable form is needed alongside the digest. The token must be created exactly when a repair is accepted; a rolled-back intake must not leave a usable link.
+
+### Alternatives considered
+
+- Store plaintext only. A database read would expose every tracking link.
+- Store only a digest. Link sharing and rotation could not produce the current URL from stored state.
+- Store the token unencrypted in a separate "recoverable" column. Laravel's encrypted cast/key boundary is simpler and safer.
+- Generate a token on first public access. Intake must be the atomic issuance point; lazy issuance complicates replay and failure behavior.
+- Allow multiple current tokens per repair. Rotation could leave two active links; the partial unique index prevents that.
+- Return the token in the intake receipt. The contract deliberately separates the receipt from the sensitive link action (F06-04).
+- Put tokens outside RLS. Token rows reveal repair identity and are tenant data.
+- Backfill every historical local repair. Tests/staging fixtures can create new repairs; F06-05 can add an audited rotation/recovery path if historical staging links are needed.
+
+### Why this was selected
+
+The digest provides fast, constant-shape lookup without exposing the bearer value. The encrypted form supports authorized link generation while keeping plaintext out of normal queries and serialization. The partial unique index makes single-current-token an invariant, and forced RLS extends the existing tenant boundary. Issuing inside the intake transaction guarantees a failed intake leaves no link.
+
+### Revisit when
+
+- F06-04 adds the staff tracking-link endpoint and needs a URL helper/response shape.
+- F06-05 adds rotation/revocation and transitions old rows.
+- Existing staging repairs need an audited backfill.
+- Key rotation or a KMS/secret-manager policy changes encryption handling.
+- Tokens need expiry or scoped one-time access.
+- Public tracking requires token hashing with a server-side pepper.

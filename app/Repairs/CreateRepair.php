@@ -11,6 +11,7 @@ use App\Models\RepairStatus;
 use App\Models\RepairStatusEvent;
 use App\Models\User;
 use App\Tenancy\TenantContext;
+use App\Tracking\TrackingTokenIssuer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -22,6 +23,7 @@ final class CreateRepair
         private readonly TenantContext $tenantContext,
         private readonly AuditLogger $auditLogger,
         private readonly RepairChangeLog $changeLog,
+        private readonly TrackingTokenIssuer $trackingTokens,
     ) {}
 
     public function handle(
@@ -125,6 +127,7 @@ final class CreateRepair
                 );
 
                 $this->changeLog->append($repair, 'upsert');
+                $this->trackingTokens->issue($repair, $actor);
 
                 return new RepairIntakeResult(
                     repair: $repair->refresh(),
