@@ -1529,3 +1529,61 @@ The shared action already owns branch/repair locking, the transition graph, immu
 - Commands need undo/correction or terminal-state reopening.
 - The command route adds rate limits or per-repair concurrency controls.
 - A true multi-process concurrency test becomes practical in CI.
+
+## ADR-039 - Branch change feed, consistent bootstrap, and cursor resets
+
+### Decision
+
+Add `repair_changes` as the branch change index:
+
+- UUID row, shop and branch references, per-branch `seq`, `kind` (`upsert`/`removal`), repair ID, repair version, optional JSON projection, and server timestamp.
+- Unique `(branch_id, seq)` and shop-matching branch/repair foreign keys. Forced shop RLS.
+- `branches.change_cursor` advances by one for every appended change under the branch row lock. Writers already take that lock in intake/status, so sequences are contiguous and commit-visible in order.
+- `branches.change_floor` records the retained feed floor. Keep the newest 500 changes; older rows are deleted and the floor advances when the window overflows.
+- Intake appends an `upsert`. Non-collected status changes append an `upsert`; `collected` appends a `removal` with no projection.
+- The projection stores `repair_id`, reference, device summary, status, version, and update time so deltas do not need mutable joins.
+
+Add `App\Counter\CounterFeed`:
+
+- `bootstrap()` runs in `TenantContext`, locks the active branch row for consistency, and returns user/shop/branch IDs, shop/branch names, settings revision, brand projection, status dictionary, allowed transitions, latest cursor, up to 100 recent non-collected repairs, server time, and a 24-hour lease expiry.
+- `changes()` authorizes the branch, rejects a cursor below `change_floor` or above `change_cursor` with `CursorResetRequiredException`, and returns up to 50 changes with `next_cursor`, `has_more`, settings revision, and lease renewal.
+- Removal rows include the sequence, repair ID, and repair version; upserts include the projection.
+- Bootstrap locking the branch row means a concurrent writer either commits before the snapshot (visible in bootstrap and its sequence at/below the cursor) or waits until after bootstrap (visible in a later page). It cannot commit between the watermark and working-set reads.
+- The client may not advance past a page it failed to persist.
+
+Add routes:
+
+- `GET /api/counter/v1/shops/{shopSlug}/branches/{branchId}/bootstrap`
+- `GET /api/counter/v1/shops/{shopSlug}/branches/{branchId}/changes?after={cursor}`
+
+`after` accepts only 0-19 digits; malformed values are `422`. A stale or future cursor is `409 RESET_REQUIRED`. Out-of-scope/revoked branches are 403; missing/inactive/suspended scope is 404.
+
+### Context
+
+F05-06 gives the offline counter a consistent starting point and an ordered, gap-free delta stream. Bootstrap must not miss or duplicate a write that commits during the snapshot. Status writes must append a change in the same transaction as the repair so the feed cannot disagree with current state. Collected repairs should leave the local working set while remaining available to online detail/lookup.
+
+### Alternatives considered
+
+- Read the watermark and working set without a branch lock. Under read committed, a commit between the two reads can duplicate or reorder data relative to the feed.
+- Use a global change sequence. Branch cursors are smaller, match the branch scope, and avoid cross-branch leakage through ordering.
+- Compute delta projections from current repairs. A later repair version would rewrite an older change and break cursor history.
+- Emit only upserts for collected repairs. The working set would keep terminal jobs unless it re-read every repair.
+- Keep every change forever. The pilot bounds retention at 500 and requires reset when a client falls behind.
+- Store deltas in memory or cache. PostgreSQL already provides transactional ordering with the repair writes.
+- Return the full repair in deltas. The contract calls for small summaries; detail/lookup arrive in F05-07.
+- Use a 100-item delta page. The contract caps pages at 50; the extra row detects `has_more`.
+- Use a long-lived offline lease. The 24-hour lease limits stale authorization exposure and is renewed on successful sync.
+
+### Why this was selected
+
+A branch-scoped sequence plus the existing branch lock gives gap-free ordering without a new coordination service. Storing a projection at change time makes the feed deterministic. Locking the branch during bootstrap is a short, local cost that removes the watermark/working-set race. Retention and `RESET_REQUIRED` give clients a safe, explicit recovery path instead of silent pagination gaps.
+
+### Revisit when
+
+- F05-07 adds detail/lookup/config routes and may reuse the projection or settings revision.
+- F05-08 exercises lost responses and page persistence end-to-end.
+- Change volume makes the 500-row retention too small or too large.
+- A background archiver or partition strategy replaces deletion.
+- Branch count/scale makes bootstrap locking too costly.
+- The counter needs a server-side working-set filter beyond non-collected/recent.
+- Lease duration or renewal moves to an explicit heartbeat policy.

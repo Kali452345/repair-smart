@@ -27,6 +27,7 @@ class Branch extends Model
             'active' => 'boolean',
             'next_display_number' => 'integer',
             'change_cursor' => 'integer',
+            'change_floor' => 'integer',
         ];
     }
 

@@ -17,6 +17,7 @@ final class ChangeRepairStatus
     public function __construct(
         private readonly TenantContext $tenantContext,
         private readonly AuditLogger $auditLogger,
+        private readonly RepairChangeLog $changeLog,
     ) {}
 
     public function handle(
@@ -115,6 +116,11 @@ final class ChangeRepairStatus
                     targetId: $repair->id,
                     changedFields: ['status_key', 'version'],
                     summary: 'Changed a repair status.',
+                );
+
+                $this->changeLog->append(
+                    $locked,
+                    $newStatus === 'collected' ? 'removal' : 'upsert',
                 );
 
                 return new RepairStatusChangedResult(

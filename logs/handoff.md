@@ -2,22 +2,22 @@
 
 ## Current phase
 
-**Phase 00 through Phase 04 are complete. F05-01 through F05-05 are complete.** The counter API is guarded, session scope is deterministic, receipts provide replay resolution, intake is atomic, and status commands use versioned transitions with typed conflicts. **Next task: F05-06 Add consistent bootstrap and scoped deltas.**
+**Phase 00 through Phase 04 are complete. F05-01 through F05-06 are complete.** The counter API is guarded, commands are receipt-backed and atomic, and the branch feed provides consistent bootstrap plus capped deltas. **Next task: F05-07 Add job detail, lookup and config routes.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F05-06 in the [phased plan](../docs/phased-implementation-plan.md#f05-06-add-consistent-bootstrap-and-scoped-deltas).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F05-07 in the [phased plan](../docs/phased-implementation-plan.md#f05-07-add-job-detail-lookup-and-config-routes).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [ADR-038](../docs/decisions.md#adr-038---versioned-counter-status-commands-and-conflict-details) and the cursor/bootstrap/delta rules in the technical design.
-4. Inspect `app/Counter/CounterCommandHandler.php`, `app/Models/Branch.php`, `app/Models/Repair.php`, `app/Repairs/`, `routes/counter.php`, and `tests/Feature/CounterStatusCommandTest.php`.
+3. Read [ADR-039](../docs/decisions.md#adr-039---branch-change-feed-consistent-bootstrap-and-cursor-resets) and the counter detail/lookup/config rules in the technical design.
+4. Inspect `app/Counter/CounterFeed.php`, `app/Repairs/RepairLookup.php`, `routes/counter.php`, `app/Models/RepairStatus.php`, and `tests/Feature/CounterBootstrapDeltaTest.php`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F05-05 status command commit
+- HEAD: F05-06 bootstrap/delta commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean at the Phase 04 checkpoint after commit/push.
 
@@ -41,14 +41,15 @@ Added:
 - Append-only `counter_operations` receipts with canonical shop/branch/actor/type/command digests, exact replay, changed-scope rejection, forced RLS, and immutable model writes.
 - The bounded intake command route with authority-field rejection, contract-shape normalization, atomic repair/receipt writes, and minimal receipt responses.
 - Versioned status commands with receipt-first replay, shared transition/audit logic, and typed `VERSION_CONFLICT` details.
+- A gap-free branch change feed with consistent bootstrap snapshots, 50-item deltas, collected removals, settings/lease metadata, and cursor resets.
 
 Verification:
 
 | Command | Result |
 |---|---|
 | `php artisan test --filter='RepairAtomicityTest\|RepairConcurrencyTest'` | 4 tests, 22 assertions passed |
-| `php artisan test --filter=CounterStatusCommandTest` | 8 tests, 69 assertions passed |
-| `composer test` | 196 tests, 1263 assertions passed |
+| `php artisan test --filter=CounterBootstrapDeltaTest` | 7 tests, 104 assertions passed |
+| `composer test` | 203 tests, 1367 assertions passed |
 | `composer lint` | Passed |
 | `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
 | `php artisan migrate --database=pgsql_migration` | Nothing to migrate |
@@ -64,15 +65,13 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F05-06 requirements
+## F05-07 requirements
 
-- Add a per-branch transactional change index and cursor checks.
-- Return a consistent bootstrap snapshot with user/shop/branch IDs, branch name, settings revision, branding/status dictionary, allowed transitions, latest cursor, recent working set, server time, and lease expiry.
-- Return capped delta pages (50), next cursor, has-more flag, settings revision, and lease renewal.
-- Emit removals for archived/collected records.
-- Reuse `branches.change_cursor`; branch writers must advance it under the same branch lock as repair writes.
-- Prove writes during bootstrap appear once through bootstrap plus deltas, concurrent writes do not create cursor gaps, a 51-item test spans pages, and an old cursor returns `409 RESET_REQUIRED`.
-- Keep query logging free of customer search text.
+- Add authorized repair detail with current version/status, known settings revision, and only the fields the counter needs.
+- Add bounded lookup for explicit customer/repair modes with capped results; reuse `RepairLookup`.
+- Add config returning status labels and branding for a settings revision.
+- Keep query strings out of logs and return no customer data beyond the minimum authorized projection.
+- Prove direct URL guessing is denied across branches/shops and response snapshots contain only expected fields.
 
 ## Deferred CI gate
 
@@ -99,7 +98,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F05-06 per-branch change cursor, consistent bootstrap, capped delta pages, removals, settings revision, and lease metadata.
+- F05-07 authorized repair detail, bounded lookup, and config revision route.
 
 ## Broken or risky areas
 
@@ -115,7 +114,9 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `RepairLookup` returns at most 20 rows and requires 2-100 character terms; keep the API aligned.
 - Database failures inside command transactions map to the generic `500 SERVER_ERROR`; keep the response bounded and retry with a new operation ID after correction.
 - Status replay is resolved before mutable repair checks; preserve that order when adding change-sequence writes.
-- `branches.change_cursor` exists but no change index or delta route exists yet; F05-06 owns it.
+- `repair_changes` stores projection snapshots; do not recompute old deltas from mutable repairs.
+- Bootstrap locks the branch row briefly; keep the snapshot bounded and avoid adding heavy work inside that lock.
+- The feed retains 500 changes; clients older than the floor must rebuild via bootstrap.
 - `GET /session` scope is resolved per membership and may perform several tenant transactions; cache or batch only with an explicit design.
 - The session payload is intentionally scope-only; do not add customer/repair data.
 - `counter_operations` is shop-scoped on `(shop_id, op_id)`; a branch change is rejected as `OP_ID_REUSED`, not treated as a new operation.
@@ -138,14 +139,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: wired versioned status commands through the shared transition action with receipt-first replay, typed `VERSION_CONFLICT` details, and atomic event/audit/receipt writes.
+2026-11-10: added the branch change feed with transactional cursors, consistent bootstrap snapshots, capped deltas, collected removals, settings/lease metadata, and `RESET_REQUIRED` handling.
 
 ## Last test
 
-- `composer test`: 196 tests, 1263 assertions passed.
+- `composer test`: 203 tests, 1367 assertions passed.
 - `composer lint`: passed.
 - `npm run build`: passed.
-- F05-05 focused suite: 8 tests, 69 assertions passed.
+- F05-06 focused suite: 7 tests, 104 assertions passed.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -156,22 +157,22 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add a per-branch change index with a transactional cursor and capped delta pages.
-2. Add a consistent bootstrap snapshot and `409 RESET_REQUIRED` for old/invalid cursors.
-3. Emit removals for archived/collected records and include settings revision/lease metadata.
-4. Prove bootstrap-plus-delta exactly-once visibility, no cursor gaps, 51-item paging, and cursor reset.
+1. Add repair detail with branch/shop authorization and a bounded projection.
+2. Add explicit customer/repair lookup modes with capped results and no query logging.
+3. Add config/status/branding revision output.
+4. Prove direct URL guessing and response field bounds.
 5. Run `composer test`, `composer lint`, and `npm run build`; record results.
-6. Continue with F05-07 detail/lookup/config routes.
+6. Continue with F05-08 HTTP contract exercise.
 
 ## Files most relevant to the next action
 
 - `docs/technical-design.md` section 7
 - `routes/counter.php`
 - `app/Http/Controllers/Counter/`
-- `app/Counter/CounterCommandHandler.php`, `CounterCommandValidator.php`, `OperationReceipts.php`
-- `app/Models/Branch.php`, `Repair.php`, `RepairStatus.php`, `ShopSettings.php`
-- `app/Repairs/CreateRepair.php`, `ChangeRepairStatus.php`, `RepairLookup.php`
-- `routes/counter.php`, `database/migrations/`
+- `app/Counter/CounterFeed.php`, `CounterCommandHandler.php`, `OperationReceipts.php`
+- `app/Models/Branch.php`, `Repair.php`, `RepairChange.php`, `RepairStatus.php`, `ShopSettings.php`
+- `app/Repairs/RepairLookup.php`, `RepairChangeLog.php`
+- `routes/counter.php`
 - `app/Tenancy/ShopAccessResolver.php`, `TenantContext.php`
 - `bootstrap/app.php`
 - `tests/Feature/CounterApiMiddlewareTest.php`
@@ -179,13 +180,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `app/Tenancy/TenantContext.php`, `ShopAccessResolver.php`
 - `app/Http/Middleware/AssignRequestId.php`
 - `tests/Support/TenantFixtures.php`
-- `tests/Feature/CounterStatusCommandTest.php`, `CounterIntakeCommandTest.php`, `RepairAtomicityTest.php`, `RepairConcurrencyTest.php`
-- `docs/decisions.md` ADR-016, ADR-020, ADR-025, ADR-030 through ADR-038
+- `tests/Feature/CounterBootstrapDeltaTest.php`, `CounterStatusCommandTest.php`, `RepairLookupTest.php`, `RepairConcurrencyTest.php`
+- `docs/decisions.md` ADR-016, ADR-020, ADR-025, ADR-030 through ADR-039
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
-- F05-05 status command commit
+- F05-06 bootstrap/delta commit
+- F05-05 status command commit (`a3160ac`)
 - F05-04 intake command commit (`04bc61d`)
 - F05-03 operation receipts commit (`9c4e360`)
 - F05-02 counter session scope commit (`2eba97c`)

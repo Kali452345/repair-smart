@@ -2381,3 +2381,57 @@ Replaced the status-command placeholder with the shared version-checked transiti
 ### Next AI
 
 Start F05-06. Add the per-branch transactional change index, cursor checks, consistent bootstrap snapshot, capped delta pages, removal events, settings revision and lease metadata. Reuse the existing branch `change_cursor` and serialise branch writers under the branch lock. Prove writes during bootstrap appear once through bootstrap plus deltas, concurrent branch writes do not create cursor gaps, a 51-item test spans pages, and an old cursor returns `409 RESET_REQUIRED`.
+
+## 2026-11-10 F05-06 Add consistent bootstrap and scoped deltas
+
+### Worked on
+
+Added the branch change index, transactional cursor advancement, consistent bootstrap snapshots, capped delta pages, collected removals, settings/lease metadata, and cursor reset handling.
+
+### Changed
+
+- Added `repair_changes` with per-branch sequence, upsert/removal kind, repair version, optional projection snapshot, shop-matching keys, unique `(branch_id, seq)`, and forced RLS.
+- Added `branches.change_floor` and a 500-change retention window.
+- Added `RepairChangeLog`:
+  - Appends a change and advances `change_cursor` under the branch row lock.
+  - Stores a minimal projection (reference, device summary, status, version, updated time).
+  - Deletes changes below the retention floor and advances `change_floor`.
+- Integrated change appends into `CreateRepair` (upsert) and `ChangeRepairStatus` (upsert, or removal when collected).
+- Added `CounterFeed`:
+  - Bootstrap locks the branch, returns identity/shop/branch, settings revision, brand, statuses, transitions, cursor, up to 100 recent non-collected repairs, server time, and 24-hour lease.
+  - Changes authorize the branch, reject cursors below/above the feed, return up to 50 items with `next_cursor`, `has_more`, settings revision, and lease renewal.
+- Added bootstrap and changes routes.
+- Added `CursorResetRequiredException` mapping to `409 RESET_REQUIRED`.
+- Added `tests/Feature/CounterBootstrapDeltaTest.php`.
+- Recorded ADR-039 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `./scripts/setup-test-database.sh` | Fresh test database; change-feed migrations applied |
+| `php artisan test --filter=CounterBootstrapDeltaTest` | 7 tests, 104 assertions passed |
+| `composer test` | 203 tests, 1367 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
+| `php artisan migrate --database=pgsql_migration` | Change-feed migrations applied locally |
+| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
+
+### Verification
+
+- Bootstrap returns shop/branch identity, revision 1, Alpha brand color, 8 statuses, allowed transitions, cursor `2`, and two recent repairs.
+- A write after bootstrap appears once through the delta page; bootstrap plus delta contain both repairs without duplicates.
+- Fifty-one changes page as 50 + 1 with correct `has_more` and cursors.
+- Cursors below the floor, above the watermark, and malformed values return `409`/`422`.
+- Branch sequences are contiguous `[1, 2]` and the cursor matches the latest sequence.
+- Collected status appends a removal with no projection, and bootstrap's recent set excludes it.
+- Main desk cannot bootstrap/changelog Annex; Beta owner cannot read Alpha; suspended shops return 404.
+
+### Remaining
+
+- F05-07 detail, lookup, and config routes is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F05-07. Add authorized repair detail, lookup, and config routes with bounded projections. Repair detail returns the current version, status, known settings revision, and only the fields needed by the counter. Lookup supports explicit customer/repair modes with capped results and no query-string logging. Config returns status labels and branding when the revision changes. Prove direct URL guessing is denied across branches/shops and response snapshots contain only expected fields.

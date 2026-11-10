@@ -146,6 +146,8 @@ F05-04 wires `POST /shops/{shopSlug}/branches/{branchId}/commands` for `type=int
 
 F05-05 wires `type=set_status` through `ChangeRepairStatus`. The handler resolves an exact receipt before loading the repair or checking its version, then runs the shared branch/repair lock, expected-version check, transition graph, event, and audit, and records the minimal receipt in the same transaction. Stale versions return `409 VERSION_CONFLICT` with `error.details.current_version` and `current_status`.
 
+F05-06 adds `repair_changes` and the branch feed. `RepairChangeLog` appends an upsert/removal and advances `branches.change_cursor` under the branch lock; collected jobs emit removals. Bootstrap locks the branch for a consistent watermark plus up to 100 recent non-collected repairs, and deltas return up to 50 ordered changes with cursor, settings revision, and lease metadata. Cursors below `change_floor` or above the watermark return `409 RESET_REQUIRED`.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

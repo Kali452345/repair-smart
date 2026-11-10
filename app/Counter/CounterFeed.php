@@ -1,0 +1,191 @@
+<?php
+
+namespace App\Counter;
+
+use App\Models\Branch;
+use App\Models\Repair;
+use App\Models\RepairChange;
+use App\Models\RepairStatus;
+use App\Models\Shop;
+use App\Models\ShopSettings;
+use App\Models\User;
+use App\Repairs\RepairChangeLog;
+use App\Repairs\RepairStatusTransitions;
+use App\Tenancy\ShopAccessResolver;
+use App\Tenancy\TenantContext;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+
+final class CounterFeed
+{
+    private const BOOTSTRAP_LIMIT = 100;
+
+    private const CHANGE_PAGE_LIMIT = 50;
+
+    public function __construct(
+        private readonly TenantContext $tenantContext,
+        private readonly ShopAccessResolver $accessResolver,
+        private readonly RepairChangeLog $changeLog,
+    ) {}
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function bootstrap(User $actor, Shop $shop, string $branchId): array
+    {
+        return $this->tenantContext->run($shop->id, function () use ($actor, $shop, $branchId): array {
+            $branch = Branch::query()
+                ->where('shop_id', $shop->id)
+                ->whereKey($branchId)
+                ->where('active', true)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $branch) {
+                throw (new ModelNotFoundException)->setModel(Branch::class);
+            }
+
+            $this->authorize($actor, $shop, $branch);
+
+            $settings = ShopSettings::query()
+                ->where('shop_id', $shop->id)
+                ->first();
+
+            $statuses = RepairStatus::query()
+                ->where('shop_id', $shop->id)
+                ->orderBy('sort_order')
+                ->orderBy('key')
+                ->get();
+
+            $recent = Repair::query()
+                ->where('shop_id', $shop->id)
+                ->where('branch_id', $branch->id)
+                ->where('status_key', '!=', 'collected')
+                ->with('device')
+                ->orderByDesc('updated_at')
+                ->orderByDesc('id')
+                ->limit(self::BOOTSTRAP_LIMIT)
+                ->get();
+
+            $now = now();
+
+            return [
+                'user_id' => $actor->id,
+                'shop' => [
+                    'id' => $shop->id,
+                    'slug' => $shop->slug,
+                    'name' => $shop->name,
+                ],
+                'branch' => [
+                    'id' => $branch->id,
+                    'name' => $branch->name,
+                ],
+                'settings_revision' => $settings?->revision ?? 1,
+                'brand' => $this->brand($shop, $settings),
+                'statuses' => $statuses->map(fn (RepairStatus $status): array => [
+                    'key' => $status->key,
+                    'staff_label' => $status->staff_label,
+                    'public_label' => $status->public_label,
+                    'sort_order' => $status->sort_order,
+                ])->all(),
+                'transitions' => RepairStatusTransitions::ALLOWED,
+                'cursor' => (string) $branch->change_cursor,
+                'recent' => $recent
+                    ->map(fn (Repair $repair): array => $this->changeLog->projection($repair))
+                    ->all(),
+                'server_time' => $now->toIso8601String(),
+                'lease_expires_at' => $now->copy()->addDay()->toIso8601String(),
+            ];
+        });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function changes(User $actor, Shop $shop, string $branchId, int $after): array
+    {
+        if ($after < 0) {
+            throw new CursorResetRequiredException;
+        }
+
+        return $this->tenantContext->run($shop->id, function () use ($actor, $shop, $branchId, $after): array {
+            $branch = Branch::query()
+                ->where('shop_id', $shop->id)
+                ->whereKey($branchId)
+                ->where('active', true)
+                ->first();
+
+            if (! $branch) {
+                throw (new ModelNotFoundException)->setModel(Branch::class);
+            }
+
+            $this->authorize($actor, $shop, $branch);
+
+            if ($after < $branch->change_floor || $after > $branch->change_cursor) {
+                throw new CursorResetRequiredException;
+            }
+
+            $rows = RepairChange::query()
+                ->where('shop_id', $shop->id)
+                ->where('branch_id', $branch->id)
+                ->where('seq', '>', $after)
+                ->orderBy('seq')
+                ->limit(self::CHANGE_PAGE_LIMIT + 1)
+                ->get();
+
+            $hasMore = $rows->count() > self::CHANGE_PAGE_LIMIT;
+            $rows = $rows->take(self::CHANGE_PAGE_LIMIT);
+
+            $changes = $rows->map(fn (RepairChange $change): array => [
+                'seq' => (string) $change->seq,
+                'kind' => $change->kind,
+                'repair_id' => $change->repair_id,
+                'repair_version' => $change->repair_version,
+                'repair' => $change->projection,
+            ])->all();
+
+            $nextCursor = $rows->isEmpty()
+                ? $after
+                : (int) $rows->last()->seq;
+
+            $settingsRevision = ShopSettings::query()
+                ->where('shop_id', $shop->id)
+                ->value('revision') ?? 1;
+
+            $now = now();
+
+            return [
+                'changes' => $changes,
+                'next_cursor' => (string) $nextCursor,
+                'has_more' => $hasMore,
+                'settings_revision' => (int) $settingsRevision,
+                'lease_expires_at' => $now->copy()->addDay()->toIso8601String(),
+            ];
+        });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function brand(Shop $shop, ?ShopSettings $settings): array
+    {
+        $digest = $settings?->logo_digest;
+
+        return [
+            'name' => $shop->name,
+            'brand_color' => $settings?->brand_color ?? '#0F766E',
+            'logo_url' => $digest
+                ? route('public.logo', ['shop' => $shop->slug, 'digest' => $digest])
+                : null,
+        ];
+    }
+
+    private function authorize(User $actor, Shop $shop, Branch $branch): void
+    {
+        $access = $this->accessResolver->forShop($actor, $shop);
+
+        if (! $access || ! $access->canAccessBranch($branch)) {
+            throw new AuthorizationException('You do not have access to this branch.');
+        }
+    }
+}

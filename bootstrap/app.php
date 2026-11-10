@@ -1,5 +1,6 @@
 <?php
 
+use App\Counter\CursorResetRequiredException;
 use App\Counter\OperationIdReusedException;
 use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\CounterResponseHeaders;
@@ -103,6 +104,12 @@ return Application::configure(basePath: dirname(__DIR__))
                     409,
                     'VERSION_CONFLICT',
                     'The repair changed since it was loaded.',
+                    [],
+                ],
+                $exception instanceof CursorResetRequiredException => [
+                    409,
+                    'RESET_REQUIRED',
+                    'The change cursor is too old or invalid for this branch.',
                     [],
                 ],
                 $exception instanceof ModelNotFoundException,

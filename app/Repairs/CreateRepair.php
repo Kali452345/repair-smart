@@ -21,6 +21,7 @@ final class CreateRepair
     public function __construct(
         private readonly TenantContext $tenantContext,
         private readonly AuditLogger $auditLogger,
+        private readonly RepairChangeLog $changeLog,
     ) {}
 
     public function handle(
@@ -122,6 +123,8 @@ final class CreateRepair
                     changedFields: ['customer', 'device', 'status', 'version'],
                     summary: 'Created a repair intake.',
                 );
+
+                $this->changeLog->append($repair, 'upsert');
 
                 return new RepairIntakeResult(
                     repair: $repair->refresh(),
