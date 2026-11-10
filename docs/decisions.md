@@ -806,3 +806,57 @@ Composite keys make cross-shop grants a database invariant. The same transaction
 - Invitations need resend, revoke, or a pending-invitation list.
 - Staff need per-grant schedules or audit views.
 - Grant history needs an explicit effective-date or revocation-reason column.
+
+## ADR-025 - Owner-panel tenant transaction and branch lifecycle
+
+### Decision
+
+Run every authenticated shop-panel tenant request inside `TenantContext`:
+
+- `EstablishShopTenantContext` runs after `IdentifyTenant` and `EnsureShopPanelAccess` and wraps the request in one tenant transaction.
+- The middleware is persistent so Livewire requests repeat the context and owner check.
+- Branches, settings, and statuses can then be queried through Filament without disabling RLS or manually opening a context for every page.
+- Same-shop re-entry from services is allowed by `TenantContext`.
+
+Add `App\Shops\BranchManager`:
+
+- `create()` and `reactivate()` require an enabled shop.
+- `rename()` requires an active branch and an enabled shop.
+- `deactivate()` allows an inactive no-op and otherwise counts active branches inside tenant context. It rejects deactivating the only active branch while the shop is enabled, but allows it when the shop is platform-suspended.
+- Create/rename/reactivate convert active-name uniqueness failures into validation errors.
+- Deactivation retains the branch row; existing grants remain but `ShopAccessResolver` excludes inactive branches.
+- All actions audit `branch.created`, `branch.renamed`, `branch.deactivated`, or `branch.reactivated` with safe field names.
+
+Add owner branch management at `/shop/{tenant}/branches`:
+
+- List branch name, active state, and creation time.
+- Create, rename, deactivate, and reactivate actions.
+- Inactive rows remain visible for history.
+- The resource query is explicitly scoped to the current tenant as well as RLS-scoped by the panel transaction.
+
+### Context
+
+F03-05 needs branch CRUD in the owner panel. Branches have forced RLS, so a normal Filament resource query without `app.shop_id` returns zero rows. Opening a separate transaction for each query would be cumbersome and inconsistent with the tenant transaction design. Branch deactivation must not strand a live shop with no usable branch, but must retain history and immediately stop access through grants to that branch.
+
+### Alternatives considered
+
+- Open `TenantContext` separately in each Filament page/query. This is easy to forget and breaks Livewire requests.
+- Set `app.shop_id` session-wide while the panel is open. This violates the transaction-local tenant rule and leaks across requests.
+- Disable RLS for owner-panel reads. This weakens the tenant boundary and defeats F02-03.
+- Delete deactivated branches. This destroys historical repair/grant relationships.
+- Automatically disable grants when a branch is deactivated. This loses the record that the grant existed and complicates reactivation; access resolution already excludes inactive branches.
+- Allow deactivating the last active branch in an enabled shop. Owners could accidentally make the shop unusable.
+- Put branch management in the platform panel. Owners own their branch lifecycle; platform access should stay provisioning-focused.
+
+### Why this was selected
+
+A single panel-level tenant transaction makes RLS-protected data available to Filament consistently and reuses the established tenant boundary. `BranchManager` centralizes the active-branch and last-branch rules so UI actions and future endpoints share the same behavior. Retaining rows and grants preserves history, while resolver filtering gives immediate access loss. Auditing field names keeps diagnostics useful without storing branch or customer content.
+
+### Revisit when
+
+- F03-06 adds branding/logo writes to the owner panel.
+- F04 adds `next_display_number` or `change_cursor` to branches and needs branch-row locking.
+- F07 adds counter APIs that need their own tenant context per command.
+- A Livewire page becomes long-running enough that a request-length transaction is a concern.
+- Branch reactivation needs an explicit grant-reactivation flow.
+- The pilot needs branch deletion, transfer, or archival retention rules.

@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\EnsureShopPanelAccess;
 use App\Http\Middleware\EnsureUserIsEnabled;
+use App\Http\Middleware\EstablishShopTenantContext;
 use App\Models\Shop;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -60,6 +61,7 @@ class ShopPanelProvider extends PanelProvider
             ], isPersistent: true)
             ->tenantMiddleware([
                 EnsureShopPanelAccess::class,
+                EstablishShopTenantContext::class,
             ], isPersistent: true);
     }
 }

@@ -118,6 +118,8 @@ F03-03 implements `shop_invitations` with a SHA-256 token digest, 48-hour expiry
 
 F03-04 adds `shop_invitation_branches` with shop-matching composite keys. Front-desk invitations require active branch grants, redemption creates the grants atomically, and the owner panel manages memberships/grants through `StaffManager`. The last active owner cannot be deactivated.
 
+F03-05 runs owner-panel tenant requests inside `TenantContext` and adds `BranchManager` plus `/shop/{shopSlug}/branches`. Branch deactivation retains the row and grants but removes operational access; the only active branch cannot be deactivated while the shop is enabled.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.
