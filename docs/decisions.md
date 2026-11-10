@@ -647,3 +647,58 @@ The two panels give the platform and tenant surfaces distinct route prefixes and
 - The `/shop/{slug}/admin` redirect should become the canonical URL.
 - Filament assets need a different publishing or deployment step.
 - Filament changes its tenancy, persistent middleware, or authentication contracts.
+
+## ADR-022 - Atomic shop provisioning and retain-on-suspend lifecycle
+
+### Decision
+
+Use `App\Shops\ShopProvisioner` for platform shop creation:
+
+- Validate a trimmed name, immutable lowercase slug, and first-branch name.
+- Create the `shops` directory row, `shop_settings`, first `branches` row, and eight default `repair_statuses` in one outer database transaction.
+- Run settings, branch, and status writes inside `TenantContext` for the new shop. This exercises the same forced RLS policies as later tenant work.
+- Write a `shop.provisioned` audit event inside the same transaction.
+- Use `App\Shops\DefaultRepairStatuses` for the fixed launch status keys, labels, and order.
+- Use the platform Filament `ShopResource` at `/platform/shops` for provision, suspend, and reactivate actions. There is no platform edit or delete action.
+
+Use `App\Shops\ShopLifecycle` for platform suspension:
+
+- `suspend()` sets `shops.enabled = false`, retains every other row, and writes `shop.suspended`.
+- `reactivate()` sets it back to true and writes `shop.reactivated`.
+- Both actions are idempotent when the requested state already holds.
+- Access resolution and `User::getTenants()` exclude disabled shops, so panel, account-link, and directory access fail closed until reactivation.
+
+Enable and force RLS on `shop_settings` and `repair_statuses` with the same shop policy used for branches:
+
+```sql
+shop_id = nullif(current_setting('app.shop_id', true), '')::uuid
+```
+
+Provisioning does not create an owner membership. F03-03 creates and redeems the owner invitation, and F03-04 manages staff grants.
+
+### Context
+
+A shop needs a directory row, branding settings, at least one branch, and a status dictionary before an owner can use it. Creating these in separate requests can leave a partial shop if branding, status seeding, or auditing fails. Suspension must preserve historical repairs and settings, but remove live access immediately. Platform operators must not gain shop data access just because they can provision a shop.
+
+### Alternatives considered
+
+- Create the shop from the generic Filament resource flow, then seed settings, branch, and statuses later. This can leave partial shops and exposes a period with no usable branch or statuses.
+- Seed default statuses globally instead of per shop. Owners need independent labels and activation, and the data model requires shop-scoped keys.
+- Create the owner membership during provisioning. The owner identity and invitation acceptance are not known yet; F03-03 owns that binding.
+- Delete or archive the shop on suspension. Deletion destroys history; suspension should be reversible while retaining all records.
+- Leave `shop_settings` and `repair_statuses` outside RLS until later. They contain tenant branding and operational configuration and should fail closed like branches.
+- Let platform admins read tenant settings through the platform panel. Provisioning needs only the directory; tenant configuration remains owner-scoped.
+
+### Why this was selected
+
+The outer transaction gives provisioning all-or-nothing semantics, while the tenant transaction proves the new shop's rows are created under the same RLS boundary used later. The audit row is part of the business commit, not a separate best-effort write. Suspension is a single reversible flag, so historical foreign keys remain intact and access checks can deny the shop consistently. Keeping owner creation separate preserves the invitation boundary.
+
+### Revisit when
+
+- F03-03 adds owner invitations and needs to link a redeemed owner to the provisioned shop.
+- F03-05 changes branch lifecycle or the first branch can be deferred.
+- F03-06 adds branding, logo processing, or status-label editing and increments settings revisions.
+- Owners need custom status transitions beyond the fixed launch graph.
+- Platform operators need a soft-delete, transfer, or ownership-recovery flow.
+- Provisioning becomes asynchronous or needs an external sender/domain step.
+- RLS policies need a platform context for audit or directory reads.

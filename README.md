@@ -50,7 +50,7 @@ Create the first platform administrator when needed. The command refuses if one 
 php artisan platform:create-admin admin@example.test --name="Platform Admin"
 ```
 
-Platform administration is at `/platform`; owner shop administration is at `/shop/{shopSlug}`. Both use the shared Fortify `/login` session. Filament assets are published by `composer install`; if they are missing, run `php artisan filament:assets`.
+Platform administration is at `/platform`; the platform shop directory is `/platform/shops`; owner shop administration is at `/shop/{shopSlug}`. Both panels use the shared Fortify `/login` session. Filament assets are published by `composer install`; if they are missing, run `php artisan filament:assets`.
 
 The runtime connection is the application default. Migrations use the separate migrator connection. Tests force the isolated `repair_smart_test` database. GitHub Actions is not a current gate while the billing issue is unresolved; the local commands above are the verification path.
 

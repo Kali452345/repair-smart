@@ -240,6 +240,7 @@ The command prompts for a password twice. To generate one instead, pass `--gener
 ## Filament panels
 
 - `GET /platform` is the platform administration panel. Only users with `is_platform_admin` can open it.
+- `GET /platform/shops` is the platform shop directory. Provisioning creates the shop, initial settings, first branch, and default statuses atomically. Suspend and reactivate actions keep all shop data.
 - `GET /shop/{shopSlug}` is the owner shop panel. Only an enabled owner membership can open a shop; front desk uses the counter instead.
 - Both panels share the Fortify `/login` session. They do not expose separate Filament login or registration pages.
 - `GET /shop/{shopSlug}/admin` redirects to the canonical `/shop/{shopSlug}` panel URL.

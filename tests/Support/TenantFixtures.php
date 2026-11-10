@@ -5,9 +5,12 @@ namespace Tests\Support;
 use App\Enums\MembershipRole;
 use App\Models\Branch;
 use App\Models\MembershipBranchGrant;
+use App\Models\RepairStatus;
 use App\Models\Shop;
 use App\Models\ShopMembership;
+use App\Models\ShopSettings;
 use App\Models\User;
+use App\Shops\DefaultRepairStatuses;
 use App\Tenancy\TenantContext;
 use Illuminate\Support\Str;
 
@@ -45,6 +48,9 @@ final class TenantFixtures
             'shop_id' => $beta->id,
             'name' => 'Beta Main',
         ]));
+
+        self::seedShopConfiguration($alpha, '#0F766E', true);
+        self::seedShopConfiguration($beta, '#B45309', false);
 
         $users = [
             'platform_admin' => User::factory()->create([
@@ -184,5 +190,24 @@ final class TenantFixtures
             memberships: $memberships,
             grants: $grants,
         );
+    }
+
+    private static function seedShopConfiguration(Shop $shop, string $brandColor, bool $collectionSmsEnabled): void
+    {
+        app(TenantContext::class)->run($shop->id, function () use ($shop, $brandColor, $collectionSmsEnabled): void {
+            ShopSettings::create([
+                'shop_id' => $shop->id,
+                'brand_color' => $brandColor,
+                'collection_sms_enabled' => $collectionSmsEnabled,
+                'revision' => 1,
+            ]);
+
+            foreach (DefaultRepairStatuses::STATUSES as $status) {
+                RepairStatus::create([
+                    'shop_id' => $shop->id,
+                    ...$status,
+                ]);
+            }
+        });
     }
 }

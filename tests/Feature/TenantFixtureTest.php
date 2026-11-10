@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Branch;
+use App\Models\RepairStatus;
+use App\Models\ShopSettings;
 use App\Tenancy\ShopAccessResolver;
 use App\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -34,6 +36,18 @@ class TenantFixtureTest extends TestCase
         $this->assertTrue($fixtures->grant('alpha_inactive_branch')->enabled);
         $this->assertTrue($fixtures->user('platform_admin')->is_platform_admin);
         $this->assertNotNull($fixtures->password);
+
+        app(TenantContext::class)->run($fixtures->shop('alpha')->id, function (): void {
+            $this->assertSame('#0F766E', ShopSettings::query()->sole()->brand_color);
+            $this->assertTrue(ShopSettings::query()->sole()->collection_sms_enabled);
+            $this->assertSame(8, RepairStatus::query()->count());
+        });
+
+        app(TenantContext::class)->run($fixtures->shop('beta')->id, function (): void {
+            $this->assertSame('#B45309', ShopSettings::query()->sole()->brand_color);
+            $this->assertFalse(ShopSettings::query()->sole()->collection_sms_enabled);
+            $this->assertSame(8, RepairStatus::query()->count());
+        });
     }
 
     public function test_fixture_branches_are_visible_only_through_tenant_context(): void

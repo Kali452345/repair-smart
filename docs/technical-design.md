@@ -112,6 +112,8 @@ Use application-generated UUIDs for shop and business records and client-generat
 
 Add keys for `(shop_id,id)` and scoped references where used. Index active repair list by shop, branch, update time and ID, changes by branch and sequence, public lookup by shop and digest, outbox eligibility by state and due time, and customer contact search by shop and normalized phone where authorized. Add immutable actor and timestamp facts to accepted repair changes. Use foreign-key restrict or deactivation for historical data and document recovery and deletion procedures before real customer use.
 
+F03-02 implements `shop_settings` and `repair_statuses` with forced shop RLS. `ShopProvisioner` creates the shop, settings, first branch, and eight default statuses in one transaction. `ShopLifecycle` suspends or reactivates the directory flag without deleting data.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.
