@@ -2,67 +2,69 @@
 
 ## Current phase
 
-**Phase 00 and Phase 01 are complete. F02-01, F02-02, and F02-03 are complete.** The tenant directory, transaction-scoped context, and forced branch RLS are in place. **Next task: F02-04 Resolve shop, branch and permission.**
+**Phase 00 and Phase 01 are complete. F02-01 through F02-04 are complete.** The tenant directory, transaction-scoped context, forced branch RLS, and directory/policy access resolution are in place. **Next task: F02-05 Integrate authentication.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F02-04 in the [phased plan](../docs/phased-implementation-plan.md#f02-04-resolve-shop-branch-and-permission).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F02-05 in the [phased plan](../docs/phased-implementation-plan.md#f02-05-integrate-authentication).
 2. Read [Routes and permissions](../docs/technical-design.md#3-routes-and-permissions) and [Tenant context and security boundaries](../docs/technical-design.md#4-tenant-context-and-security-boundaries).
-3. Read [ADR-015](../docs/decisions.md#adr-015---uuid-tenant-keys-with-shop-matching-composite-references), [ADR-016](../docs/decisions.md#adr-016---single-transaction-scoped-tenant-context-entry-point), and [ADR-017](../docs/decisions.md#adr-017---forced-branch-rls-with-pre-context-directory-exemption).
-4. Inspect `app/Tenancy/TenantContext.php`, the directory models, and `tests/Feature/BranchRowLevelSecurityTest.php` before adding access resolution.
+3. Read [ADR-016](../docs/decisions.md#adr-016---single-transaction-scoped-tenant-context-entry-point), [ADR-017](../docs/decisions.md#adr-017---forced-branch-rls-with-pre-context-directory-exemption), and [ADR-018](../docs/decisions.md#adr-018---directory-resolution-and-branch-scoped-policy-decisions).
+4. Verify the current Fortify version and Laravel 13 installation steps against official documentation before adding dependencies.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `b387838` (`Enable forced row-level security for branches`), plus the F02-03 logging commit after it
+- HEAD: `64c3aa5` (`Add shop access resolution and branch policies`), plus the F02-04 logging commit after it
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean at the F02-03 checkpoint after commit/push.
+- Working tree: expected clean at the F02-04 checkpoint after commit/push.
 
-## F02-03 result
+## F02-04 result
 
-- `branches` has `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY`.
-- The `branches_tenant_isolation` policy applies to all commands and `PUBLIC` with `shop_id = nullif(current_setting('app.shop_id', true), '')::uuid` in both `USING` and `WITH CHECK`.
-- The policy is not tied to a hardcoded role name.
-- The runtime role is `repair_smart_runtime`, is not the owner, is not a superuser, and has no `BYPASSRLS`.
-- The narrow directory tables (`shops`, `shop_memberships`, `membership_branch_grants`) remain pre-context and are not RLS-protected yet.
-- Directory tests now create and read branches inside `TenantContext`.
-- ADR-017 records the policy shape and directory exemption.
+- `membership_branch_grants.enabled` allows front-desk revocation without deleting history.
+- `App\Tenancy\ShopAccess` holds the shop, membership, role, and authorized active branches.
+- `App\Tenancy\ShopAccessResolver`:
+  - Requires an enabled user, enabled shop, exact slug, and enabled membership.
+  - Gives owners all active branches.
+  - Gives front desk only active branches with an enabled grant; zero branches means no access.
+  - Reads branches inside `TenantContext`, so forced RLS applies.
+- `ShopPolicy` exposes `view` and owner-only `manage`.
+- `BranchPolicy` exposes `view`, `operate`, and owner-only `manage`.
+- Policies are registered explicitly in `AppServiceProvider`.
+- Platform admins without a membership have no shop or branch access.
 
 Verification:
 
 | Command | Result |
 |---|---|
-| `./scripts/setup-test-database.sh` | Fresh `repair_smart_test`; six new migrations applied |
-| `composer test` | 22 tests, 83 assertions passed |
+| `./scripts/setup-test-database.sh` | Fresh test database; seven new migrations applied |
+| `composer test` | 28 tests, 133 assertions passed |
 | `composer lint` | Passed |
-| `php artisan migrate --database=pgsql_migration` | RLS migration applied to local `repair_smart_local` |
-| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
-| Schema inspection | RLS enabled and forced; owner `repair_smart_migrator`; policy applies to `public` |
+| `php artisan migrate --database=pgsql_migration` | Grant-enabled migration applied locally |
 
-RLS proof:
+Behavior proven:
 
-- No setting, an empty setting, or an unknown shop UUID sees zero branches.
-- An unfiltered query inside Alpha context sees only Alpha and cannot fetch Beta by ID.
-- A cross-shop insert returns SQLSTATE `42501`.
-- A cross-shop update by ID affects zero rows.
-- Moving an Alpha branch to Beta returns SQLSTATE `42501`.
+- Alpha owner sees Alpha Main and Alpha Annex, not Beta.
+- Alpha Main-only desk sees only Alpha Main; Annex and Beta are denied.
+- Platform admin without membership is denied shop and branch access.
+- Disabled membership, user, shop, grant, and inactive branch cases are denied.
+- Unknown slugs resolve to null.
 
-## F02-04 requirements
+## F02-05 requirements
 
-- Resolve a shop by exact immutable slug from the narrow directory.
-- Resolve the authenticated user's enabled membership for that shop.
-- Check active shop, membership, and branch grant independently of RLS.
-- Enter `TenantContext` before reading branches so RLS applies.
-- Owners enumerate all active branches in their shop.
-- Front desk sees only branches with an enabled grant.
-- Keep platform admin separate; `is_platform_admin` must not grant shop or repair access.
-- Add owner and front-desk policies with explicit branch predicates.
-- Prove the Alpha owner sees Alpha Main and Alpha Annex, the Alpha Main-only desk is denied Annex and Beta, and a platform admin without membership is denied.
+- Use Laravel Fortify session authentication with sign-in, logout, rate limiting, session regeneration, and secure cookies.
+- Verify the current Fortify release and Laravel 13 compatibility from official sources before installation.
+- Add a guarded CLI bootstrap for the first platform administrator with no seeded production password.
+- Disable open staff registration.
+- Add password reset using the configured transactional mailer.
+- Keep approved return paths same-origin.
+- Prove invalid sign-in is throttled, the session ID rotates after login, and logout invalidates protected routes.
+- Use `Mail::fake()` locally and prove reset mail is sent.
+- Reject a direct unauthorized redirect.
 
-Do not implement session sign-in yet; F02-05 owns authentication. Use the user identity and directory records directly in tests.
+There are no authentication routes yet. The current `User` model is the default Laravel identity with `is_platform_admin` and `enabled` flags. The directory resolver expects an enabled user. Decide where disabled users are rejected during authentication and document it.
 
 ## Deferred CI gate
 
@@ -79,17 +81,19 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - Tenant directory schema with UUIDs, roles, active flags, uniqueness, and cross-shop database constraints.
 - Transaction-scoped tenant context with connection reuse and leak tests.
 - Forced branch RLS with missing-context and cross-tenant read/write tests.
+- Directory resolution with owner/front-desk branch policies and platform-admin separation.
 - Project documentation, launch boundaries, fixtures, external-input register, verification ownership, and reporting templates.
 
 ## In progress
 
-- F02-04 shop, branch, and permission resolution.
+- F02-05 authentication integration.
 
 ## Broken or risky areas
 
 - GitHub Actions cannot start any workflow due to the billing issue; CI evidence is unavailable.
 - The GitHub CLI OAuth token was printed during troubleshooting and lacks the `workflow` scope. Refresh or revoke it before further privileged use. Temporary deploy keys were used for workflow-file pushes and removed.
-- The directory tables are intentionally outside RLS. F02-04 must use explicit user, shop, active-state, and grant predicates; do not treat them as tenant-scoped queries.
+- The directory tables are intentionally outside RLS. Access must use explicit user, shop, active-state, and grant predicates.
+- Policies call `ShopAccessResolver`, which reads branches inside a tenant transaction. Avoid calling policies inside a long-running tenant transaction without considering nested context behavior.
 - Migrations that backfill branch rows must set tenant context or temporarily use `NO FORCE ROW LEVEL SECURITY`.
 - External inputs remain open. See [docs/external-inputs.md](../docs/external-inputs.md).
 - Windows tooling remains unverified.
@@ -103,13 +107,13 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: enabled and forced branch RLS, added the PUBLIC shop policy, updated directory tests to use tenant context, added the RLS proof suite, and recorded ADR-017.
+2026-11-10: added the directory resolver, shop and branch policies, the enabled branch-grant flag, policy registration, access tests, ADR-018, and the supporting documentation updates.
 
 ## Last test
 
-- `composer test`: 22 tests, 83 assertions passed.
+- `composer test`: 28 tests, 133 assertions passed.
 - `composer lint`: passed.
-- RLS schema inspection: enabled and forced; runtime role lacks ownership and bypass.
+- Directory and policy matrix: owner, main-only desk, platform admin, disabled membership/user/shop/grant/branch, and unknown slug.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -119,30 +123,33 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Implement the directory resolver for user, shop slug, membership, and branch grants.
-2. Enter `TenantContext` for branch reads and keep platform access separate.
-3. Add owner and front-desk authorization policies with explicit branch checks.
-4. Add feature tests for Alpha owner, Alpha Main-only desk, Beta, and a platform admin without membership.
-5. Run `composer test` and `composer lint`; record results in `logs/progress.md`.
-6. Continue with F02-05 authentication integration.
+1. Verify current Fortify/Laravel 13 installation guidance from official sources.
+2. Add session authentication, logout, throttling, session regeneration, secure cookies, and same-origin redirect handling.
+3. Add the guarded first platform-admin command and disable open staff registration.
+4. Add password reset with the configured transactional mailer and fake mail in tests.
+5. Prove throttling, session rotation, logout invalidation, reset mail, and redirect rejection.
+6. Run `composer test` and `composer lint`; record results in `logs/progress.md`.
+7. Continue with F02-06 scope and permission fixtures.
 
 ## Files most relevant to the next action
 
-- `app/Tenancy/TenantContext.php`
-- `app/Models/Shop.php`
-- `app/Models/ShopMembership.php`
-- `app/Models/Branch.php`
-- `app/Models/MembershipBranchGrant.php`
-- `app/Enums/MembershipRole.php`
-- `tests/Feature/TenantDirectoryTest.php`
-- `tests/Feature/BranchRowLevelSecurityTest.php`
-- `docs/fixtures.md`
+- `app/Models/User.php`
+- `app/Providers/AppServiceProvider.php`
+- `app/Tenancy/ShopAccessResolver.php`
+- `app/Policies/ShopPolicy.php`
+- `app/Policies/BranchPolicy.php`
+- `config/auth.php`, `config/session.php`, `config/fortify.php` after installation
+- `routes/`
+- `tests/Feature/ShopAccessTest.php`
 - `docs/technical-design.md` sections 3-4
-- `docs/decisions.md` ADR-015 to ADR-017
+- `docs/decisions.md` ADR-015 to ADR-018
+- `docs/security.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- `64c3aa5` F02-04 shop access resolution and branch policies.
+- `c3af308` F02-03 branch RLS checkpoint.
 - `b387838` F02-03 forced branch RLS.
 - `04f076c` F02-02 tenant context checkpoint.
 - `6ffdb5e` F02-02 transaction-scoped tenant context.

@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 and Phase 01 are complete. F02-01 (tenant directory), F02-02 (tenant context), and F02-03 (forced branch RLS) are complete. Phase 02 continues at F02-04 shop, branch, and permission resolution. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 and Phase 01 are complete. F02-01 (tenant directory), F02-02 (tenant context), F02-03 (forced branch RLS), and F02-04 (directory resolution and branch policies) are complete. Phase 02 continues at F02-05 authentication integration. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -323,14 +323,15 @@ Phase 00 and Phase 01 are complete. F02-01 (tenant directory), F02-02 (tenant co
 - The tenant directory uses UUIDv7 keys and shop-matching composite foreign keys; PostgreSQL rejects cross-shop memberships and branch grants.
 - `App\Tenancy\TenantContext` sets a parameterized transaction-local `app.shop_id`, reuses one connection, rejects nested shop switching, and clears state and the setting on exit.
 - `branches` has forced RLS with a fail-closed shop policy; the runtime role sees zero rows without context and cannot read or write another shop.
+- `ShopAccessResolver`, `ShopPolicy`, and `BranchPolicy` resolve enabled memberships, owner branches, and front-desk grants without granting platform admins tenant access.
 
 ### In Progress
 
-- F02-04: resolve shop, branch, and permission from the directory, with owner and front-desk branch policies.
+- F02-05: Fortify session authentication, throttling, secure cookies, first platform-admin bootstrap, password reset, and auth tests.
 
 ### Not Yet Implemented
 
-- Authentication, shop onboarding, offline counter, live tracking, and SMS delivery.
+- Shop onboarding, offline counter, live tracking, and SMS delivery.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

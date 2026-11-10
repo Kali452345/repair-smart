@@ -1231,3 +1231,55 @@ Applied forced row-level security to `branches` and proved the runtime role cann
 ### Next AI
 
 Start F02-04. Resolve a shop by exact slug and an authenticated user's enabled membership from the narrow directory, then enter `TenantContext` before reading branches. Owners see all active branches in their shop; front desk sees only granted active branches. Keep platform admin access separate and do not grant repair access from `is_platform_admin`. Add explicit owner/front-desk policies with branch predicates. Prove Alpha owner sees Main and Annex, Alpha Main desk is denied Annex and Beta, and a platform admin without membership is denied.
+
+## 2026-11-10 F02-04 Resolve shop, branch and permission
+
+### Worked on
+
+Added staff directory resolution by authenticated user and exact shop slug, branch reads inside tenant context, and explicit shop and branch policies. Also added the missing enabled flag on branch grants so front-desk access can be revoked without deleting history.
+
+### Changed
+
+- Added `membership_branch_grants.enabled` with a default of true and a model cast.
+- Added `App\Tenancy\ShopAccess`, a value object holding the shop, membership, role, and authorized active branches.
+- Added `App\Tenancy\ShopAccessResolver`:
+  - Requires an enabled user, enabled shop, exact slug, and enabled membership.
+  - Owners receive all active branches.
+  - Front desk receives only active branches with an enabled grant; zero authorized branches means no access.
+  - Branch reads run inside `TenantContext`, so forced branch RLS applies.
+- Added `App\Policies\ShopPolicy` with `view` and owner-only `manage`.
+- Added `App\Policies\BranchPolicy` with `view`, `operate`, and owner-only `manage`, each using the resolved branch set.
+- Registered both policies explicitly in `AppServiceProvider`.
+- Updated `UserFactory` to set the platform flag and enabled state explicitly.
+- Added `tests/Feature/ShopAccessTest.php`.
+- Documented the resolver and policies in ADR-018, the technical design, testing notes, and security guidance.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `./scripts/setup-test-database.sh` | Fresh `repair_smart_test`; seven new migrations applied |
+| `composer test` | 28 tests, 133 assertions passed |
+| `composer lint` | Passed |
+| `php artisan migrate --database=pgsql_migration` | Grant-enabled migration applied to local `repair_smart_local` |
+| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
+
+### Verification
+
+- Alpha owner resolves both active Alpha branches and no Beta branch; owner shop management and branch management are allowed.
+- Alpha Main-only front desk resolves only Alpha Main; Annex and Beta are denied for shop view and branch operation.
+- A platform administrator with no membership cannot resolve Alpha and is denied shop and branch abilities.
+- Disabled membership, disabled user, and disabled shop all resolve to no access.
+- A disabled grant and a grant to an inactive branch produce no front-desk access.
+- An unknown slug resolves to null.
+- The inactive branch is excluded from the owner's branch set.
+- Policy checks use the same resolver, so shop and branch decisions cannot drift apart.
+
+### Remaining
+
+- F02-05 authentication integration is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F02-05. Verify the current Fortify version and Laravel 13 installation instructions against official documentation before adding dependencies. Use session sign-in, logout, sign-in throttling, session regeneration, secure cookies, and same-origin return paths. Add a guarded CLI command for the first platform administrator without a seeded production password. Disable open staff registration. Use the configured transactional mailer for password reset and Mail::fake in tests. Prove invalid sign-in is throttled, the session ID rotates after login, logout invalidates protected routes, and a direct unauthorized redirect is rejected.
