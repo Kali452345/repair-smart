@@ -36,5 +36,11 @@ class AppServiceProvider extends ServiceProvider
                 $request->ip().'|'.$request->route('shopSlug'),
             );
         });
+
+        RateLimiter::for('public-shop', function (Request $request): Limit {
+            return Limit::perMinute(60)->by(
+                $request->ip().'|'.$request->route('shopSlug'),
+            );
+        });
     }
 }

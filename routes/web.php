@@ -5,6 +5,7 @@ use App\Http\Controllers\PublicLogoController;
 use App\Http\Controllers\PublicShopController;
 use App\Http\Controllers\PublicTrackingController;
 use App\Http\Middleware\ProtectInvitationResponse;
+use App\Http\Middleware\ProtectPublicPageResponse;
 use App\Http\Middleware\ProtectTrackingResponse;
 use App\Models\Shop;
 use Filament\Facades\Filament;
@@ -22,10 +23,12 @@ Route::get('/s/{shopSlug}/t/{token}', PublicTrackingController::class)
 
 Route::get('/s/{shopSlug}', PublicShopController::class)
     ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')
+    ->middleware([ProtectPublicPageResponse::class, 'throttle:public-shop'])
     ->name('public.shop');
 
 Route::get('/s/{shop:slug}/logo/{digest}', PublicLogoController::class)
     ->where('digest', '[a-f0-9]{64}')
+    ->middleware('throttle:120,1')
     ->name('public.logo');
 
 Route::get('/account', function () {

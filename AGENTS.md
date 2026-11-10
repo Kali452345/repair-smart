@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 05 are complete. F06-01 through F06-05 are complete: tokens, branded shop entry, public timeline, authorized link sharing, and owner rotation/revocation. Phase 06 continues at F06-06 public privacy protections and gate closure. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 05 are complete. F06-01 through F06-06 are complete: tokens, branding, public timeline, link sharing, rotation/revocation, and public privacy hardening. Phase 06 continues at F06-07 staff-to-guest handoff verification and gate closure. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -350,10 +350,11 @@ Phase 00 through Phase 05 are complete. F06-01 through F06-05 are complete: toke
 - `/s/{shopSlug}/t/{token}` resolves current tokens and renders a server-side public timeline with immutable event labels/times, UTC/local timestamps, privacy headers, and throttling.
 - The counter tracking-link route returns the current link only to authorized branch/repair scope, builds it from trusted `app.url`, and marks the response sensitive/no-store.
 - Owners can rotate/revoke links from the shop panel; rotation retires the old token under a repair lock, leaves one current token, audits safely, and shows the replacement once.
+- Public pages enforce privacy headers, throttles, token path redaction, same-origin assets, and escaped/no-JS rendering; privacy evidence is recorded.
 
 ### In Progress
 
-- F06-06: public privacy hardening, throttling/log-scrub audit, and Phase 06 gate closure.
+- F06-07: staff-session repair creation, clean guest browser handoff at 360 px, multiple status refreshes, and Phase 06 gate closure.
 
 ### Not Yet Implemented
 

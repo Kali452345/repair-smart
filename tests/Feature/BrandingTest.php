@@ -87,7 +87,10 @@ class BrandingTest extends TestCase
             ->assertHeader('Content-Type', 'image/webp')
             ->assertHeaderContains('Cache-Control', 'immutable')
             ->assertHeaderContains('Cache-Control', 'max-age=31536000')
-            ->assertHeader('ETag', '"'.$settings->logo_digest.'"');
+            ->assertHeader('ETag', '"'.$settings->logo_digest.'"')
+            ->assertHeader('Referrer-Policy', 'no-referrer')
+            ->assertHeader('X-Robots-Tag', 'noindex, nofollow')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
 
         $this->get(route('public.logo', [
             'shop' => $alpha->slug,

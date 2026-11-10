@@ -2,22 +2,22 @@
 
 ## Current phase
 
-**Phase 00 through Phase 05 are complete. F06-01 through F06-05 are complete.** Tokens, branding, the public timeline, link sharing, and owner rotation/revocation are in place. **Next task: F06-06 Add public privacy protections and close the Phase 06 gate.**
+**Phase 00 through Phase 05 are complete. F06-01 through F06-06 are complete.** Tokens, branding, the public timeline, link sharing, rotation/revocation, and privacy hardening are in place. **Next task: F06-07 Verify customer and counter handoff, then close the Phase 06 gate.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F06-06 in the [phased plan](../docs/phased-implementation-plan.md#f06-06-add-public-privacy-protections).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F06-07 in the [phased plan](../docs/phased-implementation-plan.md#f06-07-verify-customer-and-counter-handoff).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Repair workflow and tracking](../docs/technical-design.md#6-repair-workflow-and-tracking), [ADR-044](../docs/decisions.md#adr-044---public-tracking-timeline-with-public-only-projection), and [ADR-046](../docs/decisions.md#adr-046---owner-only-tracking-link-rotation-and-revocation).
-4. Inspect `routes/web.php`, `routes/counter.php`, `app/Http/Middleware/ProtectTrackingResponse.php`, `app/Logging/`, `app/Filament/Shop/Pages/TrackingLinks.php`, and public tracking tests.
+3. Read [Repair workflow and tracking](../docs/technical-design.md#6-repair-workflow-and-tracking), [ADR-046](../docs/decisions.md#adr-046---owner-only-tracking-link-rotation-and-revocation), and [ADR-047](../docs/decisions.md#adr-047---public-tracking-privacy-baseline).
+4. Inspect `app/Http/Controllers/Counter/`, `app/Tracking/`, `resources/views/public/tracking.blade.php`, and the public/counter tests.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F06-05 rotation/revocation commit
+- HEAD: F06-06 public privacy commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean at the Phase 04 checkpoint after commit/push.
 
@@ -49,14 +49,15 @@ Added:
 - Token-resolved public timeline with immutable public labels/times, UTC/local timestamps, privacy headers, no-JS rendering, and per-IP+shop throttling.
 - Authorized tracking-link sharing with trusted-origin URL generation, sensitive headers, and token-free audit.
 - Owner-only rotation/revocation under a repair lock, with single-current-token enforcement, safe audit, and owner-panel actions.
+- Public privacy headers, per-shop throttles, token path redaction, same-origin assets, and privacy evidence.
 
 Verification:
 
 | Command | Result |
 |---|---|
 | `php artisan test --filter='RepairAtomicityTest\|RepairConcurrencyTest'` | 4 tests, 22 assertions passed |
-| `php artisan test --filter=TrackingTokenRotationTest` | 6 tests, 37 assertions passed |
-| `composer test` | 234 tests, 1732 assertions passed |
+| Public privacy focused suite | All passed |
+| `composer test` | 235 tests, 1830 assertions passed |
 | `composer lint` | Passed |
 | `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
 | `php artisan migrate --database=pgsql_migration` | Nothing to migrate |
@@ -72,15 +73,13 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F06-06 requirements
+## F06-07 requirements
 
-- Review the public tracking flow end to end.
-- Confirm no-store/no-referrer/no-index on public tracking and logo responses.
-- Confirm bounded throttles on shop entry and tracking.
-- Confirm log scrubbing for tokens and query terms, plain-text labels, and no third-party assets/analytics.
-- Add missing middleware/tests.
-- Record the Phase 06 gate if F06-02 through F06-05 are complete.
-- Keep the CI deferral under ADR-014 explicit.
+- Create a repair in a staff session.
+- Open the returned tracking link in a clean guest browser at a 360 px viewport.
+- Change status multiple times and refresh the guest page.
+- Capture evidence for shop identity, current status, and timeline; confirm no private fields.
+- Record the Phase 06 gate and handoff report, then move to Phase 07 F07-01.
 
 ## Deferred CI gate
 
@@ -107,7 +106,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F06-06 public privacy hardening, throttling/log-scrub audit, and Phase 06 gate closure.
+- F06-07 staff-session repair creation, clean guest browser handoff at 360 px, multiple status refreshes, and Phase 06 gate closure.
 
 ## Broken or risky areas
 
@@ -153,14 +152,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: added owner-only audited tracking-link rotation/revocation with a repair lock, single-current-token guarantee, and owner-panel actions.
+2026-11-10: hardened public tracking with privacy headers, per-shop throttles, token path redaction, same-origin asset checks, and privacy evidence.
 
 ## Last test
 
-- `composer test`: 234 tests, 1732 assertions passed.
+- `composer test`: 235 tests, 1830 assertions passed.
 - `composer lint`: passed.
 - `npm run build`: passed.
-- F06-05 focused suite: 6 tests, 37 assertions passed.
+- Public privacy focused suite passed.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -171,23 +170,22 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Audit public headers, throttles, log scrubbing, and asset origins end to end.
-2. Add missing protections/tests.
-3. Record the Phase 06 gate and evidence report if all tasks pass.
-4. Run `composer test`, `composer lint`, and `npm run build`; record results.
-5. Continue with Phase 07 counter UI.
+1. Create a repair through a staff session and obtain its tracking link.
+2. Open the link in a clean Chrome guest profile at 360 px and capture DOM/screenshot evidence.
+3. Change status multiple times and refresh the guest view.
+4. Confirm no private fields appear and record the Phase 06 gate/handoff report.
+5. Continue with Phase 07 F07-01 counter entry.
 
 ## Files most relevant to the next action
 
 - `docs/technical-design.md` section 7
 - `routes/counter.php`
 - `app/Http/Controllers/Counter/`
-- `app/Tracking/TrackingTokenManager.php`
-- `app/Filament/Shop/Pages/TrackingLinks.php`
-- `app/Http/Middleware/ProtectTrackingResponse.php`
-- `app/Logging/SensitiveDataRedactor.php`
+- `app/Http/Controllers/Counter/CounterCommandController.php`
+- `app/Tracking/TrackingLinks.php`, `TrackingTokenManager.php`
+- `resources/views/public/tracking.blade.php`
 - `routes/web.php`, `routes/counter.php`
-- `tests/Feature/TrackingTokenRotationTest.php`, `PublicTrackingTest.php`
+- `tests/Feature/PublicTrackingTest.php`, `CounterHttpContractTest.php`
 - `docs/technical-design.md` section 6
 - `app/Tenancy/ShopAccessResolver.php`, `TenantContext.php`
 - `bootstrap/app.php`
@@ -196,14 +194,16 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `app/Tenancy/TenantContext.php`, `ShopAccessResolver.php`
 - `app/Http/Middleware/AssignRequestId.php`
 - `tests/Support/TenantFixtures.php`
-- `tests/Feature/TrackingTokenRotationTest.php`, `TrackingTokenTest.php`, `PublicTrackingTest.php`, `CounterTrackingLinkTest.php`
-- `docs/decisions.md` ADR-032, ADR-042 through ADR-046
+- `tests/Feature/PublicTrackingTest.php`, `CounterHttpContractTest.php`, `TrackingTokenRotationTest.php`
+- `docs/decisions.md` ADR-042 through ADR-047
 - `docs/fixtures.md`, `docs/verification-and-release.md`
+- `reports/tracking/`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
-- F06-05 rotation/revocation commit
+- F06-06 public privacy commit
+- F06-05 rotation/revocation commit (`ebc71b2`)
 - F06-04 tracking-link commit (`4fedde6`)
 - F06-03 public timeline commit (`cbdbaab`)
 - F06-02 branded shop entry commit (`57a2e63`)

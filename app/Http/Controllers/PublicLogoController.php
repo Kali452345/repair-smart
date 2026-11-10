@@ -31,6 +31,8 @@ class PublicLogoController extends Controller
             'Content-Type' => 'image/webp',
             'Cache-Control' => 'public, max-age=31536000, immutable',
             'ETag' => '"'.$settings->logo_digest.'"',
+            'Referrer-Policy' => 'no-referrer',
+            'X-Robots-Tag' => 'noindex, nofollow',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }

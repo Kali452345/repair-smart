@@ -14,6 +14,7 @@ use App\Tenancy\TenantContext;
 use App\Tracking\TrackingTokenIssuer;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Carbon;
+use Illuminate\Testing\TestResponse;
 use Tests\Support\TenantFixtures;
 use Tests\Support\TenantFixtureSet;
 use Tests\TestCase;
@@ -45,6 +46,7 @@ class PublicTrackingTest extends TestCase
         $response->assertHeader('Referrer-Policy', 'no-referrer');
         $response->assertHeader('X-Robots-Tag', 'noindex, nofollow');
         $response->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertSameOriginAssets($response);
     }
 
     public function test_status_change_appears_on_refresh_and_keeps_the_history(): void
@@ -195,5 +197,27 @@ class PublicTrackingTest extends TestCase
     private function trackingUrl(TenantFixtureSet $fixtures, RepairIntakeResult $repair): string
     {
         return '/s/alpha-repairs/t/'.$this->tokenFor($fixtures, $repair);
+    }
+
+    private function assertSameOriginAssets(TestResponse $response): void
+    {
+        $html = (string) $response->getContent();
+
+        preg_match_all('~(?:src|href)="([^"]+)"~i', $html, $matches);
+
+        $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+
+        foreach ($matches[1] as $url) {
+            if (! str_starts_with($url, 'http')) {
+                continue;
+            }
+
+            $this->assertSame($appHost, parse_url($url, PHP_URL_HOST), "External asset found: {$url}");
+        }
+
+        $response->assertDontSee('fonts.googleapis.com')
+            ->assertDontSee('googletagmanager')
+            ->assertDontSee('cdn.jsdelivr')
+            ->assertDontSee('<script', false);
     }
 }

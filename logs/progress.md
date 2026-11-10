@@ -2771,3 +2771,45 @@ Added owner-only audited tracking-link rotation/revocation, serialized by a repa
 ### Next AI
 
 Start F06-06. Review the public tracking flow end to end: confirm no-store/no-referrer/no-index on all public tracking/logo responses, bounded throttles on shop entry and tracking, log scrubbing for tokens and query terms, plain-text labels, and no third-party assets/analytics. Add any missing middleware and tests, then record the Phase 06 gate if the remaining tasks (F06-02 through F06-05) are complete. Keep the CI deferral under ADR-014 explicit.
+
+## 2026-11-10 F06-06 Add public privacy protections
+
+### Worked on
+
+Hardened the public tracking flow with response headers, per-shop throttles, token path redaction, same-origin asset checks, and privacy evidence.
+
+### Changed
+
+- Added `ProtectPublicPageResponse` for the branded shop entry.
+- Added `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex, nofollow` to the content-digested logo while retaining immutable caching.
+- Added a 60/min per-IP+shop limiter for the shop entry and a 120/min logo limiter.
+- Extended `SensitiveDataRedactor` to redact `/s/{slug}/t/{token}` and `/invite/{token}` paths.
+- Extended public tests to assert headers, throttles, same-origin assets, no third-party assets, no scripts, and token path redaction.
+- Added `reports/tracking/` evidence index and `reports/tracking/2026-11-10-ebc71b2-public-privacy.md`.
+- Recorded ADR-047 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter='PublicShopEntryTest\|PublicTrackingTest\|CounterTrackingLinkTest\|RequestIdAndRedactionTest\|BrandingTest'` | All passed |
+| `composer test` | 235 tests, 1830 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 46.34 kB, JS 0.00 kB |
+
+### Verification
+
+- Shop entry, tracking page, logo, and counter link response carry the intended privacy headers.
+- Shop entry, tracking, and logo routes have bounded throttles; the 61st shop-entry request returns 429.
+- Tracking/invite token paths are redacted from logged strings.
+- Public HTML uses only application-host assets and contains no scripts, analytics, Google Fonts, or jsDelivr references.
+- Public labels remain escaped text.
+
+### Remaining
+
+- F06-07 staff-to-guest browser handoff is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F06-07. Create a repair in a staff session, open the returned tracking link in a clean guest browser at a 360 px viewport, and change status multiple times. Capture screenshots or browser evidence for the shop identity, current status, and timeline; confirm no private fields. Record the Phase 06 gate and handoff report, then move to Phase 07 F07-01.

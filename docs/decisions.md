@@ -1947,3 +1947,48 @@ The repair lock gives a serialization point for all rotations of one repair, whi
 - Support staff need a platform-only rotation path with separate authorization.
 - True multi-process concurrency tests become practical in CI.
 - The counter should display link state or trigger rotation from a repair detail.
+
+## ADR-047 - Public tracking privacy baseline
+
+### Decision
+
+Apply explicit public privacy protections:
+
+- `ProtectPublicPageResponse` on the shop entry: `private, no-store`, `Pragma: no-cache`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`, `nosniff`.
+- Keep `ProtectTrackingResponse` on the token timeline and counter link response.
+- Add `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex, nofollow` to the content-digested logo derivative while retaining its immutable cache.
+- Rate-limit:
+  - Shop entry: 60/min per IP + shop.
+  - Tracking timeline: 30/min per IP + shop.
+  - Logo derivative: 120/min per IP.
+  - Counter tracking-link response: 60/min.
+- Extend log/exception redaction for `/s/{slug}/t/{token}` and `/invite/{token}` paths, in addition to query terms and existing secret patterns.
+- Keep public labels as escaped text, render server-side without JavaScript, and use only same-origin Vite assets.
+- Verify asset origins, no third-party analytics/fonts/CDNs, headers, throttles, and token-free audit in tests.
+
+### Context
+
+F06-06 is the privacy close-out for public tracking. The tracking URL is a bearer credential; public pages must not be cached, indexed, or leak through referrers. The logo is intentionally cacheable because its path is content-addressed, but it still should not send referrers or invite indexing. Public labels and assets must stay plain text and first-party.
+
+### Alternatives considered
+
+- Apply `no-store` to the logo derivative. This would defeat the immutable content-digest cache and increase bandwidth.
+- Rely only on HTML meta tags. HTTP headers and server responses matter for caches, proxies, and non-HTML clients.
+- Rely only on the default 404 page for token failures. The tracking controller already returns 404 before rendering; tests keep it generic.
+- Global rate limits. Per-IP+shop limits prevent one shop's traffic from exhausting another's.
+- Redact only query terms. Tokens also appear in path segments in logs/errors.
+- Use a third-party font or analytics package. It adds privacy, availability, and performance risk without a pilot need.
+- Add client-side rendering for refresh. A server refresh link works with JavaScript disabled and keeps the payload small.
+
+### Why this was selected
+
+The header set covers the bearer-link surfaces while preserving the logo's intentional cache. The limiter scopes abuse to the visitor and shop. Path redaction closes the token-in-URL leak that query redaction alone misses. Server-rendered, same-origin, text-only pages keep the privacy surface small and testable.
+
+### Revisit when
+
+- F06-07 verifies the staff-to-guest handoff in a browser and closes Phase 06.
+- F07 adds the counter UI and service-worker caching; ensure authenticated data stays out of Cache Storage.
+- Production ingress/access-log redaction is configured.
+- A CDN or object store serves logos with different cache/referrer behavior.
+- Public pages need analytics, localization, or third-party assets.
+- Token paths need a different redaction pattern or token format.

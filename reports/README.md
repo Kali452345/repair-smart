@@ -12,6 +12,7 @@ reports/
   recovery/    Replay, conflict, upgrade, restore, and rollback evidence
   onboarding/  Independent shop provisioning, ownership, branding, and access evidence
   api/         Counter HTTP contract, replay, response-size, and error-code evidence
+  tracking/    Public tracking privacy, guest rendering, and staff handoff evidence
 ```
 
 ## Rules
@@ -31,5 +32,6 @@ reports/
 - Recovery: `reports/recovery/YYYY-MM-DD-<scenario>.md`
 - Onboarding: `reports/onboarding/YYYY-MM-DD-<short-commit>-<scenario>.md`
 - API: `reports/api/YYYY-MM-DD-<short-commit>-<scenario>.md`
+- Tracking: `reports/tracking/YYYY-MM-DD-<short-commit>-<scenario>.md`
 
 Use the templates in each subdirectory.

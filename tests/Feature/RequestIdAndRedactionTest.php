@@ -116,6 +116,19 @@ class RequestIdAndRedactionTest extends TestCase
         $this->assertStringContainsString('mode=customer', $redactedUrl);
         $this->assertStringContainsString('q=[REDACTED]', $redactedUrl);
 
+        $token = str_repeat('a', 32);
+        $trackingUrl = (new SensitiveDataRedactor)->redactString(
+            'https://shop.example/s/alpha-repairs/t/'.$token,
+        );
+        $this->assertStringNotContainsString($token, $trackingUrl);
+        $this->assertStringContainsString('/s/alpha-repairs/t/[REDACTED]', $trackingUrl);
+
+        $inviteUrl = (new SensitiveDataRedactor)->redactString(
+            'https://shop.example/invite/'.str_repeat('B', 43),
+        );
+        $this->assertStringNotContainsString(str_repeat('B', 43), $inviteUrl);
+        $this->assertStringContainsString('/invite/[REDACTED]', $inviteUrl);
+
         $this->assertIsArray($record->context['exception']);
         $this->assertStringNotContainsString('+233200000001', $record->context['exception']['message']);
         $this->assertStringNotContainsString('exception-secret', $record->context['exception']['message']);
