@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 and Phase 01 are complete. F02-01 (tenant directory), F02-02 (tenant context), F02-03 (forced branch RLS), and F02-04 (directory resolution and branch policies) are complete. Phase 02 continues at F02-05 authentication integration. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 and Phase 01 are complete. F02-01 through F02-05 are complete: tenant directory, tenant context, forced branch RLS, access policies, and Fortify authentication are in place. Phase 02 continues at F02-06 scope and permission fixtures. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -324,10 +324,11 @@ Phase 00 and Phase 01 are complete. F02-01 (tenant directory), F02-02 (tenant co
 - `App\Tenancy\TenantContext` sets a parameterized transaction-local `app.shop_id`, reuses one connection, rejects nested shop switching, and clears state and the setting on exit.
 - `branches` has forced RLS with a fail-closed shop policy; the runtime role sees zero rows without context and cannot read or write another shop.
 - `ShopAccessResolver`, `ShopPolicy`, and `BranchPolicy` resolve enabled memberships, owner branches, and front-desk grants without granting platform admins tenant access.
+- Fortify session authentication provides sign-in, logout, password reset, throttling, session regeneration, disabled-user cleanup, and same-origin intended redirects. Open registration is disabled, and `platform:create-admin` bootstraps the first platform administrator without a seeded password.
 
 ### In Progress
 
-- F02-05: Fortify session authentication, throttling, secure cookies, first platform-admin bootstrap, password reset, and auth tests.
+- F02-06: reusable Alpha/Beta scope and permission fixtures for HTTP and database isolation tests.
 
 ### Not Yet Implemented
 

@@ -1283,3 +1283,61 @@ Added staff directory resolution by authenticated user and exact shop slug, bran
 ### Next AI
 
 Start F02-05. Verify the current Fortify version and Laravel 13 installation instructions against official documentation before adding dependencies. Use session sign-in, logout, sign-in throttling, session regeneration, secure cookies, and same-origin return paths. Add a guarded CLI command for the first platform administrator without a seeded production password. Disable open staff registration. Use the configured transactional mailer for password reset and Mail::fake in tests. Prove invalid sign-in is throttled, the session ID rotates after login, logout invalidates protected routes, and a direct unauthorized redirect is rejected.
+
+## 2026-11-10 F02-05 Integrate authentication
+
+### Worked on
+
+Integrated Fortify 1.42.0 session authentication with sign-in, logout, password reset, throttling, session regeneration, disabled-user handling, same-origin redirects, and a guarded first-platform-admin command. Open staff registration remains disabled.
+
+### Changed
+
+- Added `laravel/fortify` v1.42.0 and verified it supports Illuminate 13.
+- Enabled only Fortify password resets. Registration, profile updates, password updates, two-factor authentication, passkeys, and email verification are disabled.
+- Removed the generated two-factor/passkey migrations and unused Fortify actions.
+- Added a custom authentication closure that lowercases the email, requires an enabled user, and verifies the password hash.
+- Added a five-per-minute sign-in limiter keyed by normalized email and IP.
+- Added `App\Http\Responses\LoginResponse` to accept only relative paths or the current origin for `url.intended`, otherwise falling back to `/account`.
+- Added `EnsureUserIsEnabled` to the web middleware group so a disabled user's existing session is invalidated.
+- Defaulted session cookies to secure when `APP_ENV=production`; local HTTP stays usable.
+- Added login, forgot-password, reset-password, confirm-password, and temporary account views with the public CSS bundle.
+- Added `GET /account` as the authenticated landing until F03 panels.
+- Added `platform:create-admin` with an existing-admin guard, prompted or generated password, normalized email, verified email timestamp, and no seeded credential.
+- Removed the default seeded `test@example.com` user from `DatabaseSeeder`.
+- Added ADR-019 and updated the toolchain, local development, security, testing, and technical design docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `composer require laravel/fortify:^1.42` | Installed v1.42.0 and dependencies |
+| `php artisan fortify:install` | Published config, provider, actions, and unused migrations; unused pieces removed |
+| `composer validate --strict` | Valid |
+| `composer test` | 42 tests, 208 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 25.60 kB, JS 0.00 kB |
+| `composer check-platform-reqs` | Passed |
+| `composer audit` | No security advisories |
+| Route smoke on local server | `/login` 200, `/forgot-password` 200, `/account` 302, `/register` 404, `/user/confirm-password` 302 |
+| `php artisan route:list` | Login, logout, password reset, confirm-password, and account routes present; no registration or passkey routes |
+
+### Verification
+
+- Valid credentials with mixed-case email sign in, regenerate the session ID, and reach `/account`.
+- Invalid credentials and disabled users are rejected without authentication.
+- The sixth invalid sign-in in a minute returns HTTP 429.
+- Logout invalidates `/account`; a disabled user with an existing session is logged out.
+- An external `url.intended` is replaced with `/account`; a same-origin path is preserved.
+- Password reset mail is sent through the notification fake; a valid token changes the password.
+- Open registration returns 404.
+- The command creates the first platform admin with a prompted or generated password, refuses a second admin, and refuses an existing email.
+- The public landing's staff sign-in link now resolves because `login` exists.
+
+### Remaining
+
+- F02-06 scope and permission fixtures are next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F02-06. Build reusable fixture helpers for Alpha and Beta shops, Alpha Main and Annex, Beta Main, the platform admin, both owners, the Alpha Main-only desk, the multi-shop desk, and the disabled Alpha desk. Add disabled branch-grant and disabled-branch cases. Use explicit `TenantContext` for every branch write because branches are RLS-protected. Apply the helpers to HTTP and database isolation tests. Tests must not depend on execution order or prior tenant state; keep each test inside its own transaction.
