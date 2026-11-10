@@ -604,7 +604,7 @@ Start F01-01. Generate the official Laravel 13 skeleton into a temporary directo
 
 ### Worked on
 
-Completed F01-01 only. Generated the official Laravel 13 skeleton into a temporary directory, reviewed its tree, merged the application files, and preserved the existing project docs, logs, Git history, and ignore rules. The Laravel CLI runs and Composer platform requirements pass.
+Completed F01-01 only. Generated the official Laravel 13 skeleton into a temporary directory, reviewed its tree, merged the application files, and preserved the existing project docs, logs, Git history, and ignore rules. The Laravel CLI runs and Composer platform requirements pass. The F01-01 checkpoint is commit `1c3b259`.
 
 ### Changed
 

@@ -15,11 +15,11 @@
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- F01-01 checkpoint: pending commit in this session
+- F01-01 checkpoint: `1c3b259` (`Scaffold F01-01 Laravel application`)
 - F00-06 checkpoint: `363ed45` (`Freeze F00-06 verification and release ownership`)
 - F00-05 checkpoint: `995c213` (`Define F00-05 staging fixtures and external inputs`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: F01-01 scaffold and documentation updates. No application-specific feature code yet.
+- Working tree: clean after the F01-01 checkpoint and this handoff follow-up. No application-specific feature code yet.
 
 ## Last verification
 
@@ -130,7 +130,7 @@ The host `/tmp` tmpfs quota was exhausted during F00-03. PHP temp directories ar
 
 ## Last change
 
-2026-11-10: completed F01-01. Generated the official Laravel 13 skeleton, merged the application scaffold while preserving the project docs and Git history, installed dependencies, and verified the Laravel CLI. The resolved framework is 13.42.0; the patch update is recorded in `docs/toolchain.md` and ADR-007.
+2026-11-10: completed F01-01 and committed it as `1c3b259`. Generated the official Laravel 13 skeleton, merged the application scaffold while preserving the project docs and Git history, installed dependencies, and verified the Laravel CLI. The resolved framework is 13.42.0; the patch update is recorded in `docs/toolchain.md` and ADR-007.
 
 ## Last test
 
@@ -159,6 +159,7 @@ F01-01 commands: `composer create-project`, `composer show laravel/framework`, `
 
 ## Checkpoints
 
+- `1c3b259` F01-01 Laravel application scaffold.
 - `363ed45` F00-06 verification and release ownership.
 - `995c213` F00-05 staging fixtures and external inputs.
 - `e1fcdf7` F00-04 launch boundaries and pilot defaults.
@@ -168,4 +169,4 @@ F01-01 commands: `composer create-project`, `composer show laravel/framework`, `
 - `61c2575` detailed planning checkpoint.
 - `c86c6dc` original scaffold checkpoint.
 
-The F01-01 changes are currently uncommitted. Commit them as a focused checkpoint and record the resulting hash here before starting F01-02.
+F01-01 is committed. This handoff update is a documentation-only follow-up; the working tree is clean once it is committed. Start F01-02 from the handoff state above.
