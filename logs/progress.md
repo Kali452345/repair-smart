@@ -670,7 +670,7 @@ Start F01-02. Read the current environment scaffold and `docs/toolchain.md`. Con
 
 ### Worked on
 
-Completed F01-02 only. Configured the application environment for PostgreSQL and local services, pinned the PHP and Node baselines, generated the Composer and npm lockfiles, documented application key generation and local setup, and verified a clean dependency install plus PostgreSQL bootstrapping. No migrations or role split were performed; those are F01-03.
+Completed F01-02 only. Configured the application environment for PostgreSQL and local services, pinned the PHP and Node baselines, generated the Composer and npm lockfiles, documented application key generation and local setup, and verified a clean dependency install plus PostgreSQL bootstrapping. The F01-02 checkpoint is commit `8665bab`. No migrations or role split were performed; those are F01-03.
 
 ### Changed
 

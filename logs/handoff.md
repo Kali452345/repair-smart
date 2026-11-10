@@ -15,11 +15,11 @@
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- F01-02 checkpoint: pending commit in this session
+- F01-02 checkpoint: `8665bab` (`Configure F01-02 repeatable environment and lockfiles`)
 - F01-01 checkpoint: `1c3b259` (`Scaffold F01-01 Laravel application`)
 - F00-06 checkpoint: `363ed45` (`Freeze F00-06 verification and release ownership`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: F01-02 environment and documentation updates. No application-specific domain features yet.
+- Working tree: clean after the F01-02 checkpoint and this handoff follow-up. No application-specific domain features yet.
 
 ## Last verification
 
@@ -123,7 +123,7 @@ The host `/tmp` tmpfs quota was exhausted during F00-03. PHP temp directories ar
 
 ## Last change
 
-2026-11-10: completed F01-02. Configured `.env.example` for PostgreSQL and local services, pinned PHP 8.4.27 and Node 24.22.2/npm 11.19.1, generated Composer/npm lockfiles, generated a local application key, and documented local setup. The local `.env` remains ignored and mode `600`.
+2026-11-10: completed F01-02 and committed it as `8665bab`. Configured `.env.example` for PostgreSQL and local services, pinned PHP 8.4.27 and Node 24.22.2/npm 11.19.1, generated Composer/npm lockfiles, generated a local application key, and documented local setup. The local `.env` remains ignored and mode `600`.
 
 ## Last test
 
@@ -151,6 +151,7 @@ F01-02 commands: `composer update --lock`, `composer validate --strict`, clean `
 
 ## Checkpoints
 
+- `8665bab` F01-02 repeatable environment and lockfiles.
 - `1c3b259` F01-01 Laravel application scaffold.
 - `363ed45` F00-06 verification and release ownership.
 - `995c213` F00-05 staging fixtures and external inputs.
@@ -161,4 +162,4 @@ F01-02 commands: `composer update --lock`, `composer validate --strict`, clean `
 - `61c2575` detailed planning checkpoint.
 - `c86c6dc` original scaffold checkpoint.
 
-The F01-02 changes are currently uncommitted. Commit them as a focused checkpoint and record the resulting hash here before starting F01-03.
+F01-02 is committed. This handoff update is a documentation-only follow-up; the working tree is clean once it is committed. Start F01-03 from the handoff state above.
