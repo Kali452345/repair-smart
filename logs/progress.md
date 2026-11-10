@@ -821,7 +821,7 @@ Start F01-04. Replace the default Laravel welcome page with a minimal public lan
 
 ### Worked on
 
-Completed F01-04 only. Replaced the Laravel welcome page with a minimal public landing, separated the public CSS/JS/view paths, removed the Bunny font directive and third-party font dependency, and verified the production Vite build plus the compiled `/` and `/up` routes.
+Completed F01-04 only. Replaced the Laravel welcome page with a minimal public landing, separated the public CSS/JS/view paths, removed the Bunny font directive and third-party font dependency, and verified the production Vite build plus the compiled `/` and `/up` routes. The F01-04 checkpoint is commit `c48e189`.
 
 ### Changed
 
