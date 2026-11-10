@@ -2813,3 +2813,50 @@ Hardened the public tracking flow with response headers, per-shop throttles, tok
 ### Next AI
 
 Start F06-07. Create a repair in a staff session, open the returned tracking link in a clean guest browser at a 360 px viewport, and change status multiple times. Capture screenshots or browser evidence for the shop identity, current status, and timeline; confirm no private fields. Record the Phase 06 gate and handoff report, then move to Phase 07 F07-01.
+
+## 2026-11-10 F06-07 Verify customer and counter handoff
+
+### Worked on
+
+Created a synthetic repair through a real staff session, opened its current tracking link in a clean guest Chrome profile at 360 px, changed status twice, refreshed the guest view, and recorded the Phase 06 gate.
+
+### Scenario
+
+- Seeded a synthetic `handoff-repairs` shop, owner, branch, settings, and statuses.
+- Started `php artisan serve` and logged in through Fortify.
+- Sent an intake command (`RS-000001`, version 1) and requested the tracking link.
+- Opened the link in Chrome 156 headless with no staff cookies, 360x800 viewport.
+- Sent status commands to `diagnosing` (version 2) and `in_progress` (version 3).
+- Refreshed the guest page and captured a second screenshot/DOM.
+- Reset the local database to zero shops after evidence collection.
+
+### Results
+
+| Check | Result |
+|---|---|
+| Staff login | 302 authenticated session |
+| Intake | `RS-000001`, version 1 |
+| Guest initial view | `Handoff Repairs`, current `Received`, one timeline item |
+| Guest refreshed view | Current `In Progress`, timeline `Received` -> `Under Diagnosis` -> `In Progress` |
+| Screenshot dimensions | 360 x 800 PNG |
+| Private fields in guest DOM | None (no name, phone, complaint, reference) |
+| Scripts/third-party assets | None; same-origin CSS only |
+
+Evidence report: `reports/tracking/2026-11-10-dca14e1-staff-guest-handoff.md`.
+
+Raw evidence (outside repo): `/home/ubuntu/.cache/opencode/f06-07-guest-before-360.png`, `f06-07-guest-after-360.png`, `f06-07-guest-before.html`, `f06-07-guest-after.html`.
+
+### Gate
+
+- Phase 06 gate recorded in `docs/verification-and-release.md`.
+- Full local suite: 235 tests, 1830 assertions.
+- CI remains deferred under ADR-014.
+
+### Remaining
+
+- Phase 07 starts at F07-01 TypeScript counter entry.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F07-01. Add the dedicated Vite counter entry, strict TypeScript config, native view modules, and shared counter CSS. Install and configure Vitest and Playwright (use the host Chrome channel, no bundled browser download if possible). Add the public `/counter` shell route and a minimal mount. Prove `npm run typecheck`, `npm run test:unit`, `npm run build`, and the counter shell route/Playwright check. Keep Filament out of the counter bundle.

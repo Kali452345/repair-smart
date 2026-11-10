@@ -2,22 +2,22 @@
 
 ## Current phase
 
-**Phase 00 through Phase 05 are complete. F06-01 through F06-06 are complete.** Tokens, branding, the public timeline, link sharing, rotation/revocation, and privacy hardening are in place. **Next task: F06-07 Verify customer and counter handoff, then close the Phase 06 gate.**
+**Phase 00 through Phase 06 are complete.** Public tracking, link sharing/rotation, privacy hardening, and the staff-to-guest handoff are verified. **Next task: F07-01 Set up the TypeScript counter entry.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F06-07 in the [phased plan](../docs/phased-implementation-plan.md#f06-07-verify-customer-and-counter-handoff).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F07-01 in the [phased plan](../docs/phased-implementation-plan.md#f07-01-set-up-the-typescript-counter-entry).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Repair workflow and tracking](../docs/technical-design.md#6-repair-workflow-and-tracking), [ADR-046](../docs/decisions.md#adr-046---owner-only-tracking-link-rotation-and-revocation), and [ADR-047](../docs/decisions.md#adr-047---public-tracking-privacy-baseline).
-4. Inspect `app/Http/Controllers/Counter/`, `app/Tracking/`, `resources/views/public/tracking.blade.php`, and the public/counter tests.
+3. Read [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-041](../docs/decisions.md#adr-041---counter-rate-limits-and-http-contract-evidence), and the Phase 06 gate in [Verification and release ownership](../docs/verification-and-release.md#phase-06-gate).
+4. Inspect `package.json`, `vite.config.js`, `resources/css`, `resources/js`, `routes/web.php`, and `tests/Feature/PublicEntryTest.php`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F06-06 public privacy commit
+- HEAD: F06-07 handoff evidence commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean at the Phase 04 checkpoint after commit/push.
 
@@ -50,6 +50,7 @@ Added:
 - Authorized tracking-link sharing with trusted-origin URL generation, sensitive headers, and token-free audit.
 - Owner-only rotation/revocation under a repair lock, with single-current-token enforcement, safe audit, and owner-panel actions.
 - Public privacy headers, per-shop throttles, token path redaction, same-origin assets, and privacy evidence.
+- Staff-to-guest Chrome handoff at 360 px: staff login -> intake -> tracking link -> two status refreshes, with no private fields in the guest DOM.
 
 Verification:
 
@@ -58,6 +59,7 @@ Verification:
 | `php artisan test --filter='RepairAtomicityTest\|RepairConcurrencyTest'` | 4 tests, 22 assertions passed |
 | Public privacy focused suite | All passed |
 | `composer test` | 235 tests, 1830 assertions passed |
+| Guest Chrome handoff | 360x800 screenshots and DOM before/after two status changes |
 | `composer lint` | Passed |
 | `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
 | `php artisan migrate --database=pgsql_migration` | Nothing to migrate |
@@ -73,13 +75,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F06-07 requirements
+## F07-01 requirements
 
-- Create a repair in a staff session.
-- Open the returned tracking link in a clean guest browser at a 360 px viewport.
-- Change status multiple times and refresh the guest page.
-- Capture evidence for shop identity, current status, and timeline; confirm no private fields.
-- Record the Phase 06 gate and handoff report, then move to Phase 07 F07-01.
+- Add a dedicated Vite counter entry, strict TypeScript config, native view modules, and a shared counter CSS bundle.
+- Establish unit and Playwright test scripts; use the host Chrome channel if possible.
+- Keep Filament and its dependencies out of the counter bundle.
+- Add the public `/counter` generic shell route with a loading root.
+- Prove `npm run typecheck`, `npm run test:unit`, `npm run build`, and the counter shell route/Playwright check.
+- Keep authenticated data out of the shell and service-worker cache; offline data begins after F07-02.
 
 ## Deferred CI gate
 
@@ -106,7 +109,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F06-07 staff-session repair creation, clean guest browser handoff at 360 px, multiple status refreshes, and Phase 06 gate closure.
+- F07-01 dedicated Vite/TypeScript counter entry, native view modules, shared counter CSS, Vitest/Playwright scripts, and the generic `/counter` shell.
 
 ## Broken or risky areas
 
@@ -152,14 +155,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: hardened public tracking with privacy headers, per-shop throttles, token path redaction, same-origin asset checks, and privacy evidence.
+2026-11-10: verified the staff-to-guest tracking handoff in Chrome at 360 px, recorded the Phase 06 gate, and reset the local DB after evidence.
 
 ## Last test
 
 - `composer test`: 235 tests, 1830 assertions passed.
 - `composer lint`: passed.
 - `npm run build`: passed.
-- Public privacy focused suite passed.
+- Chrome 156 headless guest handoff: 360x800 screenshots and DOM verified.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -170,23 +173,22 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Create a repair through a staff session and obtain its tracking link.
-2. Open the link in a clean Chrome guest profile at 360 px and capture DOM/screenshot evidence.
-3. Change status multiple times and refresh the guest view.
-4. Confirm no private fields appear and record the Phase 06 gate/handoff report.
-5. Continue with Phase 07 F07-01 counter entry.
+1. Add the counter Vite/TypeScript entry, native modules, and shared CSS.
+2. Install/configure Vitest and Playwright; add the `/counter` shell route/view.
+3. Prove typecheck, unit tests, production build, and a Playwright shell check.
+4. Keep Filament out of the counter bundle.
+5. Record results and continue with F07-02 scoped startup/selection.
 
 ## Files most relevant to the next action
 
 - `docs/technical-design.md` section 7
 - `routes/counter.php`
 - `app/Http/Controllers/Counter/`
-- `app/Http/Controllers/Counter/CounterCommandController.php`
-- `app/Tracking/TrackingLinks.php`, `TrackingTokenManager.php`
-- `resources/views/public/tracking.blade.php`
-- `routes/web.php`, `routes/counter.php`
-- `tests/Feature/PublicTrackingTest.php`, `CounterHttpContractTest.php`
-- `docs/technical-design.md` section 6
+- `package.json`, `vite.config.js`, `tsconfig.json`
+- `resources/counter/`, `resources/views/counter/`
+- `tests/js/`, `tests/e2e/`, `playwright.config.ts`, `vitest.config.ts`
+- `routes/web.php`
+- `docs/technical-design.md` section 8
 - `app/Tenancy/ShopAccessResolver.php`, `TenantContext.php`
 - `bootstrap/app.php`
 - `tests/Feature/CounterApiMiddlewareTest.php`
@@ -195,14 +197,15 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `app/Http/Middleware/AssignRequestId.php`
 - `tests/Support/TenantFixtures.php`
 - `tests/Feature/PublicTrackingTest.php`, `CounterHttpContractTest.php`, `TrackingTokenRotationTest.php`
-- `docs/decisions.md` ADR-042 through ADR-047
-- `docs/fixtures.md`, `docs/verification-and-release.md`
+- `docs/decisions.md` ADR-041 through ADR-047
+- `docs/verification-and-release.md`
 - `reports/tracking/`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
-- F06-06 public privacy commit
+- F06-07 handoff evidence commit
+- F06-06 public privacy commit (`dca14e1`)
 - F06-05 rotation/revocation commit (`ebc71b2`)
 - F06-04 tracking-link commit (`4fedde6`)
 - F06-03 public timeline commit (`cbdbaab`)

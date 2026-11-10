@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 05 are complete. F06-01 through F06-06 are complete: tokens, branding, public timeline, link sharing, rotation/revocation, and public privacy hardening. Phase 06 continues at F06-07 staff-to-guest handoff verification and gate closure. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 06 are complete. Phase 06 delivered tracking tokens, branded shop entry, public timeline, link sharing, owner rotation/revocation, privacy hardening, and a staff-to-guest handoff verified in Chrome at 360 px. Phase 07 starts at F07-01 TypeScript counter entry. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -351,14 +351,15 @@ Phase 00 through Phase 05 are complete. F06-01 through F06-06 are complete: toke
 - The counter tracking-link route returns the current link only to authorized branch/repair scope, builds it from trusted `app.url`, and marks the response sensitive/no-store.
 - Owners can rotate/revoke links from the shop panel; rotation retires the old token under a repair lock, leaves one current token, audits safely, and shows the replacement once.
 - Public pages enforce privacy headers, throttles, token path redaction, same-origin assets, and escaped/no-JS rendering; privacy evidence is recorded.
+- F06-07 verified the staff-to-guest handoff in headless Chrome at 360 px, including two status refreshes and private-field omission; the Phase 06 gate is complete.
 
 ### In Progress
 
-- F06-07: staff-session repair creation, clean guest browser handoff at 360 px, multiple status refreshes, and Phase 06 gate closure.
+- F07-01: dedicated Vite/TypeScript counter entry, native view modules, shared counter CSS, Vitest/Playwright scripts, and the generic `/counter` shell.
 
 ### Not Yet Implemented
 
-- Offline counter UI, SMS delivery, and production launch gates.
+- Counter startup/queue/intake/detail UI, offline sync, SMS delivery, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks
