@@ -2,8 +2,10 @@
 
 namespace App\Console\Commands;
 
+use App\Audit\AuditLogger;
 use App\Models\User;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -91,7 +93,18 @@ class CreatePlatformAdmin extends Command
         $user->email_verified_at = now();
         $user->is_platform_admin = true;
         $user->enabled = true;
-        $user->save();
+
+        DB::transaction(function () use ($user): void {
+            $user->save();
+
+            app(AuditLogger::class)->record(
+                action: 'platform.admin.created',
+                targetType: 'user',
+                targetId: (string) $user->id,
+                changedFields: ['name', 'email', 'is_platform_admin', 'enabled'],
+                summary: 'Created the first platform administrator.',
+            );
+        });
 
         $this->info("Platform administrator created: {$email}");
 

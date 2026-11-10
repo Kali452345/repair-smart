@@ -543,3 +543,56 @@ Fortify provides maintained session authentication, throttling, password reset, 
 - Password policy, email verification, two-factor authentication, or passkeys become launch requirements.
 - A production reverse proxy changes cookie or origin detection.
 - The owner chooses a different authentication package or external identity provider.
+
+## ADR-020 - Audit events, request IDs, and redaction baseline
+
+### Decision
+
+Add a durable `audit_events` table and `App\Audit\AuditLogger` for privileged actions:
+
+- Each row stores an optional shop, branch, and actor, an action key, target type and ID, changed field names, a bounded safe summary, a request ID, and the server timestamp.
+- Changed fields are field names only. Action, target, and field keys are validated against a lowercase key pattern.
+- The writer rejects a branch that does not belong to the supplied shop.
+- The writer redacts phone/token patterns from the target ID and summary.
+- Audit writes happen inside the business action transaction when one exists. The first use is the `platform:create-admin` command, which writes the user and its audit row atomically.
+
+Add `App\Http\Middleware\AssignRequestId` to the web group:
+
+- Accept a client `X-Request-ID` only when it matches `[A-Za-z0-9._:-]{8,64}`; otherwise generate a UUIDv7.
+- Store the ID on the request and in Laravel's scoped log `Context`.
+- Return the ID in the response header, including error responses.
+- Add the ID to exception-report context from the request attribute, so it remains available after request Context cleanup.
+
+Add `App\Logging\SensitiveDataRedactor` and a Monolog processor/tap:
+
+- Redact sensitive context keys, including passwords, tokens, secrets, authorization/cookie headers, phone numbers, recipient fields, complaints, condition notes, customer/contact names, email, and address.
+- Redact Ghana phone patterns, bearer tokens, `key=value` secrets, and long hexadecimal values from log messages.
+- Convert exception objects in log context to a safe array with class, redacted message, code, file, line, and a trace containing only file/line/class/function/type.
+- Apply the tap to the single, daily, monthly, Slack, Papertrail, stderr, syslog, and errorlog channels.
+
+### Context
+
+F02-07 closes the Phase 02 security baseline. Privileged actions need durable evidence, but audit and error records must not become a second copy of customer data. Request IDs make a denied action or exception traceable across the response and logs without storing the request body. The application has no platform context yet, so audit reads cannot be tenant-policy driven in this task.
+
+### Alternatives considered
+
+- Audit only to application logs. This is easy but not queryable, easy to lose on rotation, and mixes audit with operational noise.
+- Store full before/after values. This gives rich history but copies phone numbers, complaint text, and other personal data into a long-lived table.
+- Use PostgreSQL triggers for audit. This captures writes that bypass the application but makes actor, request ID, and safe summaries hard to populate and can record raw row values.
+- Store audit events in a separate database or external SIEM. This is a larger operational dependency than the pilot needs.
+- Use a session-wide request ID or trust any client value. This allows log injection, unbounded values, and correlation mistakes.
+- Redact only by key or only by regex. Key-only misses secrets embedded in messages; regex-only misses structured complaint/name fields.
+- Drop exception objects entirely from logs. This protects privacy but removes the stack needed to diagnose failures.
+
+### Why this was selected
+
+The audit schema records who did what and which fields changed without copying field values. The request ID is bounded, shared with logs, returned to the client, and retained for exception reports. Redaction covers both structured keys and common value patterns, while the exception summary preserves useful diagnostic shape. Applying the tap to every production-oriented channel avoids a safe default channel and an unsafe fallback.
+
+### Revisit when
+
+- F03 adds platform audit views and a platform context; audit reads then need explicit platform or shop scoping, and possibly RLS.
+- F04 adds repair and SMS audit actions that need canonical action keys or a schema.
+- Audit volume or retention needs a partition, archive, or external sink.
+- Log redaction needs structured customer-name or free-text detection beyond key allowlisting.
+- The client request ID needs a stricter format or an ingress-generated only policy.
+- A queue worker or scheduler needs to propagate request or job correlation IDs.

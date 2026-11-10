@@ -83,6 +83,8 @@ Do not infer access from a selected shop or branch in the UI. Every panel route,
 
 `App\Tenancy\ShopAccessResolver` performs the pre-context directory lookup. It resolves an enabled user and shop by exact slug, requires an enabled membership, reads branches inside `TenantContext`, gives owners all active branches, and gives front desk only enabled grants to active branches. `ShopPolicy` and `BranchPolicy` expose view, manage, and operate decisions; the platform-admin flag never grants shop access.
 
+`App\Http\Middleware\AssignRequestId` gives every web request a bounded request ID, shares it through the scoped log context, returns it in the response, and keeps it in exception reports. `App\Logging\SensitiveDataRedactor` redacts sensitive context keys, phone/token patterns, and exception payloads before Monolog writes. `App\Audit\AuditLogger` stores action, actor, target, changed field names, a safe summary, and the request ID without copying customer values.
+
 ## 5 Data model and constraints
 
 Use application-generated UUIDs for shop and business records and client-generated UUIDs for counter operation and repair IDs. Enforce uniqueness and foreign keys in PostgreSQL. Framework user IDs may keep Laravel defaults. Expose versions and counters as integers where bounded. Encode 64-bit cursor numbers as decimal strings in JSON. Do not expose database sequence keys as credentials.

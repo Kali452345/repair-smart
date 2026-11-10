@@ -18,6 +18,8 @@ A shop is the tenant. Derive the current shop from a verified membership for sta
 
 Private files and cache keys carry tenant scope. Queue payloads carry verified shop context. Separate platform shop provisioning from routine access to shop customer records.
 
+Privileged actions write safe audit events with action, actor, target, changed field names, a bounded summary, and a request ID. Web requests carry a bounded request ID into logs and exception reports. A shared redaction layer removes sensitive context keys, phone/token patterns, and exception payload details before log handlers write them.
+
 ## Asset caching and updates
 
 1. During the first connected setup, register the service worker over HTTPS and precache the core shell and its versioned CSS, JS, icons, and manifest resources. Prefer system fonts, small icons, and compressed, size-limited logos. Report readiness after the cache and initial authorized local data are ready.

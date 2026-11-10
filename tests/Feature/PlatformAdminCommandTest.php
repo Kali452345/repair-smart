@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditEvent;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
@@ -29,6 +30,14 @@ class PlatformAdminCommandTest extends TestCase
         $this->assertTrue($user->enabled);
         $this->assertNotNull($user->email_verified_at);
         $this->assertTrue(Hash::check('platform-password-123', $user->password));
+
+        $audit = AuditEvent::query()->where('action', 'platform.admin.created')->first();
+
+        $this->assertNotNull($audit);
+        $this->assertSame('user', $audit->target_type);
+        $this->assertSame((string) $user->id, $audit->target_id);
+        $this->assertSame(['name', 'email', 'is_platform_admin', 'enabled'], $audit->changed_fields);
+        $this->assertSame('Created the first platform administrator.', $audit->summary);
     }
 
     public function test_command_can_generate_a_password_once(): void
