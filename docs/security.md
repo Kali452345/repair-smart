@@ -1,6 +1,6 @@
 # Repair Smart Security
 
-- Resolve shop and branch access from server-verified staff memberships. Authorize every route, sync command, export, file, settings write, and administrative action. Never trust a shop or branch ID from browser state as proof of access.
+- Resolve shop and branch access from server-verified staff memberships through the directory resolver. Authorize every route, sync command, export, file, settings write, and administrative action. Never trust a shop or branch ID from browser state as proof of access. Keep platform administration separate; the platform flag alone must not grant tenant data access.
 - Scope shop-owned tables, files, caches, and queued work. Exercise PostgreSQL row-level security with the actual non-owner runtime role in integration tests. Use separate privileges for migrations.
 - Use HTTPS, secure session cookies, CSRF protection, audited staff access changes, and request rate limits. Require renewed sign-in before replay if a session expires. Fail closed when shop or branch access has been revoked.
 - Separate internal job references from high-entropy public tracking tokens. Limit the public payload to customer-safe status data. Keep tokens out of analytics and request logs where practical, use a restrictive referrer policy, and support token rotation. Use private, short-lived access for sensitive files when files are introduced.

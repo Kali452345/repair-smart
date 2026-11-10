@@ -453,3 +453,50 @@ The `PUBLIC` policy avoids a role-name assumption, while `FORCE` makes the polic
 - A production runtime role differs from the local role and the policy needs an explicit role target.
 - A migration must backfill branch rows; it will need tenant context or a temporary `NO FORCE` step.
 - F04 or later adds repairs, customers, devices, or status events that need the same policy shape.
+
+## ADR-018 - Directory resolution and branch-scoped policy decisions
+
+### Decision
+
+Use `App\Tenancy\ShopAccessResolver` for staff shop access:
+
+- `resolve(User $user, string $shopSlug)` returns `null` unless the user is enabled, the shop is enabled, and the exact slug matches.
+- `forShop(User $user, Shop $shop)` requires an enabled membership for that user and shop.
+- Branches are read inside `TenantContext`, so the forced branch RLS policy applies.
+- Owners receive every active branch in the shop.
+- Front desk receives only active branches with an enabled branch grant. A front-desk membership with no enabled active branch grant resolves to no access.
+- `membership_branch_grants.enabled` was added so a grant can be revoked without deleting its history.
+
+Use `ShopPolicy` and `BranchPolicy` for authorization:
+
+- `ShopPolicy::view` requires an enabled membership; `ShopPolicy::manage` requires an owner membership.
+- `BranchPolicy::view` and `operate` require an active branch in the resolved access set; `manage` additionally requires the owner role.
+- The platform administrator flag is never consulted for shop or branch access. Platform access remains a separate surface.
+
+Policies are explicitly registered in `AppServiceProvider`.
+
+### Context
+
+F02-04 needs an access path that works before tenant context exists but does not bypass branch RLS. Staff can belong to more than one shop, owners inherit all active branches, and front-desk access must be revocable per branch. Platform administrators must not receive customer or repair access from the platform flag alone.
+
+### Alternatives considered
+
+- Put the directory query directly in each policy. This duplicates the user, shop, membership, grant, and active-state rules and makes branch RLS easy to bypass inconsistently.
+- Resolve the shop from a request-supplied shop ID. This trusts browser state and skips the immutable slug and enabled checks.
+- Give owners explicit branch grants. This adds rows that can drift from the owner role and complicates provisioning.
+- Let platform admins bypass shop membership. This would expose tenant data through a support role that the design keeps separate.
+- Query branches before entering tenant context. Forced RLS would return zero rows, and disabling RLS for the lookup would weaken the boundary.
+- Delete grants to revoke access. This loses the audit of who had which branch and when.
+
+### Why this was selected
+
+The resolver centralizes the directory rules and enters tenant context only for branch reads, so the RLS policy remains effective. The two policies express role and branch predicates at the point of use. An enabled grant preserves revocation history. Keeping the platform flag out of tenant authorization prevents a support privilege from becoming an implicit data-access privilege.
+
+### Revisit when
+
+- F02-05 adds session authentication and needs to bind the resolved access to a request.
+- F03 adds shop panels or staff administration that needs additional abilities.
+- F02-06 adds reusable fixtures or a disabled-branch grant helper.
+- A user needs per-branch roles beyond owner and front desk.
+- The directory lookup needs a security-definer function or RLS on the directory tables.
+- Route model binding needs a slug-to-shop resolution different from the service.

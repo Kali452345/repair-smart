@@ -79,6 +79,8 @@ Do not infer access from a selected shop or branch in the UI. Every panel route,
 
 `App\Tenancy\TenantContext` is the single tenant transaction entry point. It is container-scoped, accepts only UUID shop IDs, allows same-shop re-entry, rejects a different shop, and clears both request state and the database setting on exit. Tenant code must use the default connection.
 
+`App\Tenancy\ShopAccessResolver` performs the pre-context directory lookup. It resolves an enabled user and shop by exact slug, requires an enabled membership, reads branches inside `TenantContext`, gives owners all active branches, and gives front desk only enabled grants to active branches. `ShopPolicy` and `BranchPolicy` expose view, manage, and operate decisions; the platform-admin flag never grants shop access.
+
 ## 5 Data model and constraints
 
 Use application-generated UUIDs for shop and business records and client-generated UUIDs for counter operation and repair IDs. Enforce uniqueness and foreign keys in PostgreSQL. Framework user IDs may keep Laravel defaults. Expose versions and counters as integers where bounded. Encode 64-bit cursor numbers as decimal strings in JSON. Do not expose database sequence keys as credentials.

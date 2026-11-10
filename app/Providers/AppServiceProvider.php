@@ -2,7 +2,12 @@
 
 namespace App\Providers;
 
+use App\Models\Branch;
+use App\Models\Shop;
+use App\Policies\BranchPolicy;
+use App\Policies\ShopPolicy;
 use App\Tenancy\TenantContext;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -20,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Gate::policy(Shop::class, ShopPolicy::class);
+        Gate::policy(Branch::class, BranchPolicy::class);
     }
 }
