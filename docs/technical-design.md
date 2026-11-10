@@ -77,6 +77,8 @@ Do not infer access from a selected shop or branch in the UI. Every panel route,
 7. Revoke staff by disabling the membership or branch grant. A revoked user fails online authorization immediately. A device already offline can retain permitted data until its lease expires or it reconnects. Document device lock, browser profile and lost-device procedures. Test on two staff identities and two tenants before pilot.
 8. Launch intake is text-only. A public logo upload is limited to JPEG, PNG or WebP, checked by image decoding, and capped at 2 MiB source and 2,048 px per dimension. Re-encode a derivative at up to 256 px per dimension and 32 KiB, strip metadata and reject failure. Use the new digest only after storage succeeds. Retire orphaned files separately. Keep original uploads off public paths.
 
+`App\Tenancy\TenantContext` is the single tenant transaction entry point. It is container-scoped, accepts only UUID shop IDs, allows same-shop re-entry, rejects a different shop, and clears both request state and the database setting on exit. Tenant code must use the default connection.
+
 ## 5 Data model and constraints
 
 Use application-generated UUIDs for shop and business records and client-generated UUIDs for counter operation and repair IDs. Enforce uniqueness and foreign keys in PostgreSQL. Framework user IDs may keep Laravel defaults. Expose versions and counters as integers where bounded. Encode 64-bit cursor numbers as decimal strings in JSON. Do not expose database sequence keys as credentials.

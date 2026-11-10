@@ -377,3 +377,41 @@ UUIDv7 keeps identifiers non-sequential while remaining index-friendly. The comp
 - Offline synchronization needs a different client identifier format.
 - The platform administrator flag becomes a richer role model rather than a single flag.
 - A database migration requires dropping and recreating the composite keys at scale.
+
+## ADR-016 - Single transaction-scoped tenant context entry point
+
+### Decision
+
+Use `App\Tenancy\TenantContext::run(string $shopId, Closure $callback)` as the only entry point for tenant-owned database work.
+
+- The class is registered as a scoped container binding, so long-lived workers and request runtimes receive a fresh instance and flush it between jobs or requests.
+- `run()` opens a Laravel database transaction on the default connection and sets `app.shop_id` with a parameterized transaction-local `set_config('app.shop_id', ?, true)` call before invoking the callback.
+- The callback receives the active `TenantContext`; tenant code must keep using the default connection.
+- Same-shop re-entry reuses the active context. A nested call for a different shop throws `LogicException`.
+- The request-level shop ID is cleared in a `finally` path. If an outer transaction is still open after the inner transaction or savepoint finishes, the database setting is cleared there too.
+- `shopId()`, `hasShop()`, and `requireShopId()` expose the active context. No connection-wide `SET` is used.
+
+### Context
+
+F02-02 needs a reusable boundary before RLS policies are added. Users can belong to more than one shop, queue jobs reuse worker processes, and tests wrap each case in an outer transaction. A request or job must never inherit a previous shop from connection state, and a nested operation must not silently move work to another shop.
+
+### Alternatives considered
+
+- Set the shop in middleware only. This misses queue jobs, console commands, and nested service calls.
+- Use a session-wide `SET app.shop_id`. This leaks across requests and jobs on pooled or long-lived connections.
+- Put the shop ID in every query manually. This relies on every caller and cannot become a row-security boundary.
+- Store the tenant only in a singleton without a database setting. This prepares no path for RLS and leaves raw SQL unscoped.
+- Set the context with a PostgreSQL session variable outside a transaction. This cannot be made transaction-local and is unsafe on reused connections.
+- Allow nested calls to switch shops. This makes it possible to commit writes for two tenants in one transaction and defeats the cleanup guarantee.
+
+### Why this was selected
+
+The entry point centralizes the PostgreSQL setting, keeps all queries on one connection, and has a single cleanup path. It works for HTTP requests, queued jobs, console work, and tests that already hold a transaction. Rejecting nested shop switching makes the tenant boundary explicit before RLS is introduced. The scoped container binding adds a second layer of isolation for long-lived workers.
+
+### Revisit when
+
+- RLS policies need additional per-tenant settings such as a staff identity or branch.
+- Queue jobs need a different transaction or retry boundary.
+- Tenant work must span multiple database connections or an external transaction manager.
+- Laravel Octane or a queue runtime changes scoped-instance flushing behavior.
+- Nested same-shop calls need independent savepoints rather than context reuse.
