@@ -1139,3 +1139,44 @@ The test inserts an Alpha membership with a Beta branch and asserts PostgreSQL S
 ### Next AI
 
 Start F02-02. Read the tenant-context section of the technical design and use the directory keys from F02-01. Implement a single transaction entry point that sets `app.shop_id` with a parameterized transaction-local `set_config`, keeps all queries on the same connection, scopes Laravel request state, and clears it in a `finally` path. Prove that reusing one connection across two shops, an exception, and an unscoped read cannot leak the prior shop.
+
+## 2026-11-10 F02-02 Add transaction-scoped tenant context
+
+### Worked on
+
+Added a single tenant transaction entry point that sets a PostgreSQL transaction-local shop ID and clears request state on every exit path. The entry point is container-scoped so long-lived workers do not keep a previous shop.
+
+### Changed
+
+- Added `App\Tenancy\TenantContext` with `run()`, `shopId()`, `hasShop()`, and `requireShopId()`.
+- `run()` validates the shop UUID, opens a transaction on the default connection, and sets `app.shop_id` with `select set_config('app.shop_id', ?, true)`.
+- Same-shop re-entry reuses the active context; a nested call for another shop throws `LogicException`.
+- The shop state is cleared in `finally`. When an outer transaction is still open, the database setting is cleared there as well so a test or job savepoint cannot leave it behind.
+- Registered `TenantContext` as a scoped binding in `AppServiceProvider`.
+- Added ADR-016 and a technical-design note naming the entry point.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `composer test` | 15 tests, 57 assertions passed |
+| `vendor/bin/pint --test app/Tenancy app/Providers tests/Feature/TenantContextTest.php` | Passed |
+
+### Verification
+
+- Two sequential shops run on the same `DB::connection()` object; the test compares the object IDs.
+- The active setting matches the requested shop inside the callback.
+- After each callback, `TenantContext` has no shop and `current_setting('app.shop_id', true)` normalizes to null.
+- An exception rolls back a shop created inside the callback, clears the context, and the next shop can run normally.
+- Same-shop re-entry keeps the context; switching to another shop inside the callback is rejected.
+- `requireShopId()` fails when no context is active.
+- The tests run inside the test suite's outer transaction, which exercises the savepoint cleanup path rather than only the normal commit path.
+
+### Remaining
+
+- F02-03 PostgreSQL RLS is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F02-03. Add forced row-level security to `branches` and any other tenant relation that is safe to protect now. Keep the narrow pre-context directory lookup (shops, memberships, grants) working; do not force a policy that makes F02-04 unable to resolve access. Use the runtime role and `TenantContext` for positive cases. Prove direct runtime SQL sees zero rows with no context and cannot read or write another shop's branch even without an Eloquent filter.
