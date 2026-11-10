@@ -2592,3 +2592,45 @@ Added URL-safe tracking tokens issued inside the intake transaction, stored as a
 ### Next AI
 
 Start F06-02. Add the public branded shop entry at `/s/{shopSlug}` using the shop name, safe brand color, and current logo. Keep it text-only with same-origin CSS, no third-party assets, no tracking guidance beyond the minimum, and a generic 404 for inactive/unknown shops. Prove Alpha and Beta render different brands and suspended/unknown shops return the generic not-found response.
+
+## 2026-11-10 F06-02 Serve the branded shop entry
+
+### Worked on
+
+Added the public branded shop entry with the shop name, validated brand color, current sanitized logo, same-origin public CSS, and generic not-found handling.
+
+### Changed
+
+- Added `GET /s/{shopSlug}` via `PublicShopController`.
+- Resolved only enabled shops by exact slug.
+- Read `shop_settings` inside `TenantContext` so RLS applies.
+- Revalidated the hex color and fell back to `#0F766E`.
+- Rendered the content-digested logo derivative with a 256 px display cap.
+- Added `resources/views/public/shop.blade.php` with noindex/no-follow, no JavaScript, no third-party assets, and minimal tracking guidance.
+- Added `tests/Feature/PublicShopEntryTest.php`.
+- Recorded ADR-043 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=PublicShopEntryTest` | 3 tests, 23 assertions passed |
+| `composer test` | 218 tests, 1599 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 45.21 kB, JS 0.00 kB |
+
+### Verification
+
+- Alpha renders `Alpha Repairs`/`#0F766E` and does not show Beta; Beta renders `Beta Repairs`/`#B45309` and does not show Alpha.
+- The page includes noindex/no-follow and the minimal tracking guidance.
+- A branding update changes the color and adds the public logo URL; the logo route returns `image/webp`.
+- Unknown and suspended shops return a generic 404 without the shop name or brand color.
+
+### Remaining
+
+- F06-03 public timeline is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F06-03. Add `/s/{shopSlug}/t/{token}` that resolves the current token by digest, requires an enabled shop, and renders only public fields: shop branding, current public label, and chronological public event labels/times. Include UTC machine-readable timestamps and local display time. Apply no-store, no-referrer, no-index, bounded throttles, and generic not-found handling for unknown/suspended/revoked tokens. Prove a status change appears on refresh, JavaScript-disabled rendering works, and no customer/private fields appear.

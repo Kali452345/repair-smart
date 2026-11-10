@@ -1762,3 +1762,48 @@ The digest provides fast, constant-shape lookup without exposing the bearer valu
 - Key rotation or a KMS/secret-manager policy changes encryption handling.
 - Tokens need expiry or scoped one-time access.
 - Public tracking requires token hashing with a server-side pepper.
+
+## ADR-043 - Branded public shop entry
+
+### Decision
+
+Add `GET /s/{shopSlug}` rendered by `PublicShopController`:
+
+- Resolve only an enabled shop by exact slug from the directory.
+- Read `shop_settings` inside `TenantContext`, so forced RLS still applies.
+- Render the shop name, brand color, and current logo derivative.
+- Validate the stored color against `^#[0-9A-Fa-f]{6}$` again and fall back to `#0F766E` if it is invalid.
+- Use the public content-digested logo URL at `256px` maximum display size; the derivative itself is already capped.
+- Use the public Vite CSS bundle only, no JavaScript, third-party fonts, analytics, or external assets.
+- Mark the page `noindex, nofollow` and keep the guidance to the tracking link + contact-the-shop message.
+- Return a generic 404 for unknown or suspended shops without rendering shop data.
+
+The public logo route remains after the shop-entry route in the route list; the one-segment shop route cannot match the two-segment logo path.
+
+### Context
+
+F06-02 gives customers a branded entry point before the token-specific timeline exists. The page must feel like the shop but must not expose customer/repair data or require a token. Branding is tenant-owned and RLS-protected, so the controller needs a tenant transaction even for a public read. Inactive shops must not reveal their name or branding.
+
+### Alternatives considered
+
+- Render the shop entry from the platform directory alone. Branding lives in RLS-protected settings and would need an unsafe bypass.
+- Use a client app or JavaScript. The entry is static text and an optional logo; a Blade page is smaller and works with JavaScript disabled.
+- Cache the page indefinitely by slug. Branding changes after a logo/color update; no cache policy is added until measured.
+- Inline the logo as base64. This inflates HTML and bypasses the immutable derivative cache.
+- Use external fonts or a CDN. It adds third-party requests and privacy/availability risk.
+- Show a token input form. Tracking links are direct bearer URLs; a form belongs to a later UX decision.
+- Return 403 for suspended shops. A generic 404 avoids confirming shop existence.
+- Include owner/staff links. The public entry is customer-facing.
+
+### Why this was selected
+
+The controller keeps tenant data under RLS while exposing only public branding. The already-sanitized logo derivative avoids a second image path, and the Vite public bundle keeps the page small and same-origin. Generic not-found handling preserves the suspension boundary.
+
+### Revisit when
+
+- F06-03 adds the token-specific timeline and links from the entry.
+- The shop entry needs an address, map, hours, or contact form.
+- Branding updates need cache invalidation or a CDN policy.
+- Multiple logos/light-dark variants are introduced.
+- The entry needs search indexing or a public shop directory.
+- A token-entry form is designed.

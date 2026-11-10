@@ -41,6 +41,7 @@ The application tests run against a dedicated PostgreSQL database, `repair_smart
 - `tests/Feature/CounterDetailLookupConfigTest.php` covers bounded detail projections, cross-branch/shop/unknown denial, explicit customer/repair lookup, front-desk branch history constraints, invalid mode/term rejection, config revision/brand/status/transition output, and exact response fields.
 - `tests/Feature/CounterHttpContractTest.php` covers authenticated full-flow requests, lost-response intake/status replay, database counts, per-route response-size budgets, synthetic `419` mapping, and lookup `429` with `Retry-After`.
 - `tests/Feature/TrackingTokenTest.php` covers URL-safe token formation, digest lookup, encrypted storage, shop scoping, failed/rolled-back intake, duplicate-current rejection, audit/receipt omission, and model serialization.
+- `tests/Feature/PublicShopEntryTest.php` covers Alpha/Beta brand separation, color/logo updates, noindex, same-origin derivative rendering, and generic 404 for unknown/suspended shops.
 - The public landing and `/up` have feature coverage in `tests/Feature/ExampleTest.php`.
 
 Create or refresh the test database and run the checks:

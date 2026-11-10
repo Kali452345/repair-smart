@@ -154,6 +154,8 @@ F05-08 closes the counter contract with per-user/IP throttles (session/lookup 60
 
 F06-01 adds `repair_tracking_tokens` with forced shop RLS, a unique SHA-256 digest, an encrypted recoverable token, rotation/revocation timestamps, and a partial unique current token per repair. `TrackingTokenIssuer` generates a 24-byte URL-safe token inside the intake transaction; `TrackingTokenResolver` resolves current tokens by shop and digest. The receipt, model serialization, and audit omit the plaintext/digest payload.
 
+F06-02 adds the public branded entry at `/s/{shopSlug}`. It resolves an enabled shop, reads settings inside `TenantContext`, renders the name/validated brand color/current logo derivative with the same-origin public CSS bundle, marks the page noindex, and returns a generic 404 for suspended/unknown shops.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

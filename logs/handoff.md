@@ -2,22 +2,22 @@
 
 ## Current phase
 
-**Phase 00 through Phase 05 are complete. F06-01 is complete.** Repairs now receive URL-safe tracking tokens at intake, stored as a unique digest plus encrypted recoverable form under forced RLS. **Next task: F06-02 Serve the branded shop entry.**
+**Phase 00 through Phase 05 are complete. F06-01 and F06-02 are complete.** Repairs have digest/encrypted tracking tokens, and `/s/{shopSlug}` renders an enabled shop's public brand. **Next task: F06-03 Render the public timeline.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F06-02 in the [phased plan](../docs/phased-implementation-plan.md#f06-02-serve-the-branded-shop-entry).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F06-03 in the [phased plan](../docs/phased-implementation-plan.md#f06-03-render-the-public-timeline).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Repair workflow and tracking](../docs/technical-design.md#6-repair-workflow-and-tracking) and [ADR-042](../docs/decisions.md#adr-042---tracking-tokens-stored-as-digest-plus-encrypted-recoverable-form).
-4. Inspect `resources/views/public/home.blade.php`, `app/Http/Controllers/PublicLogoController.php`, `routes/web.php`, `ShopSettings`, and `tests/Feature/PublicEntryTest.php` / `BrandingTest.php`.
+3. Read [Repair workflow and tracking](../docs/technical-design.md#6-repair-workflow-and-tracking), [ADR-042](../docs/decisions.md#adr-042---tracking-tokens-stored-as-digest-plus-encrypted-recoverable-form), and [ADR-043](../docs/decisions.md#adr-043---branded-public-shop-entry).
+4. Inspect `app/Tracking/`, `resources/views/public/shop.blade.php`, `app/Http/Controllers/PublicShopController.php`, repair/event models, and `tests/Feature/TrackingTokenTest.php`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F06-01 tracking token commit
+- HEAD: F06-02 branded shop entry commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean at the Phase 04 checkpoint after commit/push.
 
@@ -45,14 +45,15 @@ Added:
 - Authorized repair detail, explicit customer/repair lookup, and config snapshots with query-term redaction.
 - Per-route rate limits, synthetic 419 coverage, 429 + `Retry-After`, full authenticated flow, lost-response replay, and response-size budgets.
 - Transactional tracking-token issuance with digest lookup, encrypted recovery, one-current-token enforcement, and safe audit/receipt omission.
+- Public branded shop entry with validated color, sanitized logo, same-origin CSS, noindex, and generic not-found handling.
 
 Verification:
 
 | Command | Result |
 |---|---|
 | `php artisan test --filter='RepairAtomicityTest\|RepairConcurrencyTest'` | 4 tests, 22 assertions passed |
-| `php artisan test --filter=TrackingTokenTest` | 5 tests, 29 assertions passed |
-| `composer test` | 215 tests, 1576 assertions passed |
+| `php artisan test --filter=PublicShopEntryTest` | 3 tests, 23 assertions passed |
+| `composer test` | 218 tests, 1599 assertions passed |
 | `composer lint` | Passed |
 | `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
 | `php artisan migrate --database=pgsql_migration` | Nothing to migrate |
@@ -68,13 +69,13 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F06-02 requirements
+## F06-03 requirements
 
-- Add the public branded shop entry at `/s/{shopSlug}`.
-- Render shop name, safe brand color, current logo, and minimal tracking guidance.
-- Use same-origin styles and the existing public logo derivative; no third-party assets or tracking.
-- Return a generic not-found response for unknown or inactive shops.
-- Prove Alpha and Beta present different brands, and suspended/unknown shops do not leak shop data.
+- Add `/s/{shopSlug}/t/{token}` resolving the current token by digest and requiring an enabled shop.
+- Project only public fields: shop branding, current public label, chronological public event labels/times.
+- Include UTC machine-readable timestamps and local display time.
+- Apply no-store, no-referrer, no-index, bounded throttling, and generic 404 for unknown/suspended/revoked tokens.
+- Prove a status change appears on refresh, JavaScript-disabled rendering works, and no customer/private fields appear.
 
 ## Deferred CI gate
 
@@ -101,7 +102,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F06-02 branded public shop entry with name, color, logo, same-origin assets, and generic not-found handling.
+- F06-03 token-resolved public tracking timeline with public-only fields, UTC/local timestamps, no-store/no-referrer/no-index, and throttling.
 
 ## Broken or risky areas
 
@@ -147,14 +148,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: added URL-safe tracking tokens issued inside the intake transaction, stored as a unique digest plus encrypted recoverable form under forced RLS.
+2026-11-10: added the public branded shop entry with validated color, sanitized logo, same-origin CSS, noindex, and generic not-found handling.
 
 ## Last test
 
-- `composer test`: 215 tests, 1576 assertions passed.
+- `composer test`: 218 tests, 1599 assertions passed.
 - `composer lint`: passed.
 - `npm run build`: passed.
-- F06-01 focused suite: 5 tests, 29 assertions passed.
+- F06-02 focused suite: 3 tests, 23 assertions passed.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -165,23 +166,23 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add the public `/s/{shopSlug}` branded entry route and Blade view.
-2. Render name/color/logo from the RLS-protected settings inside `TenantContext`.
-3. Return a generic 404 for unknown/suspended shops and use only same-origin assets.
-4. Prove Alpha/Beta brand separation and no data leak on inactive shops.
+1. Add the token route and resolve current tokens by shop/digest.
+2. Render only public timeline fields with UTC/local times.
+3. Add no-store/no-referrer/no-index, throttling, and generic failures.
+4. Prove refresh visibility, no-JS rendering, and private-field omission.
 5. Run `composer test`, `composer lint`, and `npm run build`; record results.
-6. Continue with F06-03 public timeline.
+6. Continue with F06-04 authorized link sharing.
 
 ## Files most relevant to the next action
 
 - `docs/technical-design.md` section 7
 - `routes/counter.php`
 - `app/Http/Controllers/Counter/`
-- `resources/views/public/home.blade.php`
-- `app/Http/Controllers/PublicLogoController.php`
+- `app/Tracking/TrackingTokenResolver.php`
+- `app/Models/RepairTrackingToken.php`, `Repair.php`, `RepairStatusEvent.php`
+- `resources/views/public/shop.blade.php`
 - `routes/web.php`
-- `app/Models/Shop.php`, `ShopSettings.php`
-- `tests/Feature/PublicEntryTest.php`, `BrandingTest.php`
+- `tests/Feature/TrackingTokenTest.php`, `PublicShopEntryTest.php`
 - `docs/technical-design.md` section 6
 - `app/Tenancy/ShopAccessResolver.php`, `TenantContext.php`
 - `bootstrap/app.php`
@@ -190,15 +191,16 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `app/Tenancy/TenantContext.php`, `ShopAccessResolver.php`
 - `app/Http/Middleware/AssignRequestId.php`
 - `tests/Support/TenantFixtures.php`
-- `tests/Feature/TrackingTokenTest.php`, `PublicEntryTest.php`, `BrandingTest.php`
-- `docs/decisions.md` ADR-021, ADR-026, ADR-042
+- `tests/Feature/TrackingTokenTest.php`, `PublicShopEntryTest.php`, `RepairStatusTransitionTest.php`
+- `docs/decisions.md` ADR-032, ADR-042, ADR-043
 - `docs/fixtures.md`
 - `reports/api/2026-11-10-055d9d0-counter-http-contract.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
-- F06-01 tracking token commit
+- F06-02 branded shop entry commit
+- F06-01 tracking token commit (`a586eb1`)
 - F05-08 HTTP contract commit (`6e69d07`)
 - F05-07 detail/lookup/config commit (`055d9d0`)
 - F05-06 bootstrap/delta commit (`f4828db`)

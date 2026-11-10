@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 05 are complete. F06-01 is complete: repairs receive URL-safe tracking tokens at intake, stored as a unique digest plus encrypted recoverable form under forced RLS. Phase 06 continues at F06-02 branded shop entry. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 05 are complete. F06-01 (tracking tokens) and F06-02 (branded shop entry) are complete. Phase 06 continues at F06-03 public tracking timeline. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -346,14 +346,15 @@ Phase 00 through Phase 05 are complete. F06-01 is complete: repairs receive URL-
 - Authorized detail, explicit-mode lookup, and config routes expose bounded staff projections under the same branch scope; lookup query terms are redacted from logs.
 - Counter routes are throttled; the full authenticated HTTP contract, lost-response replay, response-size budgets, and documented error codes are covered by tests and the Phase 05 gate.
 - Tracking tokens are 24-byte URL-safe values issued in the intake transaction, stored as a unique digest plus encrypted recoverable form under RLS, with shop-scoped resolution and safe audit.
+- `/s/{shopSlug}` renders enabled-shop name/brand color/sanitized logo with same-origin CSS, noindex, and generic 404 for suspended/unknown shops.
 
 ### In Progress
 
-- F06-02: branded public shop entry with name, color, logo, same-origin assets, and generic not-found handling.
+- F06-03: token-resolved public tracking timeline with public-only fields, UTC/local timestamps, no-store/no-referrer/no-index, and throttling.
 
 ### Not Yet Implemented
 
-- Public timeline, link sharing/rotation, offline counter UI, SMS delivery, and production launch gates.
+- Link sharing/rotation, offline counter UI, SMS delivery, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks
