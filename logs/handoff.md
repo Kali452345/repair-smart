@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 06 are complete. F07-01 through F07-05 are complete.** The counter has a strict-TypeScript shell, scoped startup/selection, a filtered queue, intake, and versioned job detail/status changes. **Next task: F07-06 Add copy/share and operational feedback.**
+**Phase 00 through Phase 06 are complete. F07-01 through F07-06 are complete.** The counter has a strict-TypeScript shell, scoped startup/selection, a filtered queue, intake, versioned job detail/status changes, and transient tracking-link copy/share. **Next task: F07-07 Verify mobile/keyboard flows and close the Phase 07 gate.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F07-06 in the [phased plan](../docs/phased-implementation-plan.md#f07-06-build-copyshare-and-operational-feedback).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F07-07 in the [phased plan](../docs/phased-implementation-plan.md#f07-07-verify-basic-mobile-and-keyboard-flows).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Counter screens and states](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-045](../docs/decisions.md#adr-045---authorized-tracking-link-sharing-with-trusted-origin-urls), [ADR-046](../docs/decisions.md#adr-046---owner-only-tracking-link-rotation-and-revocation), and [ADR-052](../docs/decisions.md#adr-052---counter-job-detail-and-versioned-status-changes).
-4. Inspect `resources/counter/views/detail.ts`, `intake.ts`, `app.ts`, `api.ts`, `types.ts`, `tests/js/startup.test.ts`, `app/Http/Controllers/Counter/CounterTrackingLinkController.php`, and `app/Tracking/TrackingLinks.php`.
+3. Read [Counter screens and states](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-052](../docs/decisions.md#adr-052---counter-job-detail-and-versioned-status-changes), and [ADR-053](../docs/decisions.md#adr-053---transient-tracking-link-copyshare-and-post-intake-feedback).
+4. Inspect `tests/e2e/`, `playwright.config.ts`, `resources/counter/views/detail.ts`, `intake.ts`, `queue.ts`, `resources/counter/app.ts`, `tests/Support/TenantFixtures.php`, and `docs/verification-and-release.md`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `be05d80` (`Add counter job detail and status changes`)
+- HEAD: F07-06 copy/share commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F07-05 commit/push.
+- Working tree: expected clean after the F07-06 commit/push.
 
 ## Phase 04 result
 
@@ -79,14 +79,13 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F07-06 requirements
+## F07-07 requirements
 
-- Show a link action after the server confirms a repair (intake and/or detail).
-- Use native clipboard/share where available with a plain-text fallback.
-- Keep the token transient; do not persist it in scope/state storage.
-- Prove copying works in a real browser.
-- Prove declined clipboard permission still leaves a usable URL.
-- Verify the link from a fresh guest session.
+- Add browser scenarios for sign in, select scope, intake, status update, tracking, branch denial, and logout.
+- Verify focus order, live feedback, and long labels at 360 px.
+- Exercise the compiled build with synthetic fixtures.
+- Record the Phase 07 gate in `docs/verification-and-release.md` and a report under `reports/`.
+- Keep the CI deferral under ADR-014 explicit.
 
 ## Deferred CI gate
 
@@ -113,7 +112,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F07-06 copy/share after server confirmation, native clipboard/share with plain-text fallback, and transient token handling.
+- F07-07 compiled-build browser scenarios, focus/live-feedback/long-label checks, branch denial, logout, and the Phase 07 gate.
 
 ## Broken or risky areas
 
@@ -159,14 +158,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: added the counter job detail with latest public event, server-approved transitions, expected-version status commands, conflict intent/server values, and public timeline verification.
+2026-11-10: added post-intake detail feedback, transient tracking-link copy/share, clipboard fallback, native share, and token non-persistence verification.
 
 ## Last test
 
 - `composer test`: 237 tests, 1850 assertions passed.
 - `composer lint`: passed.
-- `npm run typecheck`, `test:unit` (25), `test:e2e` (1), and `build`: passed.
-- Chrome 360x800 evidence: detail, accepted status, public timeline, and version conflict.
+- `npm run typecheck`, `test:unit` (29), `test:e2e` (1), and `build`: passed.
+- Chrome 360x800 evidence: post-intake detail, copied link, clipboard fallback, and guest link.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -177,26 +176,26 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Reuse the authorized tracking-link endpoint after a repair is confirmed.
-2. Add native copy/share with a plain-text fallback and a clear declined-permission path.
-3. Keep the token in transient component state only; never write it to sessionStorage/localStorage/IndexedDB.
-4. Verify copy in Chrome and open the link in a fresh guest context.
-5. Record evidence and continue with F07-07 mobile/keyboard flows.
+1. Add committed Playwright scenarios for the compiled-build counter and tracking flow.
+2. Cover sign-in, scope selection, intake, status update, tracking, branch denial, and logout.
+3. Check 360 px focus order, live feedback, long labels, and keyboard/touch operation.
+4. Record the Phase 07 gate and a browser evidence report.
+5. Run the full PHP/front-end/e2e suite and update handoff.
 
 ## Files most relevant to the next action
 
-- `resources/counter/views/detail.ts`, `intake.ts`, `queue.ts`, `app.ts`, `types.ts`, `state.ts`, `api.ts`
-- `resources/counter/app.ts` (`CounterController.openDetail`, `submitStatus`)
-- `app/Http/Controllers/Counter/CounterTrackingLinkController.php`
-- `app/Tracking/TrackingLinks.php`, `TrackingTokenIssuer.php`
-- `tests/js/startup.test.ts`, `tests/Feature/CounterTrackingLinkTest.php`, `CounterStatusCommandTest.php`
-- `docs/technical-design.md` sections 7-8
-- `docs/decisions.md` ADR-038, ADR-045, ADR-046, ADR-051, ADR-052
-- `reports/counter/2026-11-10-1a6e139-job-detail.md`
+- `tests/e2e/counter-shell.spec.ts`, `playwright.config.ts`
+- `resources/counter/views/detail.ts`, `intake.ts`, `queue.ts`, `resources/counter/app.ts`
+- `tests/Support/TenantFixtures.php`
+- `app/Http/Controllers/Counter/`, `app/Counter/CounterFeed.php`
+- `docs/verification-and-release.md`
+- `docs/decisions.md` ADR-048 through ADR-053
+- `reports/counter/2026-11-10-be05d80-copy-share.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F07-06 copy/share commit
 - `be05d80` F07-05 job detail and status changes
 - `1a6e139` F07-04 counter intake form
 - F07-03 repair queue commit (`e0cc366`)

@@ -174,6 +174,8 @@ F07-04 adds the intake form: labeled Customer/Device/Fault/SMS sections, new/exi
 
 F07-05 adds the job detail screen and versioned status actions. Detail includes the immutable latest public event and server-approved transitions. Each `set_status` command uses the detail version as `expected_version`; success refreshes detail/bootstrap silently. `409 VERSION_CONFLICT` shows the attempted status/version beside the current server values and offers Reload latest; 403/404 keep the screen with an access explanation, and 401/419 return to sign-in.
 
+F07-06 adds the detail share panel. `Get tracking link` calls the authorized link route on demand and keeps the URL in controller memory only. Clipboard copy is attempted with a readonly manual fallback; `navigator.share` is used only when present and invoked from its own button. Accepted intake opens the new repair detail with a saved/share notice and silently refreshes the queue bootstrap.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

@@ -3127,3 +3127,59 @@ A permitted `Under Diagnosis` change appeared on the guest timeline. A stale `In
 ### Next AI
 
 Start F07-06. Add copy/share after the server confirms a repair, using native clipboard/share with a plain-text fallback. Keep the token transient and out of storage. Prove copying works in Chrome, declined clipboard permission still exposes a usable URL, and a fresh guest session can open the link. Then continue with F07-07 mobile/keyboard flow verification and the Phase 07 gate.
+
+## 2026-11-10 F07-06 Build copy/share and operational feedback
+
+### Worked on
+
+Added the transient tracking-link share panel, clipboard copy with manual fallback, native share when available, and post-intake detail feedback.
+
+### Changed
+
+- Added `TrackingLinkResponse` and `CounterApi.trackingLink()`.
+- Added `shareUrl`, `shareLoading`, `shareFeedback`, and `canShare` to counter state.
+- Added `CounterController.getTrackingLink()`, `copyTrackingLink()`, and `shareTrackingLink()`.
+- Cleared the transient link on detail open, back, scope switch, and sign-out.
+- Added the `Customer tracking link` panel to job detail with `Get tracking link`, readonly URL, `Copy link`, optional `Share…`, and live feedback.
+- Accepted intake now opens the new repair detail with a saved/share notice, then refreshes the queue bootstrap silently.
+- Added Vitest coverage for copy, denied clipboard/manual fallback, native share, scope clearing, and token non-persistence; updated intake expectations to the detail screen.
+- Added `reports/counter/2026-11-10-be05d80-copy-share.md`.
+- Recorded ADR-053 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `composer test` | 237 tests, 1850 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 29 tests passed |
+| `npm run test:e2e` | 1 Playwright test passed |
+| `npm run build` | Passed; counter CSS 23.86 kB, counter JS 48.92 kB |
+
+### Chrome evidence
+
+- Post-intake detail: `/home/ubuntu/.cache/opencode/f07-06-intake-detail-360.png`
+- Copied link: `/home/ubuntu/.cache/opencode/f07-06-link-copied-360.png`
+- Clipboard fallback: `/home/ubuntu/.cache/opencode/f07-06-clipboard-fallback-360.png`
+- Guest link: `/home/ubuntu/.cache/opencode/f07-06-guest-link-360.png`
+
+Clipboard copy returned the exact share URL; `sessionStorage` contained no token; the guest page showed `Share Repairs` and `Received` without the customer name. Denying clipboard write kept the readonly URL and retry button visible. Local DB was reset after evidence.
+
+### Verification
+
+- Accepted intake opens the repair detail with the receipt/share notice.
+- `Get tracking link` uses the authorized branch/repair route and displays/copies the exact URL.
+- Clipboard success, denied permission, and missing native share are handled.
+- Native share is invoked only from its button and only when supported; AbortError is ignored.
+- The token is never written to browser storage and is cleared on back/scope switch/sign-out.
+- The copied link opens the correct public timeline in a clean guest context.
+
+### Remaining
+
+- F07-07 mobile/keyboard end-to-end verification and the Phase 07 gate is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F07-07. Add browser scenarios for sign in, select scope, intake, status update, tracking, branch denial, and logout; verify focus order, live feedback, long labels, and 360 px layout from the compiled build with synthetic fixtures. Add the Phase 07 gate to `docs/verification-and-release.md` and a report under `reports/`. Keep the CI deferral under ADR-014 explicit.

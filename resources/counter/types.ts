@@ -121,6 +121,11 @@ export interface StatusCommandPayload {
 
 export type CounterCommandPayload = IntakeCommandPayload | StatusCommandPayload;
 
+export interface TrackingLinkResponse {
+    repair_id: string;
+    url: string;
+}
+
 export interface RepairConflict {
     current_version: number;
     current_status: string;
@@ -153,6 +158,10 @@ export interface CounterState {
     detailError: string | null;
     conflict: RepairConflict | null;
     pendingStatus: string | null;
+    shareUrl: string | null;
+    shareLoading: boolean;
+    shareFeedback: string | null;
+    canShare: boolean;
 }
 
 export function createInitialState(): CounterState {
@@ -175,5 +184,9 @@ export function createInitialState(): CounterState {
         detailError: null,
         conflict: null,
         pendingStatus: null,
+        shareUrl: null,
+        shareLoading: false,
+        shareFeedback: null,
+        canShare: false,
     };
 }

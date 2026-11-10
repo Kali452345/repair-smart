@@ -2228,3 +2228,59 @@ The detail route already returns an authorized, bounded staff projection. Adding
 - Status changes need a confirmation step, reason note, or bulk actions.
 - Conflicts should offer a one-click "apply with latest version" action.
 - Detail data moves into IndexedDB/offline sync.
+
+
+## ADR-053 - Transient tracking link copy/share and post-intake feedback
+
+### Decision
+
+Add a `Customer tracking link` panel to the counter job detail:
+
+- Fetch the link only on an explicit `Get tracking link` action through the existing authorized counter tracking-link route.
+- Keep the URL in `CounterController` memory only. Clear it when opening another detail, returning to the queue, switching shop/branch, or signing out.
+- Never write the URL/token to `localStorage`, `sessionStorage`, or IndexedDB. The only persisted counter value remains the selected shop slug/branch ID.
+
+Share behavior:
+
+- Try `navigator.clipboard.writeText` after fetching. On success, show `Tracking link copied. It is shown only on this screen.`
+- If the Clipboard API is missing or permission is denied, keep the readonly URL visible and show a manual-copy instruction with a `Copy link` retry.
+- If `navigator.share` exists, show a `Share…` button. Invoke it only on that click with the stored URL; ignore `AbortError`, and fall back to the visible URL for other failures.
+- Use `role="status"`/`aria-live="polite"` for feedback and select the URL on focus.
+
+Post-intake behavior:
+
+- After an accepted intake, open the new repair detail with a saved/share notice instead of returning to the queue.
+- Refresh the queue bootstrap silently so the new row is present when the operator goes back.
+- Keep the receipt reference in the notice; do not include the token.
+
+The server builds the URL from trusted `app.url`; the client never constructs or rewrites the origin.
+
+### Context
+
+F07-06 is the operational handoff from the counter to the customer. The link is a bearer credential, so the counter must not persist it or place it in the cached shell. Staff need a quick copy path, but clipboard permission can be denied, native share is not available on every browser, and the URL must remain usable for manual sharing. Opening the new repair detail after intake makes the share action available immediately while preserving the receipt confirmation.
+
+### Alternatives considered
+
+- Fetch and show the link automatically on every detail load. This exposes the bearer token without an explicit sharing intent.
+- Put the link in the queue/receipt payload. Receipts stay minimal and replay-safe; link sharing is a separate sensitive action.
+- Persist the link for offline use. Offline storage/lease rules do not exist yet, and a bearer token in IndexedDB is a larger exposure.
+- Return the token and let the client build the URL. The server owns the trusted origin.
+- Use only `navigator.share`. Desktop/older browsers may not support it, and the user can decline.
+- Use only `navigator.clipboard`. Permission can be denied or the API can be absent.
+- Show a modal. The inline panel keeps the repair context, version, and status visible.
+- Stay on the queue after intake and hide the link until the operator opens detail. The new detail immediately confirms the saved repair and exposes the share action.
+- Add an extra "share" audit event with the URL. Audit must not store bearer values; the existing token issuance/rotation audit remains token-free.
+
+### Why this was selected
+
+The link is fetched only when needed and held in memory, which keeps the cached shell and persisted scope free of the bearer value. The clipboard-first flow is fast, while the readonly field is a reliable fallback for denied permissions and unsupported browsers. Native share is additive, not required. Opening the accepted repair detail gives immediate, contextual feedback and uses the same authorized detail/link routes already covered by tests.
+
+### Revisit when
+
+- F07-07 adds keyboard/mobile end-to-end checks, including clipboard permission and share behavior.
+- F07-08 adds the service worker/offline shell; ensure the link panel is never cached with a token.
+- The counter needs a QR code, SMS handoff, or printed receipt link.
+- Native share becomes the primary path on the pilot phones.
+- Link expiry or one-time access changes the copy/share contract.
+- The queue needs a quick-share action without opening detail.
+- A production proxy changes how `app.url` is configured.

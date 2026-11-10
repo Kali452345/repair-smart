@@ -157,6 +157,29 @@ export function renderDetail(state: CounterState): string {
             </p>
         </section>
 
+        <section data-detail-share class="mt-5 rounded-lg border border-stone-200 bg-white p-5 shadow-sm">
+            <h2 class="text-lg font-semibold">Customer tracking link</h2>
+            <p class="mt-1 text-sm text-stone-600">Get the current public link only when you need to share it. The link is kept in memory on this screen and is not saved by the counter.</p>
+
+            ${state.shareLoading
+                ? '<p class="mt-4 text-sm text-stone-600" role="status" aria-live="polite">Preparing the tracking link…</p>'
+                : state.shareUrl
+                    ? `
+                        <label class="mt-4 block text-sm font-medium text-stone-700">
+                            Current link
+                            <input data-detail-share-url type="text" readonly value="${escapeHtml(state.shareUrl)}" class="mt-1 block min-h-11 w-full rounded-md border border-stone-300 bg-stone-50 px-3 font-mono text-xs text-stone-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30">
+                        </label>
+                        <div class="mt-3 flex flex-wrap gap-2">
+                            <button type="button" data-detail-copy class="inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-4 text-sm font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Copy link</button>
+                            ${state.canShare ? '<button type="button" data-detail-share-link class="inline-flex min-h-11 items-center justify-center rounded-md border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Share…</button>' : ''}
+                        </div>
+                    `
+                    : '<button type="button" data-detail-get-link class="mt-4 inline-flex min-h-11 items-center justify-center rounded-md border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Get tracking link</button>'
+            }
+
+            <p data-detail-share-feedback class="mt-3 text-sm ${state.shareFeedback?.startsWith('Tracking link copied') || state.shareFeedback?.startsWith('Tracking link shared') ? 'text-teal-800' : 'text-amber-800'}" role="status" aria-live="polite" ${state.shareFeedback ? '' : 'hidden'}>${escapeHtml(state.shareFeedback ?? '')}</p>
+        </section>
+
         <p class="mt-5 text-xs leading-5 text-stone-500">
             This screen shows staff-only customer and device details. The public timeline never includes them.
         </p>

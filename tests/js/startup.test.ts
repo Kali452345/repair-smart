@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CounterController } from '../../resources/counter/app';
 import { CounterApiError, type CounterApiPort } from '../../resources/counter/api';
-import type { CommandReceipt, CounterBootstrap, CounterCommandPayload, CounterRepairDetail, CounterSession, IntakeCommandPayload, RepairDetail, RepairStatusChoice, RepairSummary } from '../../resources/counter/types';
+import type { CommandReceipt, CounterBootstrap, CounterCommandPayload, CounterRepairDetail, CounterSession, IntakeCommandPayload, RepairDetail, RepairStatusChoice, RepairSummary, TrackingLinkResponse } from '../../resources/counter/types';
 
 const statuses: RepairStatusChoice[] = [
     { key: 'received', staff_label: 'Received', public_label: 'Received', sort_order: 10 },
@@ -59,11 +59,16 @@ class FakeApi implements CounterApiPort {
     public logoutCalls = 0;
     public bootstrapCalls: Array<{ shopSlug: string; branchId: string }> = [];
     public repairCalls: Array<{ shopSlug: string; branchId: string; repairId: string }> = [];
+    public trackingLinkCalls: Array<{ shopSlug: string; branchId: string; repairId: string }> = [];
     public sessionImpl: () => Promise<CounterSession> = async () => session;
     public bootstrapImpl: (shopSlug: string, branchId: string) => Promise<CounterBootstrap> = async (shopSlug, branchId) => bootstrapFor(shopSlug, branchId);
     public repairImpl: (repairId: string) => Promise<CounterRepairDetail> = async (repairId) => ({
         settings_revision: 1,
         repair: detailFor(repairId),
+    });
+    public trackingLinkImpl: (repairId: string) => Promise<TrackingLinkResponse> = async (repairId) => ({
+        repair_id: repairId,
+        url: `https://counter.example/s/alpha-repairs/t/${'a'.repeat(32)}`,
     });
 
     public async session(): Promise<CounterSession> {
@@ -80,6 +85,12 @@ class FakeApi implements CounterApiPort {
         this.repairCalls.push({ shopSlug, branchId, repairId });
 
         return this.repairImpl(repairId);
+    }
+
+    public async trackingLink(shopSlug: string, branchId: string, repairId: string): Promise<TrackingLinkResponse> {
+        this.trackingLinkCalls.push({ shopSlug, branchId, repairId });
+
+        return this.trackingLinkImpl(repairId);
     }
 
     public commandCalls: Array<{ shopSlug: string; branchId: string; payload: CounterCommandPayload }> = [];
@@ -190,6 +201,8 @@ beforeEach(() => {
     sessionStorage.clear();
     document.body.innerHTML = '';
     vi.restoreAllMocks();
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
 });
 
 describe('counter startup', () => {
@@ -442,7 +455,7 @@ describe('counter startup', () => {
         submitForm(root);
 
         await vi.waitFor(() => expect(api.commandCalls).toHaveLength(1));
-        await vi.waitFor(() => expect(controller.getState().screen).toBe('queue'));
+        await vi.waitFor(() => expect(controller.getState().screen).toBe('detail'));
 
         const payload = intakeCall(api);
 
@@ -450,6 +463,8 @@ describe('counter startup', () => {
         expect(payload.data.sms_opt_in).toBe(false);
         expect(payload.data.device).toMatchObject({ type: 'phone', brand: 'Example', model: 'Demo 9' });
         expect(root.textContent).toContain('Repair RS-000099 saved.');
+        expect(root.textContent).toContain('Customer tracking link');
+        expect(root.querySelector('[data-detail-get-link]')).not.toBeNull();
     });
 
     it('focuses the first invalid field and does not submit when required fields are missing', async () => {
@@ -518,7 +533,7 @@ describe('counter startup', () => {
         expect(root.querySelector<HTMLButtonElement>('[data-intake-submit]')?.textContent).toContain('Saving');
 
         resolveCommand();
-        await vi.waitFor(() => expect(controller.getState().screen).toBe('queue'));
+        await vi.waitFor(() => expect(controller.getState().screen).toBe('detail'));
     });
 
     it('shows mapped server validation errors and focuses the field', async () => {
@@ -695,6 +710,98 @@ describe('counter startup', () => {
 
         resolveCommand();
         await vi.waitFor(() => expect(controller.getState().detailSubmitting).toBe(false));
+    });
+
+    it('fetches and copies the tracking link without persisting the token', async () => {
+        const clipboard = { writeText: vi.fn().mockResolvedValue(undefined) };
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard });
+        const api = new FakeApi();
+        const { controller, root } = makeController(api);
+        await controller.start();
+        await controller.openDetail('repair-1');
+
+        root.querySelector<HTMLButtonElement>('[data-detail-get-link]')?.click();
+
+        await vi.waitFor(() => expect(controller.getState().shareUrl).not.toBeNull());
+
+        const url = controller.getState().shareUrl ?? '';
+
+        expect(api.trackingLinkCalls.at(-1)).toEqual({
+            shopSlug: 'alpha-repairs',
+            branchId: 'branch-alpha-main',
+            repairId: 'repair-1',
+        });
+        expect(clipboard.writeText).toHaveBeenCalledWith(url);
+        expect(root.querySelector<HTMLInputElement>('[data-detail-share-url]')?.value).toBe(url);
+        expect(root.textContent).toContain('Tracking link copied');
+        expect(sessionStorage.getItem('repair-smart.counter.scope.7')).toContain('alpha-repairs');
+        expect(Object.values(sessionStorage).join(' ')).not.toContain(url.split('/').at(-1));
+    });
+
+    it('keeps a manually copyable link when clipboard permission is declined', async () => {
+        Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: { writeText: vi.fn().mockRejectedValue(new Error('Denied')) },
+        });
+        const api = new FakeApi();
+        const { controller, root } = makeController(api);
+        await controller.start();
+        await controller.openDetail('repair-1');
+
+        root.querySelector<HTMLButtonElement>('[data-detail-get-link]')?.click();
+
+        await vi.waitFor(() => expect(controller.getState().shareUrl).not.toBeNull());
+
+        const input = root.querySelector<HTMLInputElement>('[data-detail-share-url]');
+
+        expect(input?.value).toBe(controller.getState().shareUrl);
+        expect(root.textContent).toContain('Clipboard permission was declined');
+        expect(root.querySelector('[data-detail-copy]')).not.toBeNull();
+        expect(root.querySelector('[data-detail-share-link]')).toBeNull();
+    });
+
+    it('uses native share when available and leaves the URL visible', async () => {
+        const share = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, 'share', { configurable: true, value: share });
+        const api = new FakeApi();
+        const { controller, root } = makeController(api);
+        await controller.start();
+        await controller.openDetail('repair-1');
+
+        root.querySelector<HTMLButtonElement>('[data-detail-get-link]')?.click();
+
+        await vi.waitFor(() => expect(controller.getState().shareUrl).not.toBeNull());
+
+        const shareButton = root.querySelector<HTMLButtonElement>('[data-detail-share-link]');
+        expect(shareButton).not.toBeNull();
+        shareButton!.click();
+
+        await vi.waitFor(() => expect(root.textContent).toContain('Tracking link shared'));
+        expect(share).toHaveBeenCalledWith(expect.objectContaining({
+            url: controller.getState().shareUrl,
+            title: expect.stringContaining('RS-000001'),
+        }));
+        expect(root.querySelector<HTMLInputElement>('[data-detail-share-url]')?.value).toBe(controller.getState().shareUrl);
+    });
+
+    it('clears the transient tracking link on a scope switch', async () => {
+        Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: { writeText: vi.fn().mockResolvedValue(undefined) },
+        });
+        const api = new FakeApi();
+        const { controller, root } = makeController(api);
+        await controller.start();
+        await controller.openDetail('repair-1');
+        root.querySelector<HTMLButtonElement>('[data-detail-get-link]')?.click();
+        await vi.waitFor(() => expect(controller.getState().shareUrl).not.toBeNull());
+
+        await controller.selectShop('beta-repairs');
+        await vi.waitFor(() => expect(controller.getState().status).toBe('ready'));
+
+        expect(controller.getState().screen).toBe('queue');
+        expect(controller.getState().shareUrl).toBeNull();
+        expect(root.querySelector('[data-detail-share-url]')).toBeNull();
     });
 
     it('explains a repair detail access failure and returns to the queue', async () => {

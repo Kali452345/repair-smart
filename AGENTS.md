@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 06 are complete. F07-01 through F07-05 are complete: shell, scoped startup/selection, queue, intake, and versioned job detail/status changes. Phase 07 continues at F07-06 copy/share and operational feedback. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 06 are complete. F07-01 through F07-06 are complete: shell, scoped startup/selection, queue, intake, versioned job detail/status changes, and transient link copy/share. Phase 07 continues at F07-07 mobile/keyboard end-to-end verification and the Phase 07 gate. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -357,10 +357,11 @@ Phase 00 through Phase 06 are complete. F07-01 through F07-05 are complete: shel
 - The repair queue renders bootstrap rows with staff labels, local search/status filtering, visible counts, distinct empty/filtered-empty states, and intake/detail entries.
 - The intake form supports new/existing selection, inline validation/focus, duplicate-submit protection, command receipts, and a refreshed queue; Chrome evidence verifies a phone-less SMS-off intake.
 - Job detail fetches the current version/latest public event, offers server-approved transitions, blocks duplicate submits, shows operator intent beside `VERSION_CONFLICT` server values, and verifies the public timeline handoff in Chrome.
+- Accepted intake opens the new detail; staff can fetch, copy, or natively share the tracking link, with a manual-copy fallback when clipboard permission is denied. The token stays transient and is cleared on back/scope switch/sign-out.
 
 ### In Progress
 
-- F07-06: copy/share after server confirmation, native clipboard/share with plain-text fallback, and transient token handling.
+- F07-07: compiled-build browser scenarios for sign-in, scope, intake, status, tracking, branch denial, logout, focus/live feedback, and the Phase 07 gate.
 
 ### Not Yet Implemented
 

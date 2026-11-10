@@ -4,22 +4,25 @@ import { createInitialState, type ActiveScope, type CounterState, type IntakeCom
 import { renderApp } from './views/app';
 
 export class CounterController {
-    private state: CounterState = createInitialState();
+    private state: CounterState;
     private scopeVersion = 0;
     private detailVersion = 0;
+    private readonly canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
     public constructor(
         private readonly root: HTMLElement,
         private readonly api: CounterApiPort = new CounterApi(),
         private readonly storage: ScopeStorage = new BrowserScopeStorage(),
-    ) {}
+    ) {
+        this.state = { ...createInitialState(), canShare: this.canShare };
+    }
 
     public getState(): CounterState {
         return this.state;
     }
 
     public async start(): Promise<void> {
-        this.state = createInitialState();
+        this.state = { ...createInitialState(), canShare: this.canShare };
         this.render();
 
         try {
@@ -127,11 +130,14 @@ export class CounterController {
             detailError: null,
             conflict: null,
             pendingStatus: null,
+            shareUrl: null,
+            shareLoading: false,
+            shareFeedback: null,
         };
         this.render();
     }
 
-    public async openDetail(repairId: string): Promise<void> {
+    public async openDetail(repairId: string, notice: string | null = null): Promise<void> {
         const scope = this.state.scope;
 
         if (!scope) {
@@ -141,13 +147,16 @@ export class CounterController {
         this.state = {
             ...this.state,
             screen: 'detail',
-            notice: null,
+            notice,
             detail: null,
             detailLoading: true,
             detailSubmitting: false,
             detailError: null,
             conflict: null,
             pendingStatus: null,
+            shareUrl: null,
+            shareLoading: false,
+            shareFeedback: null,
         };
         this.render();
 
@@ -196,7 +205,7 @@ export class CounterController {
                 this.storage.clear(userId);
             }
 
-            this.state = { ...createInitialState(), status: 'unauthenticated' };
+            this.state = { ...createInitialState(), status: 'unauthenticated', canShare: this.canShare };
             this.render();
         }
     }
@@ -219,6 +228,9 @@ export class CounterController {
             detailError: null,
             conflict: null,
             pendingStatus: null,
+            shareUrl: null,
+            shareLoading: false,
+            shareFeedback: null,
         };
         this.detailVersion++;
 
@@ -258,7 +270,7 @@ export class CounterController {
 
     private handleError(error: unknown): void {
         if (error instanceof CounterApiError && (error.status === 401 || error.status === 419)) {
-            this.state = { ...createInitialState(), status: 'unauthenticated' };
+            this.state = { ...createInitialState(), status: 'unauthenticated', canShare: this.canShare };
             this.render();
 
             return;
@@ -348,11 +360,122 @@ export class CounterController {
                 void this.submitStatus(button.dataset.counterTransition ?? '');
             }));
 
+        this.root.querySelector<HTMLButtonElement>('[data-detail-get-link]')
+            ?.addEventListener('click', () => void this.getTrackingLink());
+
+        this.root.querySelector<HTMLButtonElement>('[data-detail-copy]')
+            ?.addEventListener('click', () => void this.copyTrackingLink());
+
+        this.root.querySelector<HTMLButtonElement>('[data-detail-share-link]')
+            ?.addEventListener('click', () => void this.shareTrackingLink());
+
+        this.root.querySelector<HTMLInputElement>('[data-detail-share-url]')
+            ?.addEventListener('focus', (event) => (event.currentTarget as HTMLInputElement).select());
+
         if (this.state.notice) {
             this.showNotice(this.state.notice);
         }
 
         this.applyQueueFilter();
+    }
+
+    public async getTrackingLink(): Promise<void> {
+        const scope = this.state.scope;
+        const detail = this.state.detail;
+
+        if (!scope || !detail || this.state.shareLoading) {
+            return;
+        }
+
+        this.state = { ...this.state, shareLoading: true, shareFeedback: null };
+        this.render();
+
+        try {
+            const link = await this.api.trackingLink(scope.shop.slug, scope.branch.id, detail.id);
+
+            this.state = { ...this.state, shareLoading: false, shareUrl: link.url };
+            this.render();
+
+            await this.copyTrackingLink();
+        } catch (error) {
+            if (error instanceof CounterApiError && (error.status === 401 || error.status === 419)) {
+                this.handleError(error);
+
+                return;
+            }
+
+            this.state = {
+                ...this.state,
+                shareLoading: false,
+                shareUrl: null,
+                shareFeedback: error instanceof CounterApiError && (error.status === 403 || error.status === 404)
+                    ? 'The tracking link is not available in the current branch scope.'
+                    : 'The tracking link could not be prepared. Check the connection and try again.',
+            };
+            this.render();
+        }
+    }
+
+    public async copyTrackingLink(): Promise<void> {
+        const url = this.state.shareUrl;
+
+        if (!url) {
+            return;
+        }
+
+        try {
+            if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+                throw new Error('Clipboard is unavailable.');
+            }
+
+            await navigator.clipboard.writeText(url);
+
+            this.state = {
+                ...this.state,
+                shareFeedback: 'Tracking link copied. It is shown only on this screen.',
+            };
+        } catch {
+            this.state = {
+                ...this.state,
+                shareFeedback: 'Clipboard permission was declined. Select the link below and copy it manually.',
+            };
+        }
+
+        this.render();
+    }
+
+    public async shareTrackingLink(): Promise<void> {
+        const url = this.state.shareUrl;
+        const reference = this.state.detail?.reference ?? 'repair';
+
+        if (!url) {
+            return;
+        }
+
+        try {
+            if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+                throw new Error('Sharing is unavailable.');
+            }
+
+            await navigator.share({
+                title: `Repair ${reference}`,
+                text: 'Track the repair progress.',
+                url,
+            });
+
+            this.state = { ...this.state, shareFeedback: 'Tracking link shared.' };
+        } catch (error) {
+            if (error instanceof DOMException && error.name === 'AbortError') {
+                return;
+            }
+
+            this.state = {
+                ...this.state,
+                shareFeedback: 'Native sharing is unavailable. Select the link below and copy it manually.',
+            };
+        }
+
+        this.render();
     }
 
     private async loadDetail(scope: ActiveScope, repairId: string, showLoading: boolean): Promise<void> {
@@ -630,14 +753,13 @@ export class CounterController {
                 csrfToken,
             );
 
-            this.state = {
-                ...this.state,
-                intakeSubmitting: false,
-                screen: 'queue',
-                notice: `Repair ${receipt.reference} saved.`,
-            };
+            this.state = { ...this.state, intakeSubmitting: false };
 
-            await this.loadBootstrap(scope);
+            await this.openDetail(
+                receipt.repair_id,
+                `Repair ${receipt.reference} saved. Share the tracking link when needed.`,
+            );
+            await this.refreshBootstrap(scope);
         } catch (error) {
             this.state = { ...this.state, intakeSubmitting: false };
 
