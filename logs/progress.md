@@ -230,3 +230,106 @@ All sources were accessed on 2026-11-10. The full source table is in `docs/toolc
 ### Next AI
 
 Start F00-03. Install the pinned tools using `docs/toolchain.md`, create a disposable local PostgreSQL instance with synthetic credentials, and record every actual version and check result in `logs/progress.md` and `logs/handoff.md`. Do not scaffold Laravel or add application code in F00-03.
+
+## 2026-11-10 F00-03 Prepare local development prerequisites
+
+### Worked on
+
+Completed F00-03 only. Committed the F00-01/F00-02 documentation checkpoint first (`fa6f436`), then installed and verified the pinned local toolchain, created a disposable PostgreSQL database, and proved both `psql` and PHP PDO connectivity. No Laravel scaffold or application code was added.
+
+### Changed
+
+- Added `docs/local-development.md` with service startup, connection, reset, credential-location, and host temp-directory guidance.
+- Added ADR-008 in `docs/decisions.md` for the host PostgreSQL choice.
+- Added the `/tmp` quota incident and workaround to `logs/errors.md`.
+- Updated `docs/toolchain.md` from planned status to verified local status.
+- Updated `README.md`, `AGENTS.md`, `docs/technical-design.md`, `logs/progress.md`, and `logs/handoff.md` for the F00-03 checkpoint and F00-04 next task.
+
+### Installed and verified
+
+| Component | Installed version | Evidence |
+|---|---|---|
+| PHP CLI | 8.4.27 NTS | `php -v` |
+| PHP extensions | All required extensions | `php -m` and the extension assertion |
+| PDO PostgreSQL | `pdo_pgsql` available | `PDO::getAvailableDrivers()` returned `pgsql` |
+| Composer | 2.11.2 | `composer --version`; `composer diagnose` exit 0 |
+| Node.js | 24.22.2 | `node --version` |
+| npm | 11.19.1 | `npm --version` |
+| PostgreSQL client | 18.6 | `psql --version` |
+| PostgreSQL server | 18.6 | `pg_lsclusters`; server version query |
+| `unzip` | 6.00 | `unzip -v`; Composer extraction fallback |
+
+Installed package versions:
+
+- `php8.4-*`: `8.4.27-1+0~20261021.57+ubuntu26.04~1.gbp7636b9`
+- `postgresql-18` and `postgresql-client-18`: `18.6-0ubuntu0.26.04.1`
+- `unzip`: `6.0-29ubuntu1`
+
+### Local PostgreSQL service
+
+- Cluster: `18/main`, port `5432`, status `online`
+- Data directory: `/var/lib/postgresql/18/main`
+- Log: `/var/log/postgresql/postgresql-18-main.log`
+- Database: `repair_smart_local`
+- Temporary owner role: `repair_smart_local`
+- Credentials: `/home/ubuntu/.config/repair-smart/local-db.env`, mode `600`, outside the repository
+- Password: generated locally with `openssl rand -hex 24`; not recorded in the repository or logs
+- Start/stop: `sudo pg_ctlcluster 18 main start` / `stop`, with startup, connection, and reset details in [docs/local-development.md](../docs/local-development.md)
+- F01-03 will replace the temporary single owner role with separate migration and runtime roles.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php -v` | `PHP 8.4.27 (cli) ... (NTS)` |
+| `php -m` | Required extensions present, including `pdo_pgsql`, `pgsql`, `intl`, `gd`, `mbstring`, `xml`, and `zip` |
+| Extension assertion | `required PHP extensions present` |
+| `PDO::getAvailableDrivers()` | `pgsql` |
+| `composer --version` | `Composer version 2.11.2 2026-11-10 10:09:37` |
+| `composer diagnose` | Exit 0; pubkeys, platform, network, GitHub and disk checks OK |
+| `node --version` | `v24.22.2` |
+| `npm --version` | `11.19.1` |
+| `psql --version` | `psql (PostgreSQL) 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)` |
+| `pg_isready -h 127.0.0.1 -p 5432` | `accepting connections` |
+| `pg_lsclusters` | `18 main 5432 online postgres ...` |
+| `psql` version query | `repair_smart_local / repair_smart_local / 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)` |
+| PHP PDO connection | Succeeded against the same local database |
+| `composer update --dry-run` in a temporary project | Exit 0; locked `laravel/framework` v13.40.0 and `filament/filament` v5.11.2 |
+| `npm install --package-lock-only` in a temporary project | Exit 0; locked Vite 8.3.7, `laravel-vite-plugin` 3.2.1, Tailwind CSS 4.3.5, `@tailwindcss/vite` 4.3.5 |
+| Repository `.env` scan | No `.env` file in the repository |
+| Local credentials file mode | `600`, outside the repository |
+
+The Composer and npm checks used temporary manifests, not application lockfiles. F01-02 still owns the real `composer.lock` and `package-lock.json`.
+
+### Environment issue and fix
+
+The host `/tmp` tmpfs quota was exhausted, which made `curl`, `wget`, and Composer temp writes fail with `Disk quota exceeded` or a missing writable temp directory. The fix is recorded in [logs/errors.md](errors.md) and [docs/local-development.md](../docs/local-development.md):
+
+- Downloads and temporary work use `/home/ubuntu/.cache/opencode`.
+- PHP `sys_temp_dir` and `upload_tmp_dir` point to `/home/ubuntu/.cache/php-tmp` via `/etc/php/8.4/cli/conf.d/99-repair-smart-temp.ini`.
+- npm uses `TMPDIR=/home/ubuntu/.cache/opencode/tmp` and `npm_config_cache=/home/ubuntu/.cache/npm` on this host.
+- `unzip` was installed for Composer.
+
+### Verification
+
+- The local toolchain versions match the F00-02 matrix exactly.
+- A non-production PostgreSQL connection succeeds over TCP with a synthetic local role and password.
+- PHP `pdo_pgsql` connects to the same database.
+- Composer resolves Laravel 13.40.0 and Filament 5.11.2 together on PHP 8.4.27.
+- npm resolves Vite 8.3.7 with the Laravel Vite plugin and Tailwind 4.3.5 on Node 24.22.2.
+- No production credentials are present in the repository; the generated local credentials are outside version control.
+- No application build exists yet, so no Vite production build was run.
+
+### Remaining
+
+- **F00-04 Confirm launch boundaries and defaults** is next.
+- F01-02 creates and verifies the application `composer.lock` and `package-lock.json`.
+- F01-03 splits the local PostgreSQL owner role into migration and runtime roles with least-privilege grants.
+- F01-04/F07-01 run the Vite production build.
+- F01-06 implements and verifies the CI toolchain.
+- Windows tooling remains unverified until the owner runs the documented checks.
+- PostgreSQL is not configured to start automatically after reboot in this non-systemd environment; start `18/main` before local checks.
+
+### Next AI
+
+Start F00-04. Confirm the day-one features, default status graph, two SMS events, 24-hour offline lease, initial data and bandwidth budgets, and one-branch pilot across the brief, technical design, and phased plan. Keep build work on the documented pilot defaults and flag only real policy choices that need owner input. Do not scaffold Laravel in F00-04.

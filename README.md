@@ -2,12 +2,13 @@
 
 Repair Smart helps electronics repair shops register devices, update repair status, and let customers follow progress through a web link and SMS. The counter app is designed for intermittent connectivity and small data transfers.
 
-The project brief, design and phased plan are ready. Follow [the handoff](logs/handoff.md) for the current task; the next implementation step is F00-03 in the phased plan.
+The project brief, design and phased plan are ready. Follow [the handoff](logs/handoff.md) for the current task; the next implementation step is F00-04 in the phased plan.
 
 - [Project brief and launch scope](PROJECT_BRIEF.md)
 - [Phased implementation plan](docs/phased-implementation-plan.md)
 - [Technical design](docs/technical-design.md)
 - [Toolchain baseline and installation methods](docs/toolchain.md)
+- [Local development setup and PostgreSQL service](docs/local-development.md)
 - [Architecture and offline sync overview](docs/architecture.md)
 - [Technology and pilot decisions](docs/decisions.md)
 - [Security boundaries](docs/security.md)

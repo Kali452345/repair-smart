@@ -1,12 +1,12 @@
 # Toolchain Baseline
 
-Status **pinned for Phase 00** (F00-02)
+Status **pinned in F00-02, local prerequisites installed in F00-03**
 
 Last verified **2026-11-10**
 
-Companion [Technical design](technical-design.md) and [Phased implementation plan](phased-implementation-plan.md)
+Companion [Technical design](technical-design.md), [Phased implementation plan](phased-implementation-plan.md), and [Local development](local-development.md)
 
-This document records the exact supported versions, sources, and installation methods selected in F00-02. It does not claim that the runtime is installed or that Composer/npm dependency resolution has succeeded. F00-03 installs the tools, and F01-02 and later tasks generate and verify the lockfiles.
+This document records the exact supported versions, sources, and installation methods selected in F00-02, plus the local runtime verification completed in F00-03. The Windows and CI paths remain documented but unverified. F01-02 and later tasks generate and verify the application lockfiles.
 
 ## Decision summary
 
@@ -15,19 +15,19 @@ This document records the exact supported versions, sources, and installation me
 | Canonical local host | Ubuntu 26.04.1 LTS, x86_64 | Current agent environment |
 | CI host | Ubuntu 24.04, x86_64 | Planned GitHub Actions runner |
 | Windows host | Windows 11 x86_64 | Documented only; no Windows host available |
-| PHP | 8.4.27 | Not installed; F00-03 runtime check |
-| PHP extensions | `ctype`, `curl`, `dom`, `fileinfo`, `filter`, `gd`, `hash`, `intl`, `mbstring`, `openssl`, `pdo_pgsql`, `pgsql`, `session`, `tokenizer`, `xml`, `xmlwriter`, `zip` | Not verified; F00-03 |
-| Composer | 2.11.2 | Not installed; F00-03 runtime check |
-| Laravel framework | 13.40.0 | Target lockfile pin; Composer resolution pending |
+| PHP | 8.4.27 | Installed and verified 2026-11-10 |
+| PHP extensions | `ctype`, `curl`, `dom`, `fileinfo`, `filter`, `gd`, `hash`, `intl`, `mbstring`, `openssl`, `pdo_pgsql`, `pgsql`, `session`, `tokenizer`, `xml`, `xmlwriter`, `zip` | Verified 2026-11-10 |
+| Composer | 2.11.2 | Installed and verified 2026-11-10 |
+| Laravel framework | 13.40.0 | Dry-run resolution OK 2026-11-10; final lockfile pending F01-02 |
 | Laravel skeleton | 13.11.0 | Scaffold reference for F01-01 |
-| Filament | 5.11.2 | Target lockfile pin; Composer resolution pending |
-| Node.js | 24.22.2 | Not installed; F00-03 runtime check |
-| npm | 11.19.1 | Bundled with Node 24.22.2 |
-| PostgreSQL | 18.6 | Not installed; F00-03 runtime check |
-| Vite | 8.3.7 | Target package pin; build pending scaffold |
-| laravel-vite-plugin | 3.2.1 | Target package pin; peer `vite ^8.0.0` |
-| Tailwind CSS | 4.3.5 | Target package pin; Filament requires 4.1+ |
-| `@tailwindcss/vite` | 4.3.5 | Target package pin; peer supports Vite 8 |
+| Filament | 5.11.2 | Dry-run resolution OK 2026-11-10; final lockfile pending F01-02 |
+| Node.js | 24.22.2 | Installed and verified 2026-11-10 |
+| npm | 11.19.1 | Installed with Node 24.22.2 and verified |
+| PostgreSQL | 18.6 | Installed and verified; cluster `18/main` online |
+| Vite | 8.3.7 | npm resolution OK 2026-11-10; build pending scaffold |
+| laravel-vite-plugin | 3.2.1 | npm resolution OK; peer `vite ^8.0.0` |
+| Tailwind CSS | 4.3.5 | npm resolution OK; Filament requires 4.1+ |
+| `@tailwindcss/vite` | 4.3.5 | npm resolution OK; peer supports Vite 8 |
 
 Exact framework, Filament, and npm package patches will be enforced by the committed `composer.lock` and `package-lock.json` at F01-02. The `composer.json` and `package.json` ranges stay compatible with their ecosystems; the lockfiles carry the exact baseline. Do not let a lockfile float without a recorded update and verification.
 
@@ -43,28 +43,43 @@ TypeScript, Vitest, and Playwright are intentionally not pinned in F00-02. F07-0
 - Node 24.22.2 is the current Node 24 LTS patch. Node 24 became Maintenance LTS on 2026-10-20 and reaches end of life on 2028-04-30. Node 26.13.0 is the current Active LTS, but the project baseline names Node 24; changing that needs a recorded decision.
 - PHP 8.4 remains in active support until 2026-12-31 and receives security fixes until 2028-12-31. PHP 8.4.27 is the current patch, released 2026-10-21. PHP 8.5 is supported by Laravel 13 but is outside the documented baseline; changing it needs a recorded decision.
 
-## Unresolved runtime checks
+## Runtime check status
 
-These are intentionally deferred because no PHP, Composer, Node, npm, PostgreSQL client, or container runtime is installed yet.
+### Local verification (2026-11-10)
 
-| Check | Gate | Next action |
-|---|---|---|
-| `php -v` reports 8.4.27 | F00-03 | Install and record exact output |
-| `php -m` contains every required extension | F00-03 | Run the extension assertion below |
-| `composer --version` reports 2.11.2 | F00-03 | Install and record exact output |
-| `composer check-platform-reqs` passes | F01-02 | Run after the application lockfile exists |
-| `node --version` reports 24.22.2 and `npm --version` reports 11.19.1 | F00-03 | Install and record exact output |
-| PostgreSQL server reports 18.6 and the local client matches | F00-03 / F01-06 | Install, start, and run `SELECT version()` |
-| Laravel 13.40.0 and Filament 5.11.2 resolve together | F01-02 / F03-01 | Generate and verify `composer.lock` |
-| Vite 8.3.7 builds with Node 24.22.2 | F01-04 / F07-01 | Run the production build |
-| CI installs the exact PHP, Node, and PostgreSQL pins | F01-06 | Run the workflow and record each job |
-| Windows host reports the same pins | Owner / F00-03 equivalent | Run the same checks on Windows |
+| Check | Result |
+|---|---|
+| `php -v` | `PHP 8.4.27 (cli) ... (NTS)` |
+| `php -m` | All required extensions present |
+| `PDO::getAvailableDrivers()` | `pgsql` |
+| `composer --version` | `Composer version 2.11.2 2026-11-10 10:09:37` |
+| `composer diagnose` | Exit 0; pubkeys, platform, HTTP/HTTPS, GitHub and disk checks OK |
+| `node --version` / `npm --version` | `v24.22.2` / `11.19.1` |
+| `psql --version` | `psql (PostgreSQL) 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)` |
+| `pg_isready -h 127.0.0.1 -p 5432` | `accepting connections` |
+| Local database connection | `repair_smart_local` / `repair_smart_local` / `18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)` |
+| PHP PDO connection | Succeeded against the local PostgreSQL 18.6 database |
+| Composer resolution dry run | Exit 0; locked `laravel/framework` v13.40.0 and `filament/filament` v5.11.2 |
+| npm resolution check | Exit 0; locked Vite 8.3.7, `laravel-vite-plugin` 3.2.1, Tailwind CSS 4.3.5, `@tailwindcss/vite` 4.3.5 |
 
-The extension assertion to run after installing PHP:
+The extension assertion used:
 
 ```shell
 php -r 'foreach (["ctype","curl","dom","fileinfo","filter","gd","hash","intl","mbstring","openssl","pdo_pgsql","pgsql","session","tokenizer","xml","xmlwriter","zip"] as $extension) { if (!extension_loaded($extension)) { fwrite(STDERR, "missing extension: {$extension}\n"); exit(1); } } echo "required PHP extensions present\n";'
 ```
+
+### Remaining checks
+
+| Check | Gate | Next action |
+|---|---|---|
+| `composer check-platform-reqs` passes | F01-02 | Run after the application lockfile exists |
+| Final application `composer.lock` and `package-lock.json` | F01-02 | Generate, inspect, and commit |
+| Separate migrator and runtime PostgreSQL roles | F01-03 | Replace the temporary single owner role and grant only required access |
+| Vite 8.3.7 production build with Node 24.22.2 | F01-04 / F07-01 | Run the build after the app entry exists |
+| CI installs the exact PHP, Node, and PostgreSQL pins | F01-06 | Run the workflow and record each job |
+| Windows host reports the same pins | Owner | Run the same checks on Windows |
+
+Local installation details, service commands, and the host temp-directory workaround are in [Local development](local-development.md).
 
 ## Installation method: Ubuntu 26.04 local
 

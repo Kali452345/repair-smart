@@ -84,3 +84,32 @@ Every selected pin is within the documented support range: Laravel 13 supports P
 - A security release requires a newer patch or minor and the lockfile cannot be updated safely.
 - The owner confirms that Windows is the only local development target, or Herd begins providing the exact pinned patches.
 - GitHub Actions, Sury, or the selected PostgreSQL image stops supporting the pinned operating systems or versions.
+
+## ADR-008 Local PostgreSQL on the host
+
+### Decision
+
+Use the Ubuntu 26.04 `postgresql-18` packages as the disposable local development database. Cluster `18/main` listens on `127.0.0.1:5432`. F00-03 creates the synthetic database `repair_smart_local` with the temporary owner role `repair_smart_local`; F01-03 replaces that with separate migration and runtime roles and least-privilege grants.
+
+Local credentials live in `/home/ubuntu/.config/repair-smart/local-db.env` with mode `600`, outside the repository. No production credentials are stored in the repository or used locally.
+
+### Context
+
+The design requires PostgreSQL in local development, CI, and staging so row-level security and concurrency behavior are exercised consistently. Docker and Podman are not installed on the current host. F00-03 needs a reachable, disposable database with a PHP PDO connection and a documented start/stop procedure.
+
+### Alternatives considered
+
+- Run PostgreSQL in Docker or Laravel Sail. This isolates versions and is close to a container-based CI setup, but Docker is not installed, adds another runtime layer, and still needs host-side application tooling.
+- Use a shared remote PostgreSQL instance. This avoids local service management but is not disposable, introduces network and credential exposure, and risks mixing development data.
+- Use SQLite for local development. This is lighter but cannot exercise PostgreSQL row-level security, role separation, or production concurrency behavior. It conflicts with the design.
+
+### Why this was selected
+
+Ubuntu 26.04 provides PostgreSQL 18.6, the exact major and current minor selected in F00-02. The host service is the least invasive option, has no container dependency, and can be stopped and recreated without touching production. The temporary single owner role is enough for F00-03 connection proof; F01-03 owns the production-shaped role split.
+
+### Revisit when
+
+- Docker is approved and available and the team wants one container definition shared across local development and CI.
+- Local testing needs multiple PostgreSQL versions, extensions, or a disposable database per worktree.
+- The host service becomes unavailable or the environment moves to a platform without local package installation.
+- F01-03 needs a different role or connection shape than the local cluster can provide.
