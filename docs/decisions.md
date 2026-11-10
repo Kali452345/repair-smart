@@ -1647,3 +1647,59 @@ The detail projection gives staff enough to act without becoming a data export. 
 - Staff need cross-branch customer discovery with an explicit privilege.
 - Config needs branch-level overrides or per-user feature flags.
 - Proxy/access-log redaction is configured at the production edge.
+
+## ADR-041 - Counter rate limits and HTTP contract evidence
+
+### Decision
+
+Apply per-session/user rate limits to the counter API:
+
+- Session discovery: 60 requests per minute.
+- Lookup: 60 requests per minute.
+- Bootstrap, changes, detail, config, and commands: 120 requests per minute.
+
+The default Laravel throttle key uses the authenticated user ID (or IP for guests). Throttle failures map to `429 RATE_LIMITED` with the exception's `Retry-After` header preserved.
+
+Close the Phase 05 gate with `CounterHttpContractTest`:
+
+- Log in through Fortify over HTTP.
+- Exercise session, bootstrap, intake, lost-response replay, status, replay, changes, lookup, detail, and config.
+- Assert the same receipt on replay and exactly one repair/event/receipt set.
+- Measure response bytes and enforce budgets:
+  - Session and receipts < 2 KiB.
+  - Detail and config < 4 KiB.
+  - Lookup < 8 KiB.
+  - Bootstrap and delta pages < 32 KiB.
+- Prove `419 CSRF_EXPIRED` through a synthetic counter middleware route because Laravel bypasses CSRF in the test environment.
+- Prove `429 RATE_LIMITED` and `Retry-After` with sixty-one lookup requests.
+- Record the flow, sizes, and error-code coverage in [the API report](../reports/api/2026-11-10-055d9d0-counter-http-contract.md).
+
+The deployed web server/proxy must still redact query strings in access logs. Application logging already redacts `q`/query/search/term parameters through the shared redactor.
+
+### Context
+
+F05-08 closes Phase 05. The counter routes need a bounded abuse policy before the UI exists, and the documented error table must be exercised through the real middleware. A lost response after a successful intake is the core offline failure mode; the test must prove the replay returns the original receipt rather than creating a second repair. Response sizes matter on unreliable mobile connections, and the test fixtures give a repeatable budget rather than a guess.
+
+### Alternatives considered
+
+- No rate limits until the counter UI exists. Public and authenticated routes would be unbounded during integration testing and staging.
+- One global limit for all routes. Lookup is more expensive and more privacy-sensitive than a normal detail read; a lower limit is appropriate.
+- Return a generic `HttpException` for throttling. The documented code and `Retry-After` are more useful to the sync runner.
+- Trust unit tests for the lost-response case. The HTTP contract test proves middleware, receipt resolution, and database counts end to end.
+- Measure only the largest response. Per-route budgets catch accidental projection growth.
+- Treat test response sizes as production guarantees. They are fixture budgets and are documented as such.
+- Bypass CSRF in the test suite and claim coverage. The synthetic route proves the error mapping while the test-environment bypass is documented.
+- Add browser/offline evidence now. F05-08 is the HTTP contract; the counter UI and browser checks belong to later phases.
+
+### Why this was selected
+
+The limits are generous enough for polling/sync during the pilot while bounding lookup abuse. The contract test covers the highest-risk replay path and every public response shape with size assertions. Keeping the evidence report small and synthetic makes it reviewable without exposing customer data.
+
+### Revisit when
+
+- The counter UI reveals realistic sync/poll rates and needs different limits.
+- Staging or production uses a reverse proxy with its own rate limits.
+- Delta/bootstrap sizes grow with more statuses, branches, or repair summaries.
+- A CDN or edge cache changes header/rate behavior.
+- The offline runner needs a server-provided backoff schedule.
+- Browser/offline verification starts in Phase 07 or later.

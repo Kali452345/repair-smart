@@ -11,6 +11,7 @@ reports/
   bandwidth/   Cold, warm, action, and update measurements
   recovery/    Replay, conflict, upgrade, restore, and rollback evidence
   onboarding/  Independent shop provisioning, ownership, branding, and access evidence
+  api/         Counter HTTP contract, replay, response-size, and error-code evidence
 ```
 
 ## Rules
@@ -29,5 +30,6 @@ reports/
 - Bandwidth: `reports/bandwidth/YYYY-MM-DD-<short-commit>.md`
 - Recovery: `reports/recovery/YYYY-MM-DD-<scenario>.md`
 - Onboarding: `reports/onboarding/YYYY-MM-DD-<short-commit>-<scenario>.md`
+- API: `reports/api/YYYY-MM-DD-<short-commit>-<scenario>.md`
 
 Use the templates in each subdirectory.

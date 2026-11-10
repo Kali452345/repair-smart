@@ -39,6 +39,7 @@ The application tests run against a dedicated PostgreSQL database, `repair_smart
 - `tests/Feature/CounterStatusCommandTest.php` covers status receipts/version increments, exact status replay, replay after later changes, stale-version `409 VERSION_CONFLICT` details, same-expected-version success/conflict, changed-payload rejection, invalid transitions/statuses, missing versions, and cross-branch denial.
 - `tests/Feature/CounterBootstrapDeltaTest.php` covers authorized bootstrap snapshots, recent working sets, bootstrap-plus-delta exactly-once coverage, 50-item paging with `has_more`, cursor floor/watermark resets, malformed cursors, contiguous branch sequences, collected removals, and branch/shop/suspension scope.
 - `tests/Feature/CounterDetailLookupConfigTest.php` covers bounded detail projections, cross-branch/shop/unknown denial, explicit customer/repair lookup, front-desk branch history constraints, invalid mode/term rejection, config revision/brand/status/transition output, and exact response fields.
+- `tests/Feature/CounterHttpContractTest.php` covers authenticated full-flow requests, lost-response intake/status replay, database counts, per-route response-size budgets, synthetic `419` mapping, and lookup `429` with `Retry-After`.
 - The public landing and `/up` have feature coverage in `tests/Feature/ExampleTest.php`.
 
 Create or refresh the test database and run the checks:

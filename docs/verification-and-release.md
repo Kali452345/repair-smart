@@ -239,7 +239,22 @@ The Phase 00 gate is closed. Phase 01 is complete: F01-07 passed from a clean wo
 | Full local suite | Complete | 157 tests, 1010 assertions at `f4bc4e5` plus F04-07 |
 | Deferred CI | Open launch gate | [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) |
 
-The Phase 00 gate is closed. Phase 01 is complete: F01-07 passed from a clean worktree, and F01-06 CI is deferred at owner request because of the GitHub Actions billing issue. [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) requires the workflow to run and both jobs to be inspected before staging or launch. Phase 02, Phase 03, and Phase 04 local gates are complete; CI and the staging/browser walkthrough remain launch gates. Staging and launch external inputs remain pending and are tracked.
+## Phase 05 gate
+
+| Gate item | Status | Evidence |
+|---|---|---|
+| Session-backed JSON routes | Complete | F05-01; `CounterApiMiddlewareTest.php`, ADR-034 |
+| Session and scope discovery | Complete | F05-02; `CounterSessionScopeTest.php`, ADR-035 |
+| Immutable operation receipts | Complete | F05-03; `OperationReceiptTest.php`, ADR-036 |
+| Atomic intake commands | Complete | F05-04; `CounterIntakeCommandTest.php`, ADR-037 |
+| Versioned status commands | Complete | F05-05; `CounterStatusCommandTest.php`, ADR-038 |
+| Bootstrap and scoped deltas | Complete | F05-06; `CounterBootstrapDeltaTest.php`, ADR-039 |
+| Detail, lookup, and config | Complete | F05-07; `CounterDetailLookupConfigTest.php`, ADR-040 |
+| Full HTTP contract and lost-response replay | Complete | F05-08; `CounterHttpContractTest.php`; [evidence](../reports/api/2026-11-10-055d9d0-counter-http-contract.md) |
+| Full local suite | Complete | 210 tests, 1547 assertions |
+| Deferred CI | Open launch gate | [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) |
+
+The Phase 00 gate is closed. Phase 01 is complete: F01-07 passed from a clean worktree, and F01-06 CI is deferred at owner request because of the GitHub Actions billing issue. [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) requires the workflow to run and both jobs to be inspected before staging or launch. Phase 02 through Phase 05 local gates are complete; CI and the staging/browser walkthrough remain launch gates. Staging and launch external inputs remain pending and are tracked.
 
 ## Review cadence
 

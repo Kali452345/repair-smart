@@ -150,6 +150,8 @@ F05-06 adds `repair_changes` and the branch feed. `RepairChangeLog` appends an u
 
 F05-07 adds authorized detail, explicit-mode lookup, and config routes. Detail returns a bounded staff projection with version/status/allowed transitions and customer/device contact only on that route. Lookup reuses `RepairLookup` with `mode=customer|repair`, capped results, and query-parameter redaction. Config returns settings revision, brand, statuses, and transitions.
 
+F05-08 closes the counter contract with per-user/IP throttles (session/lookup 60/min; reads and commands 120/min), `429 RATE_LIMITED` plus `Retry-After`, and an end-to-end HTTP test covering login, bootstrap, intake, lost-response replay, status, changes, lookup, detail, and config. Response-size budgets are session/receipt < 2 KiB, detail/config < 4 KiB, lookup < 8 KiB, and bootstrap/deltas < 32 KiB on synthetic fixtures. Evidence: `reports/api/2026-11-10-055d9d0-counter-http-contract.md`.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

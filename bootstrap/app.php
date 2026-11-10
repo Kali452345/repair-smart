@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Route;
@@ -112,6 +113,18 @@ return Application::configure(basePath: dirname(__DIR__))
                     'The change cursor is too old or invalid for this branch.',
                     [],
                 ],
+                $exception instanceof ThrottleRequestsException => [
+                    429,
+                    'RATE_LIMITED',
+                    'Too many requests. Wait before retrying.',
+                    [],
+                ],
+                $exception instanceof HttpExceptionInterface && $exception->getStatusCode() === 419 => [
+                    419,
+                    'CSRF_EXPIRED',
+                    'The session token expired. Refresh and try again.',
+                    [],
+                ],
                 $exception instanceof ModelNotFoundException,
                 $exception instanceof NotFoundHttpException => [
                     404,
@@ -133,7 +146,11 @@ return Application::configure(basePath: dirname(__DIR__))
                 ],
             };
 
-            return CounterApiError::response($request, $status, $code, $message, $fields, $details);
+            $headers = $exception instanceof HttpExceptionInterface
+                ? $exception->getHeaders()
+                : [];
+
+            return CounterApiError::response($request, $status, $code, $message, $fields, $details, $headers);
         });
 
         $exceptions->context(function (Throwable $exception, array $context): array {

@@ -2,22 +2,22 @@
 
 ## Current phase
 
-**Phase 00 through Phase 04 are complete. F05-01 through F05-07 are complete.** The counter API is guarded, commands are receipt-backed and atomic, the feed is gap-free, and detail/lookup/config routes are bounded. **Next task: F05-08 Exercise the HTTP contract and close the Phase 05 gate.**
+**Phase 00 through Phase 05 are complete.** Phase 05 closed with the guarded counter JSON API, receipt-backed atomic commands, a gap-free bootstrap/delta feed, bounded read routes, rate limits, and full HTTP contract evidence. **Next task: F06-01 Add token storage and issuance.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F05-08 in the [phased plan](../docs/phased-implementation-plan.md#f05-08-exercise-the-http-contract).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F06-01 in the [phased plan](../docs/phased-implementation-plan.md#f06-01-add-token-storage-and-issuance).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [ADR-040](../docs/decisions.md#adr-040---bounded-counter-detail-lookup-and-config-routes) and the counter API outcome/size rules in the technical design.
-4. Inspect `app/Counter/`, `app/Http/Controllers/Counter/`, `routes/counter.php`, and the counter feature tests.
+3. Read [Repair workflow and tracking](../docs/technical-design.md#6-repair-workflow-and-tracking), [ADR-040](../docs/decisions.md#adr-040---bounded-counter-detail-lookup-and-config-routes), and [ADR-041](../docs/decisions.md#adr-041---counter-rate-limits-and-http-contract-evidence).
+4. Inspect `app/Repairs/CreateRepair.php`, `RepairChangeLog.php`, `app/Models/Repair.php`, the repair migrations, and `tests/Feature/RepairAtomicityTest.php`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F05-07 detail/lookup/config commit
+- HEAD: F05-08 HTTP contract commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean at the Phase 04 checkpoint after commit/push.
 
@@ -43,14 +43,15 @@ Added:
 - Versioned status commands with receipt-first replay, shared transition/audit logic, and typed `VERSION_CONFLICT` details.
 - A gap-free branch change feed with consistent bootstrap snapshots, 50-item deltas, collected removals, settings/lease metadata, and cursor resets.
 - Authorized repair detail, explicit customer/repair lookup, and config snapshots with query-term redaction.
+- Per-route rate limits, synthetic 419 coverage, 429 + `Retry-After`, full authenticated flow, lost-response replay, and response-size budgets.
 
 Verification:
 
 | Command | Result |
 |---|---|
 | `php artisan test --filter='RepairAtomicityTest\|RepairConcurrencyTest'` | 4 tests, 22 assertions passed |
-| `php artisan test --filter=CounterDetailLookupConfigTest` | 5 tests, 64 assertions passed |
-| `composer test` | 208 tests, 1431 assertions passed |
+| `php artisan test --filter=CounterHttpContractTest` | 2 tests, 113 assertions passed |
+| `composer test` | 210 tests, 1547 assertions passed |
 | `composer lint` | Passed |
 | `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
 | `php artisan migrate --database=pgsql_migration` | Nothing to migrate |
@@ -66,15 +67,15 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F05-08 requirements
+## F06-01 requirements
 
-- Run actual authenticated requests through the counter middleware for the full flow.
-- Simulate a server commit followed by a lost response and repeat the original request; confirm the same receipt and no duplicate repair/event/receipt.
-- Add response-size fixture measurements for the small counter responses.
-- Verify the documented error-code table across auth, CSRF/origin, validation, conflicts, resets, rate/limits, and malformed input.
-- Cover scope denial, replay, conflicts, cursor resets, and paging through HTTP.
-- Record the Phase 05 gate in `docs/verification-and-release.md`
-- Add a small evidence report under `reports/` without customer data or tokens.
+- Add a repair tracking token generated at intake, URL-safe, and resolving by digest.
+- Store only the token digest plus an encrypted recoverable form.
+- Issue the token in the same transaction as repair/event/receipt/change.
+- Keep plaintext only in authorized link-generation responses.
+- Add a model/migration with shop-scoped RLS, unique digest, and rotation/revocation timestamps.
+- Prove a failed intake leaves no token and plaintext never appears in storage/audit.
+- Do not build the public page yet; F06-02/F06-03 own rendering.
 
 ## Deferred CI gate
 
@@ -101,7 +102,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F05-08 full HTTP contract exercise, lost-response replay, response-size fixtures, and Phase 05 gate closure.
+- F06-01 tracking token storage, digest/recoverable form, transactional issuance, and tests.
 
 ## Broken or risky areas
 
@@ -120,7 +121,8 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `repair_changes` stores projection snapshots; do not recompute old deltas from mutable repairs.
 - Bootstrap locks the branch row briefly; keep the snapshot bounded and avoid adding heavy work inside that lock.
 - Lookup controllers do not log query terms; the shared redactor also strips `q`/query/search parameters from logged URLs.
-- Full HTTP contract evidence, response-size fixtures, and the Phase 05 gate are still pending F05-08.
+- Phase 05 gate evidence is recorded in [reports/api/2026-11-10-055d9d0-counter-http-contract.md](../reports/api/2026-11-10-055d9d0-counter-http-contract.md).
+- GitHub Actions remains deferred; the 210-test local suite is the current evidence.
 - The feed retains 500 changes; clients older than the floor must rebuild via bootstrap.
 - `GET /session` scope is resolved per membership and may perform several tenant transactions; cache or batch only with an explicit design.
 - The session payload is intentionally scope-only; do not add customer/repair data.
@@ -144,14 +146,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: added bounded repair detail, explicit customer/repair lookup, and config revision routes with query-term redaction.
+2026-11-10: completed F05-08 with throttles, authenticated end-to-end contract coverage, lost-response replay, response-size budgets, error-code evidence, and the Phase 05 gate.
 
 ## Last test
 
-- `composer test`: 208 tests, 1431 assertions passed.
+- `composer test`: 210 tests, 1547 assertions passed.
 - `composer lint`: passed.
 - `npm run build`: passed.
-- F05-07 focused suite: 5 tests, 64 assertions passed.
+- F05-08 focused suite: 2 tests, 113 assertions passed.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -162,23 +164,22 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Exercise the full counter flow through authenticated HTTP requests.
-2. Simulate a committed intake with a lost response and replay it to prove one receipt/no duplicates.
-3. Add response-size measurements and error-code coverage.
-4. Record the Phase 05 gate and evidence report.
-5. Run `composer test`, `composer lint`, and `npm run build`; record results.
-6. Begin Phase 06 tracking links and guest pages.
+1. Add the tracking token table/model with digest, encrypted recoverable form, rotation/revocation fields, and forced RLS.
+2. Generate the token inside the intake transaction and resolve it by digest.
+3. Prove no token on failed intake and no plaintext in storage/audit.
+4. Run `composer test`, `composer lint`, and `npm run build`; record results.
+5. Continue with F06-02 branded shop entry.
 
 ## Files most relevant to the next action
 
 - `docs/technical-design.md` section 7
 - `routes/counter.php`
 - `app/Http/Controllers/Counter/`
-- `app/Counter/CounterFeed.php`, `CounterCommandHandler.php`, `OperationReceipts.php`
-- `app/Http/Controllers/Counter/`
-- `app/Models/Branch.php`, `Repair.php`, `RepairChange.php`, `RepairStatus.php`, `ShopSettings.php`
-- `app/Repairs/RepairLookup.php`, `RepairChangeLog.php`
-- `routes/counter.php`
+- `app/Repairs/CreateRepair.php`, `RepairChangeLog.php`
+- `app/Models/Repair.php`, `RepairChange.php`
+- `database/migrations/2026_11_10_000019_create_repairs_table.php` and later migrations
+- `tests/Feature/RepairAtomicityTest.php`, `RepairIntakeTest.php`
+- `docs/technical-design.md` section 6
 - `app/Tenancy/ShopAccessResolver.php`, `TenantContext.php`
 - `bootstrap/app.php`
 - `tests/Feature/CounterApiMiddlewareTest.php`
@@ -186,14 +187,15 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `app/Tenancy/TenantContext.php`, `ShopAccessResolver.php`
 - `app/Http/Middleware/AssignRequestId.php`
 - `tests/Support/TenantFixtures.php`
-- `tests/Feature/CounterDetailLookupConfigTest.php`, `CounterBootstrapDeltaTest.php`, `CounterStatusCommandTest.php`, `CounterIntakeCommandTest.php`
-- `docs/verification-and-release.md`; `reports/`
-- `docs/decisions.md` ADR-016, ADR-020, ADR-025, ADR-030 through ADR-040
+- `tests/Feature/RepairAtomicityTest.php`, `RepairIntakeTest.php`, `CounterHttpContractTest.php`
+- `docs/decisions.md` ADR-016, ADR-020, ADR-028, ADR-031, ADR-036, ADR-041
+- `reports/api/2026-11-10-055d9d0-counter-http-contract.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
-- F05-07 detail/lookup/config commit
+- F05-08 HTTP contract commit
+- F05-07 detail/lookup/config commit (`055d9d0`)
 - F05-06 bootstrap/delta commit (`f4828db`)
 - F05-05 status command commit (`a3160ac`)
 - F05-04 intake command commit (`04bc61d`)

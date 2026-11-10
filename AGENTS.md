@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 04 are complete. F05-01 through F05-07 are complete: guarded routes, scope, receipts, commands, feed, detail, lookup, and config. Phase 05 continues at F05-08 HTTP contract exercise and gate closure. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 05 are complete. Phase 05 delivered the guarded counter JSON API, session/scope discovery, append-only receipts, atomic intake and status commands, a gap-free bootstrap/delta feed, bounded detail/lookup/config routes, rate limits, and full HTTP contract evidence. Phase 06 starts at F06-01 tracking token storage and issuance. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -344,14 +344,15 @@ Phase 00 through Phase 04 are complete. F05-01 through F05-07 are complete: guar
 - The status command route resolves exact replay before mutable state, uses the shared version-checked transition action, and returns typed `VERSION_CONFLICT` details.
 - `repair_changes` and `branches.change_cursor` provide a gap-free branch feed; bootstrap snapshots and capped deltas include settings/lease metadata, collected removals, and `RESET_REQUIRED` cursor handling.
 - Authorized detail, explicit-mode lookup, and config routes expose bounded staff projections under the same branch scope; lookup query terms are redacted from logs.
+- Counter routes are throttled; the full authenticated HTTP contract, lost-response replay, response-size budgets, and documented error codes are covered by tests and the Phase 05 gate.
 
 ### In Progress
 
-- F05-08: full HTTP contract exercise, lost-response replay, response-size fixtures, and Phase 05 gate closure.
+- F06-01: tracking token storage, digest/recoverable form, transactional issuance, and tests.
 
 ### Not Yet Implemented
 
-- Offline counter UI, live tracking, SMS delivery, and production launch gates.
+- Branded public tracking pages, offline counter UI, SMS delivery, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

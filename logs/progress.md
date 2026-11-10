@@ -2482,3 +2482,64 @@ Added authorized repair detail, explicit customer/repair lookup, and config revi
 ### Next AI
 
 Start F05-08 and close the Phase 05 gate. Run actual authenticated requests through middleware for the full counter flow. Simulate server commit followed by a lost response and repeat the original request, confirming the same receipt and no duplicate repair/event/receipt. Add response-size fixture measurements and a documented error-code table check. Cover all routes, replay, conflicts, resets, malformed input, and cross-scope denial. Record the Phase 05 gate in `docs/verification-and-release.md`, a report under `reports/`, progress, and handoff.
+
+## 2026-11-10 F05-08 Exercise the HTTP contract
+
+### Worked on
+
+Exercised the complete counter API through authenticated HTTP requests, proved lost-response replay, added per-route rate limits, measured response sizes, recorded error-code coverage, and closed the Phase 05 gate.
+
+### Changed
+
+- Added per-route throttles:
+  - Session and lookup: 60 requests per minute.
+  - Bootstrap, changes, detail, config, and commands: 120 requests per minute.
+- Mapped prepared `419` HttpExceptions to `CSRF_EXPIRED` and `ThrottleRequestsException` to `429 RATE_LIMITED`, preserving `Retry-After`.
+- Added `CounterHttpContractTest`:
+  - Logs in through Fortify and runs session -> bootstrap -> intake -> replay -> status -> replay -> changes -> lookup -> detail -> config.
+  - Asserts identical replay receipts and exactly one repair/event set.
+  - Enforces per-response byte budgets and prints measured sizes.
+  - Proves synthetic CSRF mapping and lookup throttling.
+- Added `reports/api/` evidence index and `reports/api/2026-11-10-055d9d0-counter-http-contract.md`.
+- Added the Phase 05 gate to `docs/verification-and-release.md`.
+- Recorded ADR-041 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=CounterHttpContractTest` | 2 tests, 113 assertions passed |
+| `composer test` | 210 tests, 1547 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
+
+### Measured response sizes
+
+| Response | Bytes |
+|---|---:|
+| Session | 386 |
+| Bootstrap | 1,556 |
+| Intake/status receipt | 177 |
+| Changes (2 items) | 701 |
+| Lookup | 462 |
+| Detail | 587 |
+| Config | 1,295 |
+
+### Verification
+
+- Fortify login establishes the session; all subsequent counter requests pass middleware.
+- Intake and status replays return identical receipts; database counts remain one repair, two events, two receipts, and two changes.
+- Bootstrap and delta cover the write sequence without duplicates.
+- Lookup, detail, and config return the expected bounded projections and versions.
+- Response budgets pass (session/receipt < 2 KiB, detail/config < 4 KiB, lookup < 8 KiB, bootstrap/changes < 32 KiB).
+- `400`, `401`, `403`, `404`, `406`, `409` (`OP_ID_REUSED`, `VERSION_CONFLICT`, `RESET_REQUIRED`), `413`, `415`, `419`, `422`, `429`, and `500` are each covered by a test.
+- Phase 05 gate is complete locally; CI remains deferred under ADR-014.
+
+### Remaining
+
+- Phase 06 starts at F06-01 token storage and issuance.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F06-01. Add a repair tracking token that is generated at intake, stored as a digest plus an encrypted recoverable form, URL-safe, and issued in the same transaction as repair/event/receipt/change. Keep raw token generation only in authorized link-generation responses. Add a model/migration with shop-scoped RLS, a unique digest, and rotation/revocation timestamps. Prove tokens resolve by digest, a failed intake leaves no token, and plaintext appears only in the link response. Do not build the public page yet; F06-02/F06-03 own rendering.
