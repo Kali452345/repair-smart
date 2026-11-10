@@ -258,7 +258,7 @@ The command prompts for a password twice. To generate one instead, pass `--gener
 - The counter Vite entry is `resources/counter/main.ts` with `resources/counter/counter.css`; Filament assets stay separate.
 - `npm run typecheck` runs strict TypeScript.
 - `npm run test:unit` runs Vitest over `tests/js`.
-- `npm run test:e2e` runs Playwright at a 360x800 viewport using the host Chrome channel and starts `php artisan serve` if needed.
+- `npm run test:e2e` runs the committed Playwright suite through `scripts/run-e2e.sh`. It resets the isolated `repair_smart_test` database, seeds deterministic fixtures, builds the production bundle, serves on `http://localhost:8010` with a matching `APP_URL`, runs Chrome at 360x800, and resets the test database afterward. Export `DB_TEST_DATABASE`, `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD`, `DB_USERNAME`, and `DB_PASSWORD` first, as for `scripts/setup-test-database.sh`.
 - `npm run check` runs typecheck, unit tests, and the production build.
 
 ## Public web entry

@@ -1,18 +1,34 @@
 import { defineConfig } from '@playwright/test';
 
+const e2ePort = 8010;
+const e2eUrl = `http://localhost:${e2ePort}`;
+const e2eDatabase = process.env.DB_TEST_DATABASE ?? 'repair_smart_test';
+
+const serverEnv = Object.fromEntries(
+    Object.entries(process.env).filter(([, value]) => value !== undefined),
+) as Record<string, string>;
+
 export default defineConfig({
     testDir: 'tests/e2e',
-    fullyParallel: true,
+    fullyParallel: false,
+    workers: 1,
     reporter: [['list']],
     use: {
-        baseURL: 'http://localhost:8000',
+        baseURL: e2eUrl,
         channel: 'chrome',
         viewport: { width: 360, height: 800 },
+        permissions: ['clipboard-read', 'clipboard-write'],
     },
     webServer: {
-        command: 'php artisan serve --host=localhost --port=8000',
-        url: 'http://localhost:8000/up',
-        reuseExistingServer: true,
+        command: `php artisan serve --host=localhost --port=${e2ePort}`,
+        url: `${e2eUrl}/up`,
+        env: {
+            ...serverEnv,
+            APP_ENV: 'local',
+            APP_URL: e2eUrl,
+            DB_DATABASE: e2eDatabase,
+        },
+        reuseExistingServer: false,
         timeout: 120_000,
     },
 });

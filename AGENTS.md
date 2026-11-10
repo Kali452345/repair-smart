@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 06 are complete. F07-01 through F07-06 are complete: shell, scoped startup/selection, queue, intake, versioned job detail/status changes, and transient link copy/share. Phase 07 continues at F07-07 mobile/keyboard end-to-end verification and the Phase 07 gate. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 07 are complete. Phase 07 delivered the online counter shell, scoped startup/selection, queue, intake, versioned job detail/status changes, transient link copy/share, and a committed compiled-build mobile/keyboard browser suite; the Phase 07 gate is complete locally. Phase 08 starts at F08-01 versioned IndexedDB storage. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -358,10 +358,11 @@ Phase 00 through Phase 06 are complete. F07-01 through F07-06 are complete: shel
 - The intake form supports new/existing selection, inline validation/focus, duplicate-submit protection, command receipts, and a refreshed queue; Chrome evidence verifies a phone-less SMS-off intake.
 - Job detail fetches the current version/latest public event, offers server-approved transitions, blocks duplicate submits, shows operator intent beside `VERSION_CONFLICT` server values, and verifies the public timeline handoff in Chrome.
 - Accepted intake opens the new detail; staff can fetch, copy, or natively share the tracking link, with a manual-copy fallback when clipboard permission is denied. The token stays transient and is cleared on back/scope switch/sign-out.
+- Committed Playwright flows exercise the compiled counter at 360x800 with a reset/seeded test database: owner intake/status/copy/guest tracking/logout, front-desk scope and Annex denial, keyboard order, long labels, and anonymous sign-in. The Phase 07 gate is complete locally.
 
 ### In Progress
 
-- F07-07: compiled-build browser scenarios for sign-in, scope, intake, status, tracking, branch denial, logout, focus/live feedback, and the Phase 07 gate.
+- F08-01: versioned IndexedDB storage for metadata, scoped summaries, drafts, commands, receipts, and cursors, with one active namespace and quota/error reporting.
 
 ### Not Yet Implemented
 

@@ -6,7 +6,7 @@ The canonical command registry and evidence ownership are frozen in [Verificatio
 
 ## Test runner baseline (F01-05)
 
-The counter front-end has separate checks: `npm run typecheck` (strict TypeScript), `npm run test:unit` (Vitest view/state/queue/intake/detail/link logic with jsdom), `npm run test:e2e` (Playwright anonymous shell check at 360x800 with the host Chrome channel), and `npm run build`. Authenticated multi-shop/branch switching, queue/filter/empty states, intake success/validation, detail/status/conflict behavior, and link copy/native-share/fallback behavior are covered by controller tests and Chrome evidence reports. The PHP suite remains the backend source of truth.
+The counter front-end has separate checks: `npm run typecheck` (strict TypeScript), `npm run test:unit` (Vitest view/state/queue/intake/detail/link logic with jsdom), `npm run test:e2e` (3 committed Playwright flows through `scripts/run-e2e.sh` against the isolated test database at 360x800 in Chrome), and `npm run build`. Authenticated multi-shop/branch switching, queue/filter/empty states, intake success/validation, detail/status/conflict behavior, link copy/native-share/fallback behavior, keyboard focus order, long labels, branch denial, and logout are covered by controller tests and the compiled-build browser suite. The PHP suite remains the backend source of truth.
 
 The application tests run against a dedicated PostgreSQL database, `repair_smart_test`, not SQLite. The database uses the same migrator/runtime role shape as local development:
 

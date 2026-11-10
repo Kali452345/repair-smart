@@ -1,0 +1,155 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+
+interface E2eFixtures {
+    password: string;
+    shop: string;
+    beta_shop: string;
+    alpha_main: string;
+    alpha_annex: string;
+    beta_main: string;
+    owner: string;
+    beta_owner: string;
+    main_desk: string;
+    multi_shop_desk: string;
+}
+
+const fixtures = JSON.parse(
+    readFileSync('storage/framework/testing/e2e-fixtures.json', 'utf8'),
+) as E2eFixtures;
+
+const longLabel = 'Under Diagnosis — awaiting technician inspection and customer approval';
+
+async function signIn(page: Page, email: string): Promise<void> {
+    await page.goto('/login');
+    await page.fill('#email', email);
+    await page.fill('#password', fixtures.password);
+    await page.locator('button[type="submit"]').click();
+    await page.waitForURL('**/account');
+}
+
+async function waitForCounter(page: Page): Promise<void> {
+    await page.waitForSelector('#counter-root[data-state="ready"]');
+}
+
+async function selectAlphaMain(page: Page): Promise<void> {
+    await page.selectOption('[data-counter-branch]', { label: 'Alpha Main' });
+    await page.waitForFunction(() => {
+        const ready = document.querySelector('#counter-root')?.getAttribute('data-state') === 'ready';
+        const scope = document.querySelector('[data-counter-scope]')?.textContent ?? '';
+
+        return ready && scope.includes('Alpha Main');
+    });
+}
+
+async function expectNoHorizontalOverflow(page: Page): Promise<void> {
+    const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+
+    expect(overflow).toBeLessThanOrEqual(1);
+}
+
+test('owner completes intake, status update, tracking link and logout', async ({ page, browser }) => {
+    await signIn(page, fixtures.owner);
+    await page.goto('/counter');
+    await waitForCounter(page);
+    await selectAlphaMain(page);
+
+    // Keyboard order: header sign-out -> New intake.
+    await page.locator('[data-counter-signout]').focus();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('[data-counter-new-intake]')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-intake-form]')).toBeVisible();
+
+    await page.fill('[name="customer_name"]', 'Browser Flow Customer');
+    await page.fill('[name="customer_phone"]', '');
+    await page.fill('[name="device_type"]', 'phone');
+    await page.fill('[name="device_brand"]', 'Example');
+    await page.fill('[name="device_model"]', 'Browser Demo');
+    await page.fill('[name="complaint"]', 'Will not charge');
+    await page.locator('[data-intake-submit]').focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page.locator('[data-detail-notice]')).toContainText(/Repair RS-\d+ saved/);
+    await expect(page.locator('[data-detail-notice]')).toHaveAttribute('role', 'status');
+    await expect(page.locator('[data-detail-get-link]')).toBeVisible();
+
+    // Keyboard order: Back to queue -> first status action.
+    await page.locator('[data-detail-back]').focus();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('[data-counter-transition="diagnosing"]')).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expect(page.locator('[data-detail-notice]')).toContainText('is now Under Diagnosis');
+    await expect(page.locator('#counter-root')).toContainText('Version 2');
+    await expect(page.locator('#counter-root')).toContainText(longLabel);
+    await expectNoHorizontalOverflow(page);
+
+    await page.locator('[data-detail-get-link]').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-detail-share-feedback]')).toContainText('Tracking link copied');
+    await expect(page.locator('[data-detail-share-feedback]')).toHaveAttribute('role', 'status');
+
+    const trackingUrl = await page.evaluate(() => navigator.clipboard.readText());
+
+    expect(trackingUrl).toMatch(/\/s\/alpha-repairs\/t\/[A-Za-z0-9_-]{32}$/);
+
+    const guest = await browser.newContext({ viewport: { width: 360, height: 800 } });
+    const guestPage = await guest.newPage();
+    await guestPage.goto(trackingUrl);
+    await expect(guestPage.locator('h1')).toHaveText('Under Diagnosis');
+    await expect(guestPage.locator('body')).toContainText('Alpha Repairs');
+    await expect(guestPage.locator('body')).not.toContainText('Browser Flow Customer');
+    await guest.close();
+
+    await page.locator('[data-detail-back]').click();
+    await waitForCounter(page);
+    await expect(page.locator('[data-queue-row]').filter({ hasText: longLabel }).first()).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await page.locator('[data-counter-signout]').click();
+    await expect(page.locator('#counter-root')).toHaveAttribute('data-state', 'unauthenticated');
+    await expect(page.getByRole('heading', { name: 'Sign in to the counter' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Staff sign-in' })).toHaveAttribute('href', '/login');
+});
+
+test('front desk sees only the granted branch and is denied another branch', async ({ page }) => {
+    await signIn(page, fixtures.main_desk);
+    await page.goto('/counter');
+    await waitForCounter(page);
+
+    await expect(page.locator('[data-counter-scope]')).toContainText('Alpha Main');
+    await expect(page.locator('[data-counter-shop] option')).toHaveCount(1);
+    await expect(page.locator('[data-counter-branch] option')).toHaveCount(1);
+    await expect(page.locator('[data-counter-branch] option').first()).toHaveText('Alpha Main');
+
+    const deniedStatus = await page.evaluate(async (url) => {
+        const response = await fetch(url, { headers: { Accept: 'application/json' } });
+
+        return response.status;
+    }, `/api/counter/v1/shops/alpha-repairs/branches/${fixtures.alpha_annex}/bootstrap`);
+
+    expect(deniedStatus).toBe(403);
+
+    await page.locator('[data-counter-search]').focus();
+    await page.keyboard.type('no-such-job');
+    await expect(page.locator('[data-empty-filter]')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await page.locator('[data-counter-clear-filters]').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-empty-filter]')).toBeHidden();
+    await expect(page.locator('[data-queue-row]:visible').first()).toBeVisible();
+});
+
+test('anonymous counter shell asks for sign-in at 360 px', async ({ page }) => {
+    await page.goto('/counter');
+
+    await expect(page.getByText('Repair Smart Counter').first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in to the counter' })).toBeVisible();
+    await expect(page.locator('#counter-root')).toHaveAttribute('data-state', 'unauthenticated');
+    await expect(page.getByRole('link', { name: 'Staff sign-in' })).toHaveAttribute('href', '/login');
+    await expect(page.locator('body')).not.toContainText('customer');
+});

@@ -3183,3 +3183,55 @@ Clipboard copy returned the exact share URL; `sessionStorage` contained no token
 ### Next AI
 
 Start F07-07. Add browser scenarios for sign in, select scope, intake, status update, tracking, branch denial, and logout; verify focus order, live feedback, long labels, and 360 px layout from the compiled build with synthetic fixtures. Add the Phase 07 gate to `docs/verification-and-release.md` and a report under `reports/`. Keep the CI deferral under ADR-014 explicit.
+
+## 2026-11-10 F07-07 Verify mobile and keyboard flows
+
+### Worked on
+
+Added the deterministic compiled-build Playwright suite, keyboard/long-label checks, branch-denial coverage, and the Phase 07 gate.
+
+### Changed
+
+- Added `tests/e2e/seed.php` with a `_test`-database guard, fixed E2E passwords, a long diagnosing staff label, one seeded Alpha Main repair, and ignored fixture metadata.
+- Added `scripts/run-e2e.sh`: resets the isolated test database, seeds fixtures, builds, runs Playwright on port 8010 with a matching `APP_URL`, and resets the database/removes metadata on exit.
+- Reworked `playwright.config.ts` for the test database, port 8010, Chrome, 360x800, clipboard permissions, serial execution, and no server reuse.
+- Replaced the anonymous-only spec with `tests/e2e/counter-flow.spec.ts`:
+  - Owner: sign-in, scope, keyboard order, intake, status update, long labels/no overflow, clipboard copy, guest tracking, queue return, logout.
+  - Front desk: granted branch only, Annex bootstrap 403, keyboard filter/clear.
+  - Anonymous shell.
+- Added `role="status"`/`aria-live` to queue/detail notices and wrapping safeguards for long labels.
+- Added the Phase 07 gate to `docs/verification-and-release.md`.
+- Added `reports/counter/2026-11-10-97a858c-mobile-keyboard.md`.
+- Recorded ADR-054 and updated architecture, local-development, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run test:e2e` | 3 Playwright tests passed in Chrome at 360x800 |
+| `composer test` | 237 tests, 1850 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 29 tests passed |
+| `npm run build` | Passed; counter CSS 24.04 kB, counter JS 49.14 kB |
+
+### Verification
+
+- E2E resets and seeds only `repair_smart_test`; the seed script refuses other database names.
+- Owner keyboard order (sign out -> New intake; Back to queue -> first status action) works.
+- Keyboard intake and status submission succeed; notices are live regions.
+- The long staff label wraps in detail and queue with no horizontal overflow at 360 px.
+- Clipboard link opens a guest timeline with the right shop/status and no customer data.
+- Front desk sees only Alpha Main; direct Annex bootstrap returns 403; keyboard filtering/clearing works.
+- Logout returns to the unauthenticated sign-in state.
+- The cleanup trap leaves the test database empty for PHPUnit.
+
+### Gate
+
+- Phase 07 gate is complete locally: 237 PHP tests, 29 Vitest tests, 3 Playwright tests, typecheck/build/lint passing.
+- CI remains deferred under ADR-014; this is not CI evidence.
+- Phase 08 starts at F08-01 versioned IndexedDB storage.
+
+### Next AI
+
+Start F08-01. Add typed, versioned IndexedDB storage for metadata, scoped summaries, drafts, commands, receipts, and cursors. Open one user/shop/branch namespace at a time and implement a first migration plus quota/error reporting. Prove separate profiles/identities/branches cannot see each other's data and a storage error keeps the entered form available for recovery.

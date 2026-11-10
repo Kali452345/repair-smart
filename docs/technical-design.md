@@ -176,6 +176,8 @@ F07-05 adds the job detail screen and versioned status actions. Detail includes 
 
 F07-06 adds the detail share panel. `Get tracking link` calls the authorized link route on demand and keeps the URL in controller memory only. Clipboard copy is attempted with a readonly manual fallback; `navigator.share` is used only when present and invoked from its own button. Accepted intake opens the new repair detail with a saved/share notice and silently refreshes the queue bootstrap.
 
+F07-07 closes the online counter phase with committed Playwright flows against a reset, seeded test database and the compiled build. The suite uses port 8010 with a matching `APP_URL`, Chrome at 360x800, serial execution, and clipboard permissions. It covers staff/owner scope, keyboard intake and status changes, long-label wrapping, copy/guest tracking, front-desk branch denial, keyboard filtering, and logout. Evidence: `reports/counter/2026-11-10-97a858c-mobile-keyboard.md`.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

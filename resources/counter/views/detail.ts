@@ -34,8 +34,8 @@ function formatTime(value: string | null): string {
 
 function shell(state: CounterState, body: string): string {
     const notice = state.notice
-        ? `<p data-detail-notice class="mt-4 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900">${escapeHtml(state.notice)}</p>`
-        : '<p data-detail-notice class="mt-4 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900" hidden></p>';
+        ? `<p data-detail-notice role="status" aria-live="polite" class="mt-4 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900">${escapeHtml(state.notice)}</p>`
+        : '<p data-detail-notice role="status" aria-live="polite" class="mt-4 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900" hidden></p>';
 
     return `
         <div class="mx-auto w-full max-w-2xl px-5 py-8 sm:px-8">
@@ -113,7 +113,7 @@ export function renderDetail(state: CounterState): string {
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <p class="text-sm font-medium text-stone-500">Current status</p>
-                    <p class="mt-1 text-2xl font-semibold tracking-tight">${escapeHtml(currentLabel)}</p>
+                    <p class="mt-1 break-words text-2xl font-semibold tracking-tight">${escapeHtml(currentLabel)}</p>
                     <p class="mt-2 text-sm text-stone-600">Version ${repair.version}</p>
                 </div>
                 <span class="rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">Staff view</span>

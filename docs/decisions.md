@@ -2284,3 +2284,53 @@ The link is fetched only when needed and held in memory, which keeps the cached 
 - Link expiry or one-time access changes the copy/share contract.
 - The queue needs a quick-share action without opening detail.
 - A production proxy changes how `app.url` is configured.
+
+
+## ADR-054 - Deterministic browser fixtures and the Phase 07 gate
+
+### Decision
+
+Run the committed browser suite through `npm run test:e2e` -> `scripts/run-e2e.sh`:
+
+- Require the same PostgreSQL test credentials as `setup-test-database.sh`.
+- Reset the isolated `repair_smart_test` database, seed fixtures, build, run Playwright, then reset the database again on exit.
+- Run `tests/e2e/seed.php`, which refuses any database name not ending in `_test`, creates the Alpha/Beta fixtures with a fixed E2E password, sets a long diagnosing staff label, seeds one Alpha Main repair, and writes non-secret fixture metadata to the ignored `storage/framework/testing/e2e-fixtures.json`.
+- Start `php artisan serve` on port 8010 with `DB_DATABASE=repair_smart_test` and `APP_URL=http://localhost:8010`, so browser origin checks and generated tracking URLs match.
+- Use Chrome at 360x800 with clipboard permissions, one worker, and serial execution because the suite shares one database.
+
+Add three Playwright flows:
+
+1. Owner: sign in, select Alpha Main, keyboard-order check, keyboard intake, status update, long-label/no-overflow check, clipboard copy, fresh guest tracking, queue return, logout.
+2. Front desk: only Alpha Main appears; direct Annex bootstrap is 403; keyboard search/filter/clear works.
+3. Anonymous: shell shows sign-in at 360 px with no tenant data.
+
+The Phase 07 gate is recorded in `docs/verification-and-release.md` with the full local suite, 29 Vitest tests, and 3 Playwright tests. CI remains deferred under ADR-014.
+
+### Context
+
+F07-07 needs repeatable evidence from the compiled build, not one-off scripts. The browser suite creates and changes repairs, so it cannot rely on a developer's local database. The existing test database already exists for PHPUnit; resetting it before and after E2E keeps both suites isolated. Matching `APP_URL` to the E2E port is required because the counter API enforces same-origin requests and tracking links are generated from `app.url`.
+
+### Alternatives considered
+
+- Seed the local development database. It is destructive and can expose a developer's data.
+- Use PHPUnit transactions inside Playwright. Browser requests run in separate processes and cannot share the test transaction.
+- Seed on every test. Ordering and duplicate shops make this brittle; one deterministic seed plus serial tests is simpler.
+- Use a random fixture password without a metadata file. Tests could not log in reliably.
+- Reuse port 8000. A developer server can already be running with the wrong database; port 8010 avoids accidental reuse.
+- Run tests in parallel. They share a queue and status versions; serial execution is deterministic.
+- Skip the database reset on failure. The next PHP run could collide with seeded slugs; the cleanup trap always resets.
+- Put E2E in the deferred CI job now. The owner's GitHub billing issue still prevents any workflow from starting; the script and evidence are ready for CI when it returns.
+
+### Why this was selected
+
+The browser suite is repeatable, refuses to touch non-test databases, and exercises the real compiled bundle, session/CSRF chain, tenant authorization, command receipts, clipboard, and public tracking. Serial execution with one seed removes flakiness. The cleanup trap leaves the test database ready for PHPUnit, so `composer test` and `npm run test:e2e` can run back to back.
+
+### Revisit when
+
+- CI can run workflows again; add an E2E job with PostgreSQL, Chrome, and the test-database setup.
+- The suite grows enough to need per-worker databases or parallel projects.
+- A different trusted port/origin is used for staging or CI.
+- Native share needs a real-device test.
+- Offline/service-worker flows arrive in Phase 08 and need storage-state controls.
+- Fixture metadata should move to a structured JSON schema or Playwright project fixture.
+- Test data retention or cleanup policy changes.

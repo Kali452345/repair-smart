@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 06 are complete. F07-01 through F07-06 are complete.** The counter has a strict-TypeScript shell, scoped startup/selection, a filtered queue, intake, versioned job detail/status changes, and transient tracking-link copy/share. **Next task: F07-07 Verify mobile/keyboard flows and close the Phase 07 gate.**
+**Phase 00 through Phase 07 are complete.** The online counter, public tracking, and committed compiled-build browser suite are in place; the Phase 07 gate is complete locally. **Next task: F08-01 Establish versioned IndexedDB storage.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F07-07 in the [phased plan](../docs/phased-implementation-plan.md#f07-07-verify-basic-mobile-and-keyboard-flows).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F08-01 in the [phased plan](../docs/phased-implementation-plan.md#f08-01-establish-versioned-indexeddb-storage).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Counter screens and states](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-052](../docs/decisions.md#adr-052---counter-job-detail-and-versioned-status-changes), and [ADR-053](../docs/decisions.md#adr-053---transient-tracking-link-copyshare-and-post-intake-feedback).
-4. Inspect `tests/e2e/`, `playwright.config.ts`, `resources/counter/views/detail.ts`, `intake.ts`, `queue.ts`, `resources/counter/app.ts`, `tests/Support/TenantFixtures.php`, and `docs/verification-and-release.md`.
+3. Read [Offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-053](../docs/decisions.md#adr-053---transient-tracking-link-copyshare-and-post-intake-feedback), and [ADR-054](../docs/decisions.md#adr-054---deterministic-browser-fixtures-and-the-phase-07-gate).
+4. Inspect `resources/counter/`, `resources/counter/app.ts`, `resources/counter/types.ts`, `tests/js/`, `tests/e2e/`, `vite.config.js`, `package.json`, and `docs/technical-design.md` section 8.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `0f39434` (`Add counter tracking link copy and share`)
+- HEAD: F07-07 browser verification commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F07-06 commit/push.
+- Working tree: expected clean after the F07-07 commit/push.
 
 ## Phase 04 result
 
@@ -79,13 +79,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F07-07 requirements
+## F08-01 requirements
 
-- Add browser scenarios for sign in, select scope, intake, status update, tracking, branch denial, and logout.
-- Verify focus order, live feedback, and long labels at 360 px.
-- Exercise the compiled build with synthetic fixtures.
-- Record the Phase 07 gate in `docs/verification-and-release.md` and a report under `reports/`.
-- Keep the CI deferral under ADR-014 explicit.
+- Add typed, versioned IndexedDB storage for metadata, scoped summaries, drafts, commands, receipts, and cursors.
+- Open one user/shop/branch namespace at a time.
+- Implement a first schema migration and quota/error reporting.
+- Prove separate profiles, identities, and branches cannot show each other's data.
+- Keep the entered form available for recovery when storage fails.
+- Do not build the sync runner yet; F08-02 through F08-09 own leases, drafts, queues, and reconciliation.
 
 ## Deferred CI gate
 
@@ -112,7 +113,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F07-07 compiled-build browser scenarios, focus/live-feedback/long-label checks, branch denial, logout, and the Phase 07 gate.
+- F08-01 versioned IndexedDB storage, one active user/shop/branch namespace, first migration, and quota/error reporting.
 
 ## Broken or risky areas
 
@@ -158,14 +159,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: added post-intake detail feedback, transient tracking-link copy/share, clipboard fallback, native share, and token non-persistence verification.
+2026-11-10: added deterministic compiled-build Playwright flows, keyboard/long-label checks, branch denial, and the Phase 07 gate.
 
 ## Last test
 
 - `composer test`: 237 tests, 1850 assertions passed.
 - `composer lint`: passed.
-- `npm run typecheck`, `test:unit` (29), `test:e2e` (1), and `build`: passed.
-- Chrome 360x800 evidence: post-intake detail, copied link, clipboard fallback, and guest link.
+- `npm run typecheck`, `test:unit` (29), `test:e2e` (3), and `build`: passed.
+- Phase 07 gate evidence: `reports/counter/2026-11-10-97a858c-mobile-keyboard.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -176,25 +177,26 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add committed Playwright scenarios for the compiled-build counter and tracking flow.
-2. Cover sign-in, scope selection, intake, status update, tracking, branch denial, and logout.
-3. Check 360 px focus order, live feedback, long labels, and keyboard/touch operation.
-4. Record the Phase 07 gate and a browser evidence report.
+1. Add a typed IndexedDB schema with a version and explicit migrations.
+2. Open exactly one user/shop/branch namespace and keep other scopes inaccessible.
+3. Add quota/error reporting that preserves an in-progress intake form.
+4. Prove identity/branch separation and storage-failure recovery in unit/browser tests.
 5. Run the full PHP/front-end/e2e suite and update handoff.
 
 ## Files most relevant to the next action
 
-- `tests/e2e/counter-shell.spec.ts`, `playwright.config.ts`
-- `resources/counter/views/detail.ts`, `intake.ts`, `queue.ts`, `resources/counter/app.ts`
-- `tests/Support/TenantFixtures.php`
-- `app/Http/Controllers/Counter/`, `app/Counter/CounterFeed.php`
+- `resources/counter/` (`app.ts`, `types.ts`, `state.ts`, views)
+- `tests/js/`, `tests/e2e/counter-flow.spec.ts`, `playwright.config.ts`
+- `scripts/run-e2e.sh`, `tests/e2e/seed.php`
+- `docs/technical-design.md` section 8
+- `docs/decisions.md` ADR-048 through ADR-054
+- `reports/counter/2026-11-10-97a858c-mobile-keyboard.md`
 - `docs/verification-and-release.md`
-- `docs/decisions.md` ADR-048 through ADR-053
-- `reports/counter/2026-11-10-be05d80-copy-share.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F07-07 browser verification commit
 - `0f39434` F07-06 tracking link copy/share
 - `be05d80` F07-05 job detail and status changes
 - `1a6e139` F07-04 counter intake form
