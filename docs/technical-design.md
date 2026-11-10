@@ -140,6 +140,8 @@ F05-01 registers `/api/counter/v1` behind the `counter` middleware group: reques
 
 F05-02 extends `/session` with enabled shop memberships and authorized active branches. Owners see all active branches, front desk sees only enabled active grants, empty front-desk scopes are omitted, and the platform flag alone adds no shop access. Shops/branches are ordered by name then ID for deterministic client selection.
 
+F05-03 adds `counter_operations` with forced shop RLS, a shop-scoped operation UUID, canonical command digest, actor, command type, optional repair, deterministic JSON result, and acceptance time. `CommandDigest` sorts associative keys recursively, preserves list order, and includes shop/branch/actor/type. `OperationReceipts` re-checks live branch access, returns exact replays, and throws `OperationIdReusedException` for changed payload/actor/branch reuses. Command routes remain a placeholder until F05-04/F05-05.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

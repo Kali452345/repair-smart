@@ -2222,3 +2222,59 @@ Extended the private counter session route with the authenticated staff identity
 ### Next AI
 
 Start F05-03. Add the immutable operation receipt table with a unique scope (`shop_id`, `branch_id`, `op_id`), canonical command digest, actor, command type, repair linkage, deterministic success projection, and timestamps. Implement a canonicalizer that recursively sorts object keys and normalizes property ordering so equivalent payloads produce the same digest. Resolve an exact replay before checking mutable repair state, but still re-verify current authorization. Reject reused operation IDs with a changed digest/actor/branch as `OP_ID_REUSED` and preserve the original receipt. Prove equivalent ordering matches, changed payload/actor/branch mismatch is rejected, and the original receipt stays intact. Do not wire intake/status commands yet; F05-04 and F05-05 own that.
+
+## 2026-11-10 F05-03 Implement immutable operation receipts
+
+### Worked on
+
+Added append-only `counter_operations` receipts with forced shop RLS, a canonical command digest covering route scope and actor, exact-replay resolution, and protected model immutability.
+
+### Changed
+
+- Added `counter_operations` with shop/branch/actor references, operation UUID, command type, SHA-256 digest, optional repair reference, deterministic JSON result, acceptance time, and `(shop_id, op_id)` uniqueness.
+- Enabled and forced the shop RLS policy on receipts.
+- Added `App\Models\CounterOperation` with update/delete rejection.
+- Added `App\Counter\CommandDigest`:
+  - Recursively sorts associative keys; preserves list order.
+  - Hashes shop, branch, actor, command type, and command.
+  - Canonicalizes stored results for deterministic key order.
+- Added `App\Counter\OperationReceipts`:
+  - Re-reads the active branch and re-checks `ShopAccessResolver` access.
+  - Looks up by shop and operation ID before mutable repair state.
+  - Returns exact replays, records new receipts, and throws `OperationIdReusedException` for a changed branch or digest.
+- Added `OperationIdReusedException`.
+- Added `tests/Feature/OperationReceiptTest.php`.
+- Recorded ADR-036 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `./scripts/setup-test-database.sh` | Fresh test database; receipt and RLS migrations applied |
+| `php artisan test --filter=OperationReceiptTest` | 9 tests, 22 assertions passed |
+| `composer test` | 179 tests, 1113 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
+| `php artisan migrate --database=pgsql_migration` | Receipt and RLS migrations applied locally |
+| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
+
+### Verification
+
+- Equivalent property ordering produces the same digest; list order changes the digest.
+- Shop, branch, actor, or command-type changes change the digest.
+- Exact replay returns the original receipt, projection, digest, and actor.
+- Changed payload, actor, and branch reuses throw `OperationIdReusedException` while the original receipt stays intact.
+- The `(shop_id, op_id)` unique key rejects a second receipt across branches with SQLSTATE `23505`.
+- Receipts return zero rows without tenant context and one row inside it.
+- Update and delete attempts throw `LogicException`.
+- Replaying after shop suspension fails live authorization before a receipt is returned.
+- The command route remains a placeholder; F05-04/F05-05 own domain wiring.
+
+### Remaining
+
+- F05-04 intake command wiring is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F05-04. Wire the bounded command envelope to intake: validate the envelope, route `type=intake` through `IntakeValidator`/`CreateRepair`, record the receipt and commit atomically. Return the minimal receipt (`op_id`, `repair_id`, `version`, `reference`, `accepted_at`). Resolve an exact replay before mutable checks; reuse the same receipt. Prove replay with the same operation ID creates only one repair/event/receipt, and a failed transaction followed by a corrected new operation ID works. Add a command validator/DTO to keep controllers thin and do not accept authority fields from the client.

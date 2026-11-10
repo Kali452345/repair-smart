@@ -1365,3 +1365,57 @@ The endpoint reuses the same resolver as policies and the counter's later lookup
 - Front desk needs branch-independent directory access.
 - Shop branding or configuration revision belongs in the session response.
 - The pilot needs an explicit shop-switching endpoint.
+
+## ADR-036 - Immutable counter operation receipts
+
+### Decision
+
+Add `counter_operations` with forced shop RLS:
+
+- UUID primary key, shop and branch references, operation UUID, actor, command type, canonical SHA-256 digest, optional repair reference, deterministic JSON result, and acceptance timestamp.
+- The unique scope is `(shop_id, op_id)`, matching the technical-design data model. An operation ID reused under a different branch is a scope mismatch, not a new operation.
+- Branch and repair references use shop-matching foreign keys.
+- The model rejects updates and deletes with `LogicException`; receipts are append-only.
+
+Use `App\Counter\CommandDigest`:
+
+- JSON-encode a payload containing shop ID, branch ID, actor ID, command type, and the command.
+- Recursively sort associative keys; preserve list order.
+- Use `JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR` and SHA-256.
+- Canonicalize the stored success result the same way for deterministic key order.
+
+Use `App\Counter\OperationReceipts`:
+
+- `resolve()` re-reads the active branch, re-checks `ShopAccessResolver` access for the actor, then looks up the receipt by shop and operation ID.
+- A missing receipt returns null.
+- A receipt with a different branch or digest throws `OperationIdReusedException` with the original receipt.
+- `record()` performs the same authorization and digest checks, returns an exact existing receipt, or inserts the projection.
+- A changed actor is part of the digest and is rejected.
+- F05-04/F05-05 wire this inside the command transaction, before mutable repair-version checks; F05-03 does not accept commands yet.
+
+### Context
+
+The offline counter may commit a command and lose the response. Replaying the same operation must return the original receipt without creating a second repair or status event. A client that reuses an operation ID for a different payload, actor, or branch must be stopped and shown an invariant error. Receipts are historical evidence and must not be edited. The shop-level unique key prevents the same operation ID from being accepted under two branches.
+
+### Alternatives considered
+
+- Unique `(shop_id, branch_id, op_id)`. This would allow the same operation ID in two branches and would not reject a changed-branch replay.
+- Hash only the command payload. Actor or branch changes would not invalidate the receipt.
+- Use `serialize()` or `json_encode()` without sorting. Equivalent property ordering would produce different digests.
+- Store only the receipt ID. Later replay needs the deterministic result and version without recomputing mutable state.
+- Allow receipt updates for corrections. That destroys the evidence used for replay.
+- Enforce immutability only in the service. Direct model writes could still alter history.
+- Skip RLS until the receipt API is complete. Receipts reveal repair and actor linkage and are tenant data.
+
+### Why this was selected
+
+The canonical digest makes replay independent of JSON object key order while preserving meaningful list order. The shop-scoped operation ID and branch comparison make a changed scope an explicit conflict. Append-only model events protect receipts from accidental updates, and forced RLS keeps them inside the existing tenant boundary.
+
+### Revisit when
+
+- F05-04 wires intake commands and needs `ON CONFLICT DO NOTHING RETURNING` or savepoint retry behavior.
+- F05-05 wires status commands and maps `OperationIdReusedException` to `409 OP_ID_REUSED`.
+- Receipt retention, archival, or repair deletion rules are defined.
+- Commands need a schema version or canonicalization-version column.
+- The counter needs cross-branch operation IDs or a different scope.
+- Result projections need to be queried or indexed beyond JSON storage.

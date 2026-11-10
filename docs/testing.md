@@ -34,6 +34,7 @@ The application tests run against a dedicated PostgreSQL database, `repair_smart
 - `tests/Feature/RepairLookupTest.php` covers owner vs branch-scoped staff search, customer/repair projections, ambiguous shared phones, cross-branch denial, existing-customer branch access, capped results, and short-term rejection.
 - `tests/Feature/CounterApiMiddlewareTest.php` covers JSON acceptance, anonymous/expired sessions, cross-origin and fetch-site rejection, unsafe origin/content-type requirements, 8 KiB body rejection, authenticated controller reachability, request IDs, and private no-store error headers.
 - `tests/Feature/CounterSessionScopeTest.php` covers Main-only, multi-shop, owner, platform-admin, disabled membership/grant/inactive-branch, private headers, CSRF token, and deterministic shop/branch ordering.
+- `tests/Feature/OperationReceiptTest.php` covers canonical key ordering/list order, exact replay, changed payload/actor/branch rejection, shop-scoped uniqueness, receipt immutability, tenant RLS, and live-authorization rechecks.
 - The public landing and `/up` have feature coverage in `tests/Feature/ExampleTest.php`.
 
 Create or refresh the test database and run the checks:
