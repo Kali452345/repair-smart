@@ -338,7 +338,7 @@ Start F00-04. Confirm the day-one features, default status graph, two SMS events
 
 ### Worked on
 
-Completed F00-04 only. Reconciled the project brief, technical design, phased plan, testing checks, architecture summary, and decisions. Added [docs/launch-boundaries.md](../docs/launch-boundaries.md) as the consolidated day-one scope and pilot-default record, and flagged the policy and external inputs that still need owner approval.
+Completed F00-04 only. Reconciled the project brief, technical design, phased plan, testing checks, architecture summary, and decisions. Added [docs/launch-boundaries.md](../docs/launch-boundaries.md) as the consolidated day-one scope and pilot-default record, and flagged the policy and external inputs that still need owner approval. The F00-04 checkpoint is commit `e1fcdf7`.
 
 ### Changed
 
