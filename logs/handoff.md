@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F08-01 IndexedDB storage commit
+- HEAD: `7486352` (`Add versioned counter IndexedDB storage`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F08-01 commit/push.
 
@@ -196,7 +196,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F08-01 IndexedDB storage commit
+- `7486352` F08-01 versioned IndexedDB storage
 - `a63b0db` F07-07 mobile/keyboard verification and Phase 07 gate
 - `1c14399` generated E2E fixture passwords
 - `0f39434` F07-06 tracking link copy/share
