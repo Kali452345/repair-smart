@@ -122,6 +122,8 @@ F03-05 runs owner-panel tenant requests inside `TenantContext` and adds `BranchM
 
 F03-06 adds owner branding through `BrandingManager` and a re-encoding `LogoProcessor`. JPEG/PNG/WebP inputs are capped at 2 MiB and 2,048 px, re-encoded to a 256 px WebP derivative no larger than 32 KiB, and served at `/s/{shopSlug}/logo/{digest}` with immutable caching. Originals stay private and temporary; failures preserve existing branding.
 
+F03-07 adds owner workflow settings through `WorkflowManager` and `/shop/{shopSlug}/workflow`. It edits the collection SMS flag and staff/public labels for the fixed status dictionary, requires the full key set, increments the settings revision, audits the change, and renders labels as escaped text.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

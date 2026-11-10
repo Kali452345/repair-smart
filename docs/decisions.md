@@ -918,3 +918,49 @@ GD is already part of the runtime baseline, and re-encoding gives a small, metad
 - A CDN or object store replaces the local public disk.
 - Image processing moves to a queue or external service.
 - Owners need logo removal, not only replacement.
+
+## ADR-027 - Shop workflow labels and collection SMS preference
+
+### Decision
+
+Use `App\Shops\WorkflowManager` for owner workflow settings:
+
+- Update the shop's `collection_sms_enabled` flag and the staff/public labels of the existing `repair_statuses` rows.
+- Require the full stable status dictionary; keys cannot be added, removed, reordered, or renamed through this flow.
+- Validate labels as plain strings up to 80 characters.
+- Increment `shop_settings.revision` and audit `shop.workflow.updated` with `collection_sms_enabled`, `status_labels`, and `revision` field names.
+- Keep all writes inside `TenantContext`, so shops remain isolated by RLS.
+
+Expose `/shop/{tenant}/workflow` in the owner panel:
+
+- Toggle collection-ready SMS behavior.
+- Edit staff and public labels for every status.
+- Keep the stable key fields disabled and non-addable/non-deletable/non-reorderable.
+- Render a saved-label preview through Blade escaping.
+
+Labels are stored as plain text, including any characters the owner types. Blade and Filament escape them at render time. The test stores a `<script>` label and verifies the saved preview renders escaped text rather than executable markup.
+
+### Context
+
+F03-07 needs shop-specific wording without changing the application's fixed status keys or transition graph. Alpha and Beta must be able to use different labels and SMS preferences without leaking across tenants. Future public tracking snapshots public labels at event time, so labels are data, not markup.
+
+### Alternatives considered
+
+- Store labels as HTML. This would turn owner input into an XSS surface.
+- Store the whole status dictionary as JSON in `shop_settings`. The normalized `repair_statuses` rows already provide stable keys, ordering, and future label references.
+- Allow owners to add or rename keys. This would break the fixed transition graph and historical status references.
+- Let owners edit each status on a separate page. A single full-dictionary save is simpler to validate and audit.
+- Skip the settings revision. The counter and public views need a monotonic signal for configuration changes.
+- Render labels with `{!! !!}` to preserve formatting. Labels are plain text and do not need HTML.
+
+### Why this was selected
+
+The normalized status rows keep keys and order under application control while allowing shop-specific display text. Requiring the full dictionary prevents partial saves from silently dropping statuses. Tenant-context writes and RLS keep Alpha/Beta changes separate. Revision and audit make label and SMS changes traceable for the counter and support work.
+
+### Revisit when
+
+- F04 introduces status transitions and public label snapshots.
+- F05 sends collection-ready SMS and needs richer per-shop sender/template settings.
+- Owners need status ordering, activation, or custom transitions.
+- Labels need localization or rich text.
+- The settings page grows enough to split branding, workflow, and staff into separate navigation groups.

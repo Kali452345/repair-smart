@@ -25,6 +25,7 @@ The application tests run against a dedicated PostgreSQL database, `repair_smart
 - `tests/Feature/StaffManagementTest.php` covers front-desk invitation grants, Main-only access, immediate grant revocation, membership deactivation, cross-shop service and database rejection, deactivated-branch redemption rejection, owner-panel staff pages, the invite action, and last-owner protection.
 - `tests/Feature/BranchLifecycleTest.php` covers owner create/rename/deactivate/reactivate, duplicate active names, last-active-branch protection with platform suspension exception, immediate staff access loss, retained grant history, stale inactive-branch writes/selections, owner-panel pages, and the Filament create action under panel tenant context.
 - `tests/Feature/BrandingTest.php` covers name/color revisions, PNG/JPEG/WebP derivatives, public digest serving, wrong-shop/wrong-digest/suspended denial, old-derivative cleanup, SVG/disguised/corrupt/oversized rejection, storage-failure preservation, and the owner settings page/action.
+- `tests/Feature/WorkflowSettingsTest.php` covers label/SMS updates, revision and audit, Alpha/Beta isolation, stable-key/full-dictionary validation, escaped script text, and the owner workflow page/save action.
 - The public landing and `/up` have feature coverage in `tests/Feature/ExampleTest.php`.
 
 Create or refresh the test database and run the checks:
