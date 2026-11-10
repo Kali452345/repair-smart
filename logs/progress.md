@@ -2177,3 +2177,48 @@ Registered the versioned counter JSON route group behind session auth, CSRF, sam
 ### Next AI
 
 Start F05-02. Extend `GET /session` to return the authenticated user identity, current CSRF token, and authorized active shops/branches. Use `ShopAccessResolver` so Main-only users see only Main, multi-shop users see both memberships, and platform-admin status adds no shop access. Keep the payload private and deterministic for branch selection. Update `CounterApiMiddlewareTest` or add a focused session/scope test. Do not add receipts or command handling yet.
+
+## 2026-11-10 F05-02 Add session and scope discovery
+
+### Worked on
+
+Extended the private counter session route with the authenticated staff identity, current CSRF token, and authorized active shop/branch scope. Reused `ShopAccessResolver` so owner and front-desk rules cannot drift from policies or lookup.
+
+### Changed
+
+- `CounterSessionController` now loads enabled memberships for enabled shops and resolves each through `ShopAccessResolver::forShop()`.
+- Owners receive all active branches; front desk receives only active branches with enabled grants.
+- Front desk with no active granted branches is omitted; disabled users receive no shops.
+- Platform administrators without a membership receive no shop scope.
+- Shops sort by name then ID; branches sort by name then ID for deterministic default selection.
+- Response shape: `user` identity, `csrf_token`, and `shops` with `id`, `slug`, `name`, `role`, and `branches`.
+- Added `tests/Feature/CounterSessionScopeTest.php`; updated the middleware session assertion to the nested identity shape.
+- Recorded ADR-035 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter='CounterSessionScopeTest\|CounterApiMiddlewareTest'` | 13 tests, 81 assertions passed |
+| `composer test` | 170 tests, 1091 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
+
+### Verification
+
+- Alpha Main-only desk sees Alpha with `front_desk` role and only Alpha Main.
+- Multi-shop desk sees Alpha and Beta in name order with the matching branch in each.
+- Alpha owner sees Alpha with both active branches in name order (Annex then Main); the inactive branch is excluded.
+- Platform admin has no shop scope even with the platform flag.
+- Disabled membership, disabled grant, and inactive-branch grant users see no shops.
+- The CSRF token matches the session token.
+- Session responses remain private no-store with `nosniff`.
+
+### Remaining
+
+- F05-03 immutable operation receipts is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F05-03. Add the immutable operation receipt table with a unique scope (`shop_id`, `branch_id`, `op_id`), canonical command digest, actor, command type, repair linkage, deterministic success projection, and timestamps. Implement a canonicalizer that recursively sorts object keys and normalizes property ordering so equivalent payloads produce the same digest. Resolve an exact replay before checking mutable repair state, but still re-verify current authorization. Reject reused operation IDs with a changed digest/actor/branch as `OP_ID_REUSED` and preserve the original receipt. Prove equivalent ordering matches, changed payload/actor/branch mismatch is rejected, and the original receipt stays intact. Do not wire intake/status commands yet; F05-04 and F05-05 own that.

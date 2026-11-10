@@ -123,8 +123,8 @@ class CounterApiMiddlewareTest extends TestCase
                 'Origin' => $this->origin(),
             ])
             ->assertOk()
-            ->assertJsonPath('user_id', $owner->id)
-            ->assertJsonStructure(['user_id', 'csrf_token']);
+            ->assertJsonPath('user.id', $owner->id)
+            ->assertJsonStructure(['user' => ['id', 'name', 'is_platform_admin'], 'csrf_token', 'shops']);
 
         $this->actingAs($owner)
             ->postJson('/api/counter/v1/commands', [], [

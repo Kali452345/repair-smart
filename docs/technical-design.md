@@ -138,6 +138,8 @@ F04-06 adds `RepairLookup` for owner and branch-scoped staff search with capped,
 
 F05-01 registers `/api/counter/v1` behind the `counter` middleware group: request ID, private no-store headers, explicit JSON acceptance, 8 KiB command limit, same-origin verification, web session/CSRF, and auth. Counter exceptions use the bounded JSON error envelope. Only `/session` (identity and CSRF token) and a `501` command placeholder exist at this checkpoint; F05-02 onward adds scope, receipts, commands, deltas, and detail routes.
 
+F05-02 extends `/session` with enabled shop memberships and authorized active branches. Owners see all active branches, front desk sees only enabled active grants, empty front-desk scopes are omitted, and the platform flag alone adds no shop access. Shops/branches are ordered by name then ID for deterministic client selection.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.
@@ -171,7 +173,7 @@ All counter JSON routes use Laravel's web session and CSRF middleware, explicit 
 
 | Endpoint relative to `/api/counter/v1` | Request and response |
 |---|---|
-| `GET /session` | Verify session, return own user ID, CSRF token for the current session, and authorized shops and branch choices. Regenerate the token after login. Keep the token in memory. |
+| `GET /session` | Verify session, return own user identity, CSRF token for the current session, and authorized shops and branch choices. Regenerate the token after login. Keep the token in memory. `F05-02` sorts shops and branches by name then ID for a deterministic default. |
 | `GET /shops/{slug}/branches/{branchId}/bootstrap` | Return user, shop and branch IDs, branch name, settings revision and public brand projection, status dictionary, allowed transitions, latest branch cursor, recent working set, server time and offline lease expiry. |
 | `GET /shops/{slug}/branches/{branchId}/changes?after={cursor}` | Authorize and return up to 50 ordered items, next cursor, whether more remain, current settings revision and lease renewal for an authenticated session. Return an empty page when there is no delta. |
 | `GET /shops/{slug}/branches/{branchId}/config` | Return current status labels and branding when the client observes a settings revision change. |

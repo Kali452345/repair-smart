@@ -1303,3 +1303,65 @@ The middleware group makes transport safety a single boundary that later endpoin
 - F05-08 exercises the full HTTP contract including lost responses.
 - The counter runs on a different trusted origin or reverse proxy and needs an explicit allowed-origin list.
 - Command bodies need a different limit or streaming upload.
+
+## ADR-035 - Private counter session scope discovery
+
+### Decision
+
+Extend `GET /api/counter/v1/session` to return:
+
+```json
+{
+  "user": { "id": 1, "name": "Alpha Owner", "is_platform_admin": false },
+  "csrf_token": "...",
+  "shops": [
+    {
+      "id": "<uuid>",
+      "slug": "alpha-repairs",
+      "name": "Alpha Repairs",
+      "role": "owner",
+      "branches": [
+        { "id": "<uuid>", "name": "Alpha Annex" },
+        { "id": "<uuid>", "name": "Alpha Main" }
+      ]
+    }
+  ]
+}
+```
+
+Rules:
+
+- Require an enabled user; disabled users receive an empty shop list.
+- Load enabled memberships whose shop is enabled through the directory tables.
+- Resolve each shop with `ShopAccessResolver::forShop()`, so owner/front-desk branch rules and active grants are not duplicated.
+- Owners receive all active branches; front desk receives only active branches with enabled grants.
+- A front-desk membership with no active granted branches is omitted.
+- A platform administrator without a shop membership receives `shops: []`.
+- Sort shops by name then ID and branches by name then ID. The first branch of the first shop is the deterministic default for a fresh client; the client may remember an explicit selection.
+- Return only staff identity and scope labels; do not include customer data, repair data, emails, or platform-only settings.
+- Keep the response under the counter middleware's private no-store and request-ID headers.
+
+### Context
+
+The counter needs one authenticated call that tells it which shop and branch scopes the server currently authorizes. The existing `getTenants()` method is owner-only because it drives Filament tenancy; the counter also serves front-desk staff. The response must not become an alternate authorization path or expose shops the user cannot operate.
+
+### Alternatives considered
+
+- Reuse `User::getTenants()`. It intentionally returns only owner shops and cannot represent Main-only front desk.
+- Return every shop membership with grants unresolved. The client would have to infer branch access and could display unauthorized branches.
+- Put shop/branch IDs in client storage and trust them later. The server must re-resolve authorization for every request.
+- Return customer counts or pending work. The session payload should stay small and scope-only.
+- Sort by creation time. Name/ID ordering is stable across devices and easier for the client's default selection.
+- Include the user's email. The counter UI needs a display name; email is unnecessary.
+
+### Why this was selected
+
+The endpoint reuses the same resolver as policies and the counter's later lookups, so owner/front-desk rules cannot drift. Deterministic ordering gives the client a stable default without hiding the full authorized set. Omitting platform-only access preserves the separation established in Phase 02 and keeps the payload free of tenant data.
+
+### Revisit when
+
+- F05-06 adds bootstrap/lease data that may extend the session or scope payload.
+- The counter needs multiple branches selected by default or remembers a device-local choice.
+- Front desk needs branch-independent directory access.
+- Shop branding or configuration revision belongs in the session response.
+- The pilot needs an explicit shop-switching endpoint.
