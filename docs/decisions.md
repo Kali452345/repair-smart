@@ -1147,3 +1147,55 @@ The branch row lock serializes number allocation within a shop branch, while the
 - Intake needs bulk/offline conflict handling.
 - Branch display numbers need a different concurrency mechanism or gap policy.
 - Customer/device creation moves to a separate service with its own audit requirements.
+
+## ADR-032 - Version-checked repair status transitions
+
+### Decision
+
+Use `App\Repairs\RepairStatusTransitions` for the canonical launch graph:
+
+- `received` -> `diagnosing`, `in_progress`, `unrepairable`
+- `diagnosing` -> `awaiting_parts`, `in_progress`, `unrepairable`
+- `awaiting_parts` -> `in_progress`, `unrepairable`
+- `in_progress` -> `awaiting_parts`, `testing`, `unrepairable`
+- `testing` -> `in_progress`, `ready`, `unrepairable`
+- `ready` -> `collected`, `in_progress`
+- `unrepairable` -> `collected`, `diagnosing`
+- `collected` -> terminal
+
+Use `App\Repairs\ChangeRepairStatus` to change a repair:
+
+- Require a positive expected version.
+- Reject disabled shops and inactive branches.
+- Lock the branch row first, then lock the repair row.
+- Raise `RepairVersionConflictException` with the current version and status when the expected version is stale.
+- Reject same-status writes, disallowed pairs, terminal transitions, and inactive target statuses.
+- Increment the repair version once, update the status key, write an immutable event with the target public-label snapshot, and audit in one tenant transaction.
+- Return the updated repair and event.
+
+### Context
+
+F04-05 needs a server-side transition contract before the counter API exists. Two devices can edit the same repair; a stale expected version must not silently overwrite the newer state. Public labels can change later, so each accepted event must retain the label shown at that time.
+
+### Alternatives considered
+
+- Let the client decide the next status. A stale or malicious client could skip workflow rules.
+- Check only the current status, not the version. Two concurrent writes could both pass and the last one would overwrite the other.
+- Increment the version without a row lock. Concurrent writes can race.
+- Write the event or audit after commit. A failure would leave the repair and history inconsistent.
+- Allow same-status writes. They create noise and can trigger duplicate notifications later.
+- Update historical event labels when the dictionary changes. This rewrites public history.
+- Encode transitions only in the UI. Server-side replay and direct SQL would bypass them.
+
+### Why this was selected
+
+The graph keeps the launch workflow fixed while owners can edit labels. Branch-then-repair locking matches the future counter transaction rules. The version conflict carries enough context for F05 to return `409 VERSION_CONFLICT`. The event snapshot and audit share the repair transaction, so the timeline cannot disagree with the current status.
+
+### Revisit when
+
+- F04-06 adds restricted lookup; it must not expose out-of-branch repairs.
+- F04-07 tests historical labels and atomicity across failures.
+- F05 maps conflict exceptions to the counter API and adds operation receipts.
+- F06 adds collection SMS intent to the accepted transition.
+- Owners need custom transitions or status activation.
+- Repairs need undo/correction flows.
