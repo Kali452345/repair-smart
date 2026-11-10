@@ -44,6 +44,12 @@ composer test
 composer lint
 ```
 
+Create the first platform administrator when needed. The command refuses if one already exists and does not seed a password:
+
+```shell
+php artisan platform:create-admin admin@example.test --name="Platform Admin"
+```
+
 The runtime connection is the application default. Migrations use the separate migrator connection. Tests force the isolated `repair_smart_test` database. GitHub Actions is not a current gate while the billing issue is unresolved; the local commands above are the verification path.
 
 ## Project documentation

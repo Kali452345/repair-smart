@@ -46,6 +46,8 @@ Use forward-compatible migrations and bounded releases. Keep the counter API at 
 | `GET /s/{shopSlug}/logo/{digest}` | Public sanitized logo derivative for that shop and current digest. Content-versioned. |
 | `GET /login` and `POST /login` | Session sign-in, CSRF, rate limiting and session rotation. Return only to approved same-origin routes. |
 | `POST /logout` | Invalidate the session and rotate CSRF. Counter first resolves or locks pending records per section 8. |
+
+F02-05 provides these with Fortify session authentication: sign-in and logout, five-per-minute sign-in throttling, session regeneration, secure production cookies, password reset through the configured mailer, and same-origin intended redirects. Open staff registration is disabled. `/account` is the temporary authenticated landing until F03 adds the platform and shop panels. First platform administrators are created with `php artisan platform:create-admin`; no seeded production password exists.
 | `GET /invite/{token}` and `POST /invite/{token}` | Render and redeem a time-limited invitation after explicit submission. GET does not consume the token. |
 | `/platform` | Platform admin panel for provisioning, activation and platform operations. |
 | `/shop/{shopSlug}/admin` | Owner admin panel scoped to the selected shop. |

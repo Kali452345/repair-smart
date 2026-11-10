@@ -500,3 +500,46 @@ The resolver centralizes the directory rules and enters tenant context only for 
 - A user needs per-branch roles beyond owner and front desk.
 - The directory lookup needs a security-definer function or RLS on the directory tables.
 - Route model binding needs a slug-to-shop resolution different from the service.
+
+## ADR-019 - Fortify session authentication with disabled open registration
+
+### Decision
+
+Use Laravel Fortify 1.42.0 for session authentication and password reset:
+
+- Keep the `web` session guard and the `users` Eloquent provider.
+- Enable only Fortify's password-reset feature. Registration, profile updates, password updates, two-factor authentication, passkeys, and email verification remain disabled.
+- Authenticate through a custom `Fortify::authenticateUsing` closure that lowercases the email, requires `users.enabled`, and verifies the password hash.
+- Throttle sign-in attempts to five per minute per normalized email and IP address.
+- Use Fortify's session regeneration and logout behavior; append an `EnsureUserIsEnabled` middleware to the `web` group so a disabled user's existing session is invalidated.
+- Bind a custom `LoginResponse` that accepts only a relative path or the current scheme/host origin for `url.intended`, and otherwise falls back to `fortify.home`.
+- Set `fortify.home` to `/account`, a temporary authenticated landing with a sign-out action. F03 replaces it with role-aware panel entry.
+- Default session cookies to secure when `APP_ENV=production`, while keeping local HTTP development usable.
+- Create the first platform administrator with `php artisan platform:create-admin`; refuse when a platform administrator already exists and never seed a password.
+
+### Context
+
+F02-05 needs a secure session authentication baseline before shop and platform panels exist. The application has no starter kit, no registration flow, and staff accounts are provisioned by invitation or operators. The platform administrator must not receive tenant data access from the platform flag. The launch scope also needs password reset through the configured transactional mailer and protection against open redirects.
+
+### Alternatives considered
+
+- Build authentication controllers manually. This adds repeated session, throttling, reset, and response code without a maintained package.
+- Use a Laravel starter kit. This adds a full frontend and registration/profile surface that conflicts with the disabled-registration design.
+- Enable Fortify registration. This would let anyone create a staff identity without a shop membership and violates the invitation model.
+- Use Fortify's default login response only. `redirect()->intended()` is normally same-origin, but the custom response explicitly rejects external session values and makes the rule testable.
+- Seed a platform administrator with a fixed password. This leaks a known credential and makes production setup unsafe.
+- Create the first administrator through a database seeder. This runs in environments where it should not and has no interactive guard.
+- Require secure cookies in every environment. Local HTTP development and tests would break; production defaults to secure and can be overridden explicitly.
+
+### Why this was selected
+
+Fortify provides maintained session authentication, throttling, password reset, and response contracts with a small application surface. Disabling registration and optional features matches the staff-provisioning model. The custom authentication closure enforces the `enabled` flag at the credential boundary, while the middleware handles revocation after sign-in. The guarded command keeps the first administrator bootstrap explicit and passwordless in source control.
+
+### Revisit when
+
+- F03 adds role-aware login destinations or platform/shop panels.
+- F02-06 adds fixture sign-in helpers or tests that need a shared authentication setup.
+- Staff invitations replace the CLI as the normal owner onboarding path.
+- Password policy, email verification, two-factor authentication, or passkeys become launch requirements.
+- A production reverse proxy changes cookie or origin detection.
+- The owner chooses a different authentication package or external identity provider.

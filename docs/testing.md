@@ -14,6 +14,8 @@ The application tests run against a dedicated PostgreSQL database, `repair_smart
 - `tests/Feature/PostgresConnectionTest.php` asserts the PostgreSQL driver, test database name, a successful query, and PostgreSQL 18.6.
 - `tests/Feature/BranchRowLevelSecurityTest.php` asserts forced branch RLS, the runtime role's lack of ownership and `BYPASSRLS`, empty or missing context, alternate-shop reads, and cross-shop inserts and updates.
 - `tests/Feature/ShopAccessTest.php` covers owner and front-desk directory resolution, branch-scoped policies, disabled membership, user, shop, grant, and branch cases, and platform-admin denial without membership.
+- `tests/Feature/AuthenticationTest.php` covers sign-in, session regeneration, throttling, logout invalidation, disabled-user session cleanup, same-origin intended redirects, registration denial, password-reset mail, and password reset with a token.
+- `tests/Feature/PlatformAdminCommandTest.php` covers the prompted and generated first-admin bootstrap, the existing-admin guard, and duplicate-email refusal.
 - The public landing and `/up` have feature coverage in `tests/Feature/ExampleTest.php`.
 
 Create or refresh the test database and run the checks:

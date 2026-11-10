@@ -20,6 +20,7 @@ This document records the exact supported versions, sources, and installation me
 | Composer | 2.11.2 | Installed and verified 2026-11-10; platform pinned to PHP 8.4.27 |
 | Laravel framework | 13.42.0 | Scaffolded and locked 2026-11-10; F01-02 verifies environment |
 | Laravel skeleton | 13.11.0 | Applied at F01-01 |
+| Laravel Fortify | 1.42.0 | Installed 2026-11-10; supports Illuminate 13; registration/two-factor/passkeys features disabled |
 | Filament | 5.11.2 | Dry-run resolution OK 2026-11-10; final lockfile pending F01-02 |
 | Node.js | 24.22.2 | Installed and verified; pinned by `.nvmrc` |
 | npm | 11.19.1 | Installed with Node 24.22.2; pinned by `packageManager`; app lockfile generated |
@@ -44,6 +45,7 @@ TypeScript, Vitest, and Playwright are intentionally not pinned in F00-02. F07-0
 
 - **2026-11-10:** F01-01 generated the official `laravel/laravel` 13.11.0 skeleton. Its `laravel/framework: ^13.17` constraint resolved to **v13.42.0**, replacing the F00-02 pin of v13.40.0. This is a same-minor patch update; the skeleton lockfile and Composer install completed successfully.
 - **2026-11-10:** F01-02 set the Composer platform to PHP 8.4.27, generated `package-lock.json`, pinned Node 24.22.2 in `.nvmrc`, and pinned npm 11.19.1 in `packageManager`. The resolved versions match the baseline: Vite 8.3.7, `laravel-vite-plugin` 3.2.1, Tailwind CSS 4.3.5, and `@tailwindcss/vite` 4.3.5.
+- **2026-11-10:** F02-05 installed `laravel/fortify` v1.42.0 for session authentication and password reset. Fortify's registration, profile, two-factor, and passkey features and their generated migrations were removed; only password reset remains enabled.
 
 ## Compatibility evidence
 
@@ -52,6 +54,7 @@ TypeScript, Vitest, and Playwright are intentionally not pinned in F00-02. F07-0
 - Filament 5 documentation requires Tailwind CSS 4.1 or newer. Tailwind CSS 4.3.5 satisfies that requirement.
 - Vite 8.3.7 declares Node engines `^20.19.0 || >=22.12.0`. Node 24.22.2 satisfies that range. `laravel-vite-plugin` 3.2.1 declares the same Node range and peer-depends on `vite ^8.0.0`. `@tailwindcss/vite` 4.3.5 peer-supports Vite 5.2 through 8.
 - Laravel supports PostgreSQL 10.0 and newer. PostgreSQL 18.6 is supported by PostgreSQL until 2030-11-14.
+- Laravel Fortify 1.42.0 requires PHP 8.2 or newer and supports Illuminate 11/12/13. The project uses it for session sign-in and password reset only; registration, profile updates, two-factor authentication, and passkeys remain disabled.
 - Node 24.22.2 is the current Node 24 LTS patch. Node 24 became Maintenance LTS on 2026-10-20 and reaches end of life on 2028-04-30. Node 26.13.0 is the current Active LTS, but the project baseline names Node 24; changing that needs a recorded decision.
 - PHP 8.4 remains in active support until 2026-12-31 and receives security fixes until 2028-12-31. PHP 8.4.27 is the current patch, released 2026-10-21. PHP 8.5 is supported by Laravel 13 but is outside the documented baseline; changing it needs a recorded decision.
 

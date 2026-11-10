@@ -219,6 +219,24 @@ The PHP baseline is pinned in `composer.json` at platform `8.4.27` and `php: ^8.
 
 The Composer `setup` script installs dependencies, creates `.env` if missing, generates the key, and builds assets. It intentionally does not run migrations because those require the separate migrator role. Use the migration steps below.
 
+## Staff authentication
+
+Fortify supplies the session authentication routes:
+
+- `GET /login` and `POST /login` for staff sign-in.
+- `POST /logout` for sign-out.
+- `GET /forgot-password` and `POST /forgot-password` for reset links.
+- `GET /reset-password/{token}` and `POST /reset-password` for the reset form.
+- `GET /account` is the temporary authenticated landing until F03 adds the platform and shop panels.
+
+Open staff registration is disabled. Create the first platform administrator with the guarded command. It refuses when a platform administrator already exists and never seeds a password:
+
+```shell
+php artisan platform:create-admin admin@example.test --name="Platform Admin"
+```
+
+The command prompts for a password twice. To generate one instead, pass `--generate-password` and store the printed value securely; it is shown once. Password reset mail uses the configured mailer, which is the log driver locally.
+
 ## Public web entry
 
 - `GET /` renders `resources/views/public/home.blade.php`.
