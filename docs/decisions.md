@@ -46,3 +46,7 @@ Use a public tracking token for a restricted timeline and SMS on confirmed intak
 | Multiple live branches at launch | Tests cross-branch reporting and varying network conditions sooner. | More staff training and support while the basic workflow is still being proven. |
 
 Recommend one live branch with front desk and owner. Validate two branches and two shops in staging. Introduce one limited technician login if delayed handoffs affect tracking. Provision new shops through a platform administrator for the pilot and let the owner configure branding. Decide on self-service shop signup after pilot feedback.
+
+## ADR-006 Detailed implementation baseline
+
+Use the [technical design](technical-design.md) for launch contracts and the [phased implementation plan](phased-implementation-plan.md) for task order and checks. The design specifies pilot defaults for the 24-hour offline lease, bounded branch working set, 200 KB core asset and 10 KB typical action budgets, and user-approved release activation. These values require measured verification. Hubtel is the first SMS candidate and remains conditional on an approved sender and a real test send. Hosting selection and production credentials are launch inputs.

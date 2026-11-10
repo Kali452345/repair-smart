@@ -1,5 +1,7 @@
 # Repair Smart Architecture
 
+The [technical design](technical-design.md) defines the implementation contracts. Use the [phased implementation plan](phased-implementation-plan.md) for task order and verification.
+
 ## Application and interfaces
 
 Use one Laravel application. Laravel owns authenticated actions, validation, policies, status transitions, audit events, tracking, and message delivery. PostgreSQL is the source of truth. Keep a shop, branch, user membership, customer, device, repair, status event, and notification delivery as separate records. A device can return for many repairs.

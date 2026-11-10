@@ -62,7 +62,7 @@ Before changing code, every AI must:
 
 1. Read `AGENTS.md` completely or at least all sections relevant to the task.
 2. Read `CLAUDE.md` when using Claude or Claude-compatible tooling.
-3. Read `PROJECT_BRIEF.md`.
+3. Read `PROJECT_BRIEF.md`, the assigned task in `docs/phased-implementation-plan.md`, and the applicable section of `docs/technical-design.md`.
 4. Inspect the current Git branch and working tree.
 5. Inspect recent commits when the repository has Git history.
 6. Read `logs/handoff.md`.
@@ -106,6 +106,8 @@ Maintain this structure as the project grows:
 ```text
 docs/
   architecture.md
+  technical-design.md
+  phased-implementation-plan.md
   decisions.md
   security.md
   testing.md
@@ -300,7 +302,7 @@ Planning and repository setup. See the project brief and handoff for the launch 
 
 ### In Progress
 
-- Project implementation planning.
+- Technical design and phased plan are ready. Start at F00-01 and follow each phase gate.
 
 ### Not Yet Implemented
 

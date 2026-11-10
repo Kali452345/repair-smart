@@ -1,0 +1,279 @@
+# Repair Smart Technical Design
+
+Status **implementation baseline**
+
+Companion [Phased implementation plan](phased-implementation-plan.md)
+
+## 1 Product scope and defaults
+
+| Topic | Launch decision |
+|---|---|
+| Customer outcome | Follow one repair on a branded page by opening an SMS or staff-shared tracking link. The link works on a borrowed browser. |
+| Staff outcome | Create a customer and device intake and advance a repair at the counter, including when the internet drops after initial setup. |
+| Shop outcome | Platform staff provision independent shops. Owners configure branding, staff, branches and status labels in their own shop. |
+| Pilot | One live ProFix Tech branch with a front-desk account and an owner account. Two shops and two branches are mandatory in staging. Introduce technician-specific access only after the counter workflow proves the need. |
+| Public tracking | Public status label and public status timeline only. Opening the link online fetches the latest accepted change. Update on explicit refresh and when the page returns to focus, with a short cooldown. |
+| SMS | Queue an intake confirmation and, when enabled, the first ready-for-collection message for a repair. Capture SMS preference at intake. SMS is an MVP launch gate. |
+| Initial language and timezone | English UI, Africa/Accra display timezone and Ghana phone number defaults. Persist timestamps as UTC and send ISO 8601 UTC. |
+| Mobile | Every launch workflow usable at 360 px. Use installable counter PWA for staff and lightweight public HTML for guests. |
+| Later | WhatsApp, printed slips and customer sign-in, broader technician features, quotes, payment, inventory, booking, warranty, reporting and SaaS billing. See [Future Optimization](future-optimization.md). |
+
+This design expands the [brief](../PROJECT_BRIEF.md) and [decisions](decisions.md). Treat the numerical limits below as pilot engineering defaults. Change a limit with a documented reason and an acceptance test. The deployment domain, SMS credentials and approved sender IDs, transactional email credentials, and actual pilot accounts are external inputs. Fixture values support development and staging.
+
+## 2 Runtime and code boundaries
+
+| Layer | Baseline and responsibility |
+|---|---|
+| Backend | PHP 8.4 with Laravel 13. Laravel owns business rules, authorization, validation, transactions, audit, session auth, queue scheduling and server-side HTML. Verify supported patch versions and dependency resolution at task F00-02. |
+| Database | PostgreSQL 18 with separate migration and runtime credentials. Use PostgreSQL in local development, CI and staging for consistent row security and concurrency behavior. |
+| Public surface | Blade, Tailwind, and a small enhancement for refresh. Guest tracking works as an HTML request without JavaScript. Build public assets separately from Filament and the counter. |
+| Counter | TypeScript, Vite, Tailwind, native browser APIs, IndexedDB and a service worker. Use one app shell and small view modules. Use native form controls where they cover the interaction. |
+| Admin | Filament 5 for online platform and shop panels. Use Laravel actions and policies for mutations. Keep admin JS and styles out of the counter precache manifest. |
+| Build and tests | Node 24 LTS, npm lockfile, Composer lockfile, Laravel PHPUnit feature tests, Vitest for counter logic and Playwright for browser acceptance. Pin exact toolchain patches after resolving the dependency set. |
+| Operations | One web application, one PostgreSQL database, one database queue worker and one scheduler at pilot scale. Use an S3-compatible private object disk for logos in production. Serve only sanitized public logo derivatives via an application route or an equivalently controlled asset origin. |
+
+Prefer the Laravel project's normal entry points. Place server-side actions in `app/Actions` by concern, request validation in `app/Http/Requests`, resource serialization in `app/Http/Resources`, and permissions in `app/Policies`. Place tenant transaction setup and context in `app/Tenancy`. Put the counter entry and modules under `resources/counter`, Blade under `resources/views`, and queue jobs under `app/Jobs`. Add `routes/counter.php` for session-backed counter JSON. Route controllers and Filament actions call the same domain actions. Browser rules provide fast feedback and server rules decide outcomes.
+
+Use forward-compatible migrations and bounded releases. Keep the counter API at `v1` through the pilot. Pin build assets by content hash. Deploy changes in an order that supports the current and prior client, including offline commands queued by an older version.
+
+## 3 Routes and permissions
+
+| Route or surface | Access and intent |
+|---|---|
+| `GET /` | Public product entry or default shop directory-free landing. Provide a sign-in link. |
+| `GET /s/{shopSlug}` | Branded public shop entry. Keep the slug immutable after provisioning for stable links. |
+| `GET /s/{shopSlug}/t/{token}` | Public bearer link to one repair. Lookup by slug and token digest. Apply public throttling and privacy headers. |
+| `GET /s/{shopSlug}/logo/{digest}` | Public sanitized logo derivative for that shop and current digest. Content-versioned. |
+| `GET /login` and `POST /login` | Session sign-in, CSRF, rate limiting and session rotation. Return only to approved same-origin routes. |
+| `POST /logout` | Invalidate the session and rotate CSRF. Counter first resolves or locks pending records per section 8. |
+| `GET /invite/{token}` and `POST /invite/{token}` | Render and redeem a time-limited invitation after explicit submission. GET does not consume the token. |
+| `/platform` | Platform admin panel for provisioning, activation and platform operations. |
+| `/shop/{shopSlug}/admin` | Owner admin panel scoped to the selected shop. |
+| `/counter/` | Generic cacheable shell, independent of staff identity and shop. Open a branch after online bootstrap. |
+| `/counter/sw.js` and `/counter/release.json` | Same-origin worker and lightweight release metadata. Never include staff data. |
+| `/api/counter/v1/*` | Same-origin session cookies, CSRF on writes, live authorization, and private JSON. Described in section 7. |
+| `GET /up` | Minimal liveness check. Use separate internal readiness checks for database and worker health. |
+
+| Action | Platform admin | Shop owner | Front desk |
+|---|---|---|---|
+| Provision or suspend a shop | Yes, audited | No | No |
+| Edit shop branding, branches or workflow labels | No by default | Own shop | No |
+| Invite or revoke staff and grant branch access | Initial owner invite only | Own shop | No |
+| See operational repairs and customer data | No through platform role alone | Own shop and its branches | Assigned branches only |
+| Register intake and update status | Only with separate valid shop membership | Own shop | Assigned branches only |
+| Review SMS status | Sanitized operational metrics only | Own shop | Relevant jobs in assigned branches |
+| Resolve sync conflicts | Only with separate valid shop membership | Own shop | Assigned branches only |
+
+Do not infer access from a selected shop or branch in the UI. Every panel route, action, resource lookup, session change, queue job, and media path resolves its own scope. An authenticated user can have memberships in more than one shop. Shop switching is explicit. Platform admin is a separate privilege and conveys no tenant data access.
+
+## 4 Tenant context and security boundaries
+
+1. Resolve a staff identity from the session. Query the narrow access directory with that user's ID and requested shop slug. Check active shop, active membership and active branch grant. For owners, enumerate active branches in the authorized shop. For guests, resolve only the active public shop directory entry by exact slug. Verify branch, role and job action independently of RLS.
+2. Use one Laravel-managed PostgreSQL transaction for tenant-owned reads and writes. Set `app.shop_id` via a parameterized transaction-local `set_config` call before tenant queries. Use the same connection for the whole operation. Restore or clear request-level scope in a `finally` path. Never set a tenant as connection-wide state.
+3. Apply `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` to tenant-owned relations. Use shop equality in both `USING` and `WITH CHECK` and treat a missing or empty setting as null. The runtime role is neither table owner nor superuser and lacks `BYPASSRLS`. Bootstrap identity and public shop resolution deliberately use the narrow directory tables with explicit predicates. They expose no customer, repair or credential payload.
+4. Queue jobs carry only trusted shop and work identifiers from an internal producer. Job execution establishes tenant context anew. Worker work discovery sees shop and outbox IDs and operational timing only. HTTP requests never use an elevated migration or queue-maintenance connection.
+5. Use shop-matching composite foreign keys to block a repair referencing another tenant's customer, device, branch or status. Constrain the device to the selected customer as well. Resolve membership grants from the directory and active branch state inside tenant context. Include the branch in repair-scoped child relations and indexes where it supports safe lookup. RLS is the shop boundary. Laravel policy and scoped queries enforce branch and role access.
+6. Suppress tracking tokens, customer phones, names, complaints, invitation codes, CSRF tokens, and provider secrets in infrastructure access logs, error reports and analytics. Configure route-template logging at the ingress. Use HTTPS, secure HTTP-only session cookies, CSRF and rate-limited sign-in. Store no device passcodes.
+7. Revoke staff by disabling the membership or branch grant. A revoked user fails online authorization immediately. A device already offline can retain permitted data until its lease expires or it reconnects. Document device lock, browser profile and lost-device procedures. Test on two staff identities and two tenants before pilot.
+8. Launch intake is text-only. A public logo upload is limited to JPEG, PNG or WebP, checked by image decoding, and capped at 2 MiB source and 2,048 px per dimension. Re-encode a derivative at up to 256 px per dimension and 32 KiB, strip metadata and reject failure. Use the new digest only after storage succeeds. Retire orphaned files separately. Keep original uploads off public paths.
+
+## 5 Data model and constraints
+
+Use application-generated UUIDs for shop and business records and client-generated UUIDs for counter operation and repair IDs. Enforce uniqueness and foreign keys in PostgreSQL. Framework user IDs may keep Laravel defaults. Expose versions and counters as integers where bounded. Encode 64-bit cursor numbers as decimal strings in JSON. Do not expose database sequence keys as credentials.
+
+| Relation | Required shape and invariants |
+|---|---|
+| `users` | Laravel identity, normalized unique email, password hash, platform role flag and enabled state. Owner and staff are membership roles. |
+| `shops` | ID, immutable unique lowercase slug matching `[a-z0-9]+(-[a-z0-9]+)*` up to 40 characters, display name up to 80, enabled state. Narrow public and auth directory. |
+| `shop_memberships` | Unique shop and user, enum role `owner` or `front_desk`, enabled state and timestamps. Narrow authorization directory. Block removing the last active owner through ordinary admin actions. |
+| `membership_branch_grants` | Unique membership and branch, shop-matching references. Front desk needs an active grant. Owners get all active branches in their shop. |
+| `shop_invitations` | Shop, role, target normalized email, authorized grant list, digest of a random token, expiry, used or revoked time, creator. One-time redeem transaction. Existing user must authenticate as that email. Default expiry 48 hours. No token in logs. |
+| `shop_settings` | One row per shop. Brand display fields, approved color, logo digest and path, default collection SMS flag, monotonic revision. Store approved sender configuration server-side. |
+| `branches` | ID, shop, name, active flag, next display number and branch change cursor. Unique active identifier within a shop. Deactivate to retain history. |
+| `repair_statuses` | Unique shop and stable key, staff label, public label, order, active flag. Use fixed launch transitions. Preserve keys and historical public labels. |
+| `customers` | ID, shop, customer name, optional normalized phone, timestamps. Names up to 80 characters. Phone is a contact field and can be shared. |
+| `devices` | ID, shop, customer ID, device type, make, model and optional lock state. Device history attaches to this record when a verified existing device is chosen. |
+| `repairs` | Client UUID, shop, branch, customer, device, branch display reference, complaint, optional condition note, status key, version, SMS preference and recipient snapshot, created and updated timestamps. Unique branch and display number. Version starts at 1. |
+| `repair_status_events` | ID, shop, branch, repair, repair version, from and to status, public label snapshot, actor, server time. Unique repair and version. Intake creates the first event. |
+| `tracking_access` | One active token per repair. Keep SHA-256 token digest for public lookup and encrypted token for authorized sharing and SMS. Include shop, branch, rotation and revocation timestamps. |
+| `counter_operations` | Shop, branch, actor, operation UUID, normalized command hash, accepted operation type, repair ID, resulting version and acceptance timestamp. Unique shop and operation UUID. Store minimal receipt fields. |
+| `branch_changes` | Shop, branch, monotonic branch sequence, repair ID, event kind and server timestamp. Unique branch and sequence. Retain 30 days for pilot. Use no customer text in this change index. |
+| `sms_outbox` | Shop, branch, repair, event key, state, attempts, next due time, provider message ID, send lease, recipient and message data protected server-side, error classification and timestamps. Unique repair and event key. |
+| `sms_work_index` | Work discovery relation with shop ID, outbox ID and due time only. Restrict enumeration to internal scheduler work. Use same transaction as the outbox state change. |
+| `audit_events` | Shop where applicable, branch where applicable, actor, action, target type and ID, safe changed field names or summaries, request ID, server time. Audit membership, branding, branch, status, token rotation and provider configuration. |
+
+Add keys for `(shop_id,id)` and scoped references where used. Index active repair list by shop, branch, update time and ID, changes by branch and sequence, public lookup by shop and digest, outbox eligibility by state and due time, and customer contact search by shop and normalized phone where authorized. Add immutable actor and timestamp facts to accepted repair changes. Use foreign-key restrict or deactivation for historical data and document recovery and deletion procedures before real customer use.
+
+### Intake fields and data decisions
+
+- The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.
+- The user chooses `New customer` or picks a known authorized customer by ID. The same phone number can belong to multiple customers. Present candidate matches online and require an explicit selection. Offline intake permits a new customer entry or an eligible locally available choice. Keep customer search branch-constrained for front desk and expose only the minimum fields needed to select. Never auto-merge customers.
+- Allow optional existing device selection only if it belongs to the selected customer and is visible to the actor. Otherwise create a device for that intake. Client UI labels indicate when an offline choice may require review at sync.
+- Display reference uses a server-issued branch counter, for example `RS-000123`. Include branch name in staff screens and keep reference uniqueness within branch. While pending show a local reference derived from the repair UUID. Display references are separate from public tokens.
+- The server commits customer, device, repair, initial status, token, receipt, change sequence, audit and SMS intent atomically. A rolled-back intake leaves no partial customer, SMS or tracking record.
+
+## 6 Repair workflow and tracking
+
+| Status key | Default label | Allowed next keys |
+|---|---|---|
+| `received` | Received | `diagnosing`, `in_progress`, `unrepairable` |
+| `diagnosing` | Under Diagnosis | `awaiting_parts`, `in_progress`, `unrepairable` |
+| `awaiting_parts` | Awaiting Parts | `in_progress`, `unrepairable` |
+| `in_progress` | In Progress | `awaiting_parts`, `testing`, `unrepairable` |
+| `testing` | Testing | `in_progress`, `ready`, `unrepairable` |
+| `ready` | Ready for Collection | `collected`, `in_progress` |
+| `unrepairable` | Unrepairable | `collected`, `diagnosing` |
+| `collected` | Collected | Terminal |
+
+Owners may configure staff and public labels per status at launch. Keep the stable key and transition graph controlled by the app until custom transition editing is designed. Prevent repeat same-status writes. A return to `ready` does not create a second collection SMS for the same repair. Commit audit, public event, branch change and any SMS intent together. Server commit time and repair version order the public timeline. A public event label is snapshotted when accepted so later label changes do not rewrite past events.
+
+Generate a 24-byte cryptographically random token and encode as unpadded base64url. Only current tokens match. Give owners an audited rotation action for a compromised link and make the old URL fail. Render tracking with `Cache-Control: private, no-store`, `Referrer-Policy: no-referrer` and a no-index directive. Use trusted configured origin to build links. Apply the same generic not-found treatment for missing shop, suspended shop, malformed or unknown token and revoked token. Initial tracking limits are 30 requests per minute per IP per shop with a bounded global rate limit. Use local-only assets and keep tokens out of third-party analytics and outbound referers.
+
+Project only shop display branding, current public label, public event label and event time. Use current event snapshot for the current status and timestamp. Omit customer name, phone, serial, complaint, employee identity, internal notes, money and private images. A successful status change is visible on next refresh. There is no websocket or periodic polling requirement for the public page.
+
+## 7 Counter API contract
+
+All counter JSON routes use Laravel's web session and CSRF middleware, explicit JSON acceptance, a same-origin origin policy, `Cache-Control: private, no-store` and a trusted request ID. Keep auth and operational data out of HTTP caches and Cache Storage. An expired session returns JSON, so the sync runner can pause and retain the queue.
+
+| Endpoint relative to `/api/counter/v1` | Request and response |
+|---|---|
+| `GET /session` | Verify session, return own user ID, CSRF token for the current session, and authorized shops and branch choices. Regenerate the token after login. Keep the token in memory. |
+| `GET /shops/{slug}/branches/{branchId}/bootstrap` | Return user, shop and branch IDs, branch name, settings revision and public brand projection, status dictionary, allowed transitions, latest branch cursor, recent working set, server time and offline lease expiry. |
+| `GET /shops/{slug}/branches/{branchId}/changes?after={cursor}` | Authorize and return up to 50 ordered items, next cursor, whether more remain, current settings revision and lease renewal for an authenticated session. Return an empty page when there is no delta. |
+| `GET /shops/{slug}/branches/{branchId}/config` | Return current status labels and branding when the client observes a settings revision change. |
+| `GET /shops/{slug}/branches/{branchId}/lookup?q={term}` | Search authorized customers or repairs by explicit lookup mode. Limit to 20 results, use bounded inputs, throttle requests and redact query strings. Use local search while offline. |
+| `GET /shops/{slug}/branches/{branchId}/repairs/{repairId}` | Return authorized job details and version. Use this route to inspect an uncached repair or show the server version of a conflicting job. |
+| `GET /shops/{slug}/branches/{branchId}/repairs/{repairId}/tracking-link` | Return the current public URL to an authorized online staff member for copy/share. Treat the response as sensitive and keep it out of client persistent storage. |
+| `POST /shops/{slug}/branches/{branchId}/commands` | Accept one bounded command. Enforce CSRF and scope. Return the same minimal success receipt for an exact authorized replay. |
+
+### Command envelope
+
+```json
+{
+  "op_id": "2d64d135-2956-4dce-82b8-000000000001",
+  "type": "intake",
+  "repair_id": "2d64d135-2956-4dce-82b8-000000000002",
+  "expected_version": null,
+  "data": {
+    "customer": { "name": "Test Customer", "phone": "+233240000000" },
+    "device": { "type": "phone", "brand": "Example", "model": "Demo 1", "lock_state": "unknown" },
+    "complaint": "Will not charge",
+    "sms_opt_in": true
+  }
+}
+```
+
+An intake can send `customer: { "id": "<uuid>" }` for a known customer and `device: { "id": "<uuid>" }` for a verified device. A status command uses `type: "set_status"`, a positive `expected_version` and `data: { "status": "in_progress" }`. Validate disjoint shapes and reject unknown mutation fields. The route and session determine shop, branch and actor. The client sends no authority fields. Limit command bodies to 8 KiB at the app boundary and accept text only.
+
+A success uses HTTP 200 and a minimal receipt with `op_id`, `repair_id`, `version`, `reference` and `accepted_at`. The first response and replay use the same receipt. Pull updates for the latest projection and retrieve a tracking URL separately on explicit staff action. Keep receipts available for the repair lifetime, subject to production retention decisions.
+
+| Outcome | API response | Browser behavior |
+|---|---|---|
+| Accepted or exact authorized replay | `200` receipt | Mark the operation acknowledged, merge without downgrading any newer server version, then pull changes. |
+| Auth or CSRF expired | `401` or `419` JSON | Pause. Require same authorized user to sign in. Refresh the session before replay. |
+| Forbidden action or revoked branch access | `403` or scope-safe `404` | Pause affected scope, retain the pending queue for authorized recovery, show a generic access message. |
+| Invalid input or transition | `422` with code and bounded field errors | Mark Needs attention. Allow correction through a new operation ID. Do not change the old command in place. |
+| Version mismatch | `409 VERSION_CONFLICT` with latest allowed status and version | Fetch authorized details, show both values, and offer use server version or a new permitted change. |
+| Operation ID reused with a different command | `409 OP_ID_REUSED` | Preserve the original result. Stop and report this as an invariant violation. |
+| Cursor too old or invalid for scope | `409 RESET_REQUIRED` | Rebuild the authorized working set without clearing pending operations. |
+| Rate-limited | `429` with `Retry-After` | Wait within a bounded retry policy. |
+| Network error, interrupted response, or temporary server error | No receipt or `5xx` | Preserve the exact bytes or normalized immutable command and replay with the same operation ID. |
+
+Use `{ "error": { "code": "VERSION_CONFLICT", "message": "...", "fields": {} }, "request_id": "..." }` for JSON errors. Return narrowly typed details for conflicts, never exception stack traces. HTTP 403 and 404 distinctions must not reveal out-of-scope jobs.
+
+### Transaction and cursor rules
+
+1. Start the tenant transaction and verify live authority. Serialize branch writes by locking the branch row first. Recheck access and active branch in the transaction. For status changes, lock the repair second and validate expected version and transition. Keep external I/O out of this transaction.
+2. After locking the branch, look up `op_id` before validating today's mutable repair state. Hash validated, deterministic normalized JSON with recursively sorted object keys, route scope and actor. An exact replay still needs current authorization. If there is no receipt, run the domain action and insert the receipt with `ON CONFLICT DO NOTHING RETURNING` in the same transaction. A conflict with another transaction rolls back the entire attempted action before re-reading the winning receipt in a new authorized transaction. Reject mismatched scope, actor or digest.
+3. Advance the per-branch counter and append a change in the same transaction as the repair write. Sequence order follows commit visibility because branch writers take the same row lock. Serialize the next cursor from the last returned row. Do not advance past a page that failed to persist locally.
+4. A bootstrap uses a single consistent read snapshot for the watermark and its working set. Read up to 100 active repairs ordered newest first by update time and ID. The first sync applies changes after the bootstrap cursor. Records outside the working set remain accessible via authorized online lookup. Change pages emit a minimal repair projection upsert or a removal for an archived or collected record. Do not replace a newer known version with an older projection.
+5. Use small list summaries with reference, device summary, status, version and update time. Fetch complaint and customer contact on authorized job detail when needed. Avoid bulk local storage of contacts. Cap unpinned cached summaries at 150 per scope and never evict pending jobs or drafts. Keep unacknowledged local edits separate from canonical records.
+6. A committed operation ID is permanent for the retention lifetime of the repair. Do not discard an unknown-outcome command after a restart. An exact retry following a network timeout is the normal recovery path.
+
+### Worked replay and delta example
+
+1. An operator saves intake operation A locally with repair R. The browser sends A, the server commits repair R at version 1 and branch sequence 41, and the response is lost. The browser retains A and resends the same payload. The server returns A's original receipt. The browser stores the receipt before releasing the next dependent operation.
+2. Operation B tries to advance R to `in_progress` at version 1. Another workstation already changed R to `diagnosing` at version 2. Return `VERSION_CONFLICT` and show the two statuses. If the staff member chooses to continue to In Progress, create operation C using expected version 2. B remains a historical failed attempt.
+3. A client at cursor `"40"` asks for changes. The server can return upserts for sequences `"41"`, `"42"` and `"43"` for the same repair. The client applies a bounded projection with version checks and commits `"43"` as the cursor in the same local transaction. If the transaction fails, fetch again from `"40"`.
+
+A delta response shape is `{ "changes": [{ "seq": "41", "kind": "upsert", "repair_id": "<uuid>", "repair": { "reference": "RS-000123", "device_summary": "Example Demo 1", "status": "received", "version": 1, "updated_at": "2026-11-10T09:00:00Z" } }], "next_cursor": "41", "has_more": false, "settings_revision": 1, "lease_expires_at": "2026-11-11T09:00:00Z" }`. A removal includes the same identity, sequence and repair version. Treat a requested cursor behind the retained feed floor or beyond the branch watermark as `RESET_REQUIRED`.
+
+## 8 Counter UI and offline persistence
+
+### Screens and states
+
+| Screen | Content and behavior |
+|---|---|
+| Start and sign in | Show cached shell. If ready and lease is valid, open the last authorized branch. A fresh device requires internet and a staff sign-in. Explain when offline setup is incomplete or storage is unavailable. |
+| Shop and branch selector | List verified choices, remember the current selection, and confirm shop or branch switches when writes are pending. Show the shop and branch in the persistent counter header. |
+| Repair queue | Show search, status filter, pending count, and New intake action. Display status and sync state separately. Present skeleton, empty, failed, offline and filtered-empty states. Search the local working set offline and label it as limited. |
+| New intake | Sections for Customer, Device, Fault, and SMS preference. Use named labels, inline validation, telephone keyboard and one Save repair action. Keep a draft locally on authorized devices. Focus the first invalid field. Disable duplicate submits while a local transaction is pending. |
+| Job detail | Show branch, display reference, versioned status and sync state. Offer allowed next states and a separate action to copy the verified tracking link when online. Show SMS delivery summary only to authorized staff. |
+| Pending and conflicts | Show operation type, queued time and state, with retry or review. Keep healthy jobs syncing while one job is blocked. Show local intent and server status for conflicts. Require an explicit choice before replacing or discarding intent. |
+| Settings and install | Show offline readiness, pending count, last sync time, current release, install help and update status. Provide one user-controlled update action. |
+| Public repair timeline | Show shop name or sanitized logo, status, time, chronological public history and refresh control. Keep token error pages generic. When refresh fails, keep existing page visible with its last known time. |
+| Owner admin | Provide only shop profile, branches, memberships, status labels, token rotation and SMS operational visibility. Keep privileged platform provisioning in its own panel. |
+
+Keep English copy concise. At 360 px use one column for intake and detail, a persistent text-and-icon connection indicator, and visible feedback for queued, saved, synced and failed states. Ensure keyboard operation, programmatic labels, visible focus, accessible status announcements and readable contrast. Do not rely on color alone. Keep input focus during reconnection. Use a minimum 44 px target for primary touch actions. Respect reduced motion.
+
+### IndexedDB and sync rules
+
+- Use separate metadata and scope storage. Scope by authenticated user ID, shop ID and branch ID. Store schema version, offline lease metadata, branch cursor, minimal server summaries, drafts, immutable operations and receipts. Use a versioned migration path and retain queued writes through every migration. Cache only the data authorized for this device. A service worker caches static resources, never authenticated responses.
+- Initial online bootstrap and complete core precache are both required for the readiness flag. Use a 24-hour offline lease from the last authenticated successful scope check. Use persisted expiry and a last observed clock floor to detect obvious clock rollback. Treat this lease as a device UI control, separate from server authorization. A managed browser profile and OS screen lock are required for offline use. Access granted before an outage cannot be revoked remotely until connectivity returns or the lease expires.
+- After lease expiry, lock the local view and pause new writes. Preserve pending operations. Require online reauth as the same authorized user. When switching identity or signing out, clear synchronized local records and lock the pending queue to the original user. Require explicit discard or an authorized reauth/recovery flow for pending writes. Explain pending count before any action that discards work. A shared kiosk profile is outside the offline pilot.
+- Generate the repair UUID and operation UUID using the browser crypto API. Save a draft or command and its optimistic view in one IndexedDB transaction. Display local success only after the transaction completes. A pending job uses a local reference and no active public link.
+- Keep one writer/sync runner per scope using an exclusive browser lock where supported and an expiring transactional IndexedDB lease with owner and fencing checks as fallback. A crash can be recovered by another tab. Idempotent server operations protect the lost-response case. Maintain FIFO for each repair and let independent repairs progress.
+- For a new job, send intake before dependent statuses. Predict versions in queued status commands from the accepted base plus earlier queued statuses. If a predecessor fails or conflicts, block only dependent commands. Corrections generate new IDs and explicitly rebuild dependent intent against the latest server version. Preserve the original attempts until the user resolves them.
+- Trigger sync on online startup, reachability recovery, foreground and an explicit Retry action. Use actual request success to confirm connectivity. Retry transient errors with jittered delays starting at 1 second and capped at 60 seconds while open. Pause for auth, permission, schema and validation errors. Supported background execution may attempt the same gated runner after capability and session checks. Foreground recovery is the cross-browser guarantee.
+- Report quota failure and keep the form available for recovery. Store no photos, secrets, passcodes, or bearer tracking links in IndexedDB. Request persistent storage when the browser supports it. If all browser storage is cleared, recover server-accepted data with a new online bootstrap. Unsynced device-only data can be lost.
+
+## 9 PWA cache and release protocol
+
+Use a stable, identity-free `/counter/` shell route and a worker scoped to `/counter/`. Do not put private content in the shell or precache HTML returned after auth. Scope worker routing to the shell, manifest resources and allowlisted immutable counter assets. Let API, login, Filament, public token and other requests use normal network behavior. A fresh online session can retrieve and cache the core asset set on its first successful setup.
+
+| Resource | Cache behavior |
+|---|---|
+| Generic shell and content-hashed core assets | Cache-first for the pinned release. Use an explicit asset allowlist. Serve the shell offline for counter navigation. |
+| Web manifest and install icons | Version manifest metadata and icon references. Include install icons, standalone display, start URL and scope. |
+| Worker script and release manifest | Revalidate. Keep the manifest small with release ID, shell URL, compatible API version, core asset URLs, content digests and lengths. Check on startup and foreground with a minimum 30-minute interval, and use a conditional request. |
+| Shop logos | Small, public content-versioned derivatives. Load only the current shop's digest. Reuse until the digest changes. |
+| API, auth and tracking data | Network with private no-store. The counter explicitly persists permitted fields in IndexedDB. |
+
+1. A first setup stages all core files, verifies status, same-origin URLs and expected integrity, then stores the active release pointer. Show readiness only after branch bootstrap. A failed setup leaves a retryable incomplete state.
+2. Detect a changed manifest and show **Update available**. Keep the active release pointer stable even if the browser updates the worker script in the background. Use a loader compatible with both active and target release formats. Dismiss or defer leaves current assets and queued commands intact.
+3. When the user accepts, persist drafts and pause new sync claims while preparing. Stage the target release by fetching missing hashes only and verifying each asset. On failure keep the pointer and existing cache, resume the runner, and report a retryable error. Avoid broad `skipWaiting` or cache deletion on install.
+4. Coordinate tabs with BroadcastChannel and a shared update lock. Require open counter tabs to persist drafts and stop claiming work before switching. If a tab fails to acknowledge, prompt the user to close other tabs and defer the switch. Atomically write the release pointer after staging and use a fresh navigation through the worker. Surviving old tabs may finish safe compatible work using their retained assets.
+5. Keep previous assets until prior tabs are gone and a successful new start has been confirmed. Prune only cache keys owned by Repair Smart and only assets no retained release references. Never delete IndexedDB during release cleanup. Rollback the pointer to a verified compatible release if startup fails and the database schema supports it. The server keeps the previous shell and asset paths available during rollback.
+6. Use first-visit and warm-run measurements on a production build. Targets are at most 200 KB encoded bodies for the initial core shell assets, zero unchanged static asset bytes on a cache-intact warm open, and at most 10 KB encoded request plus response bodies for one typical text operation. Report HTTP headers, TLS, initial data, logo downloads and updates separately. Establish fixtures and device/network settings in the test report.
+
+## 10 SMS outbox and delivery
+
+- Define `SmsProvider` with a normalized `send` result and a `lookupStatus` capability where supported. Use a deterministic fake in automated tests. Use Hubtel Business SMS as the first integration candidate, conditional on approved sender, actual account endpoints, and a staging send. Keep per-shop sender IDs and credential references in protected server configuration. Provision them through the platform operator and keep raw secrets outside application settings screens. Check provider docs for the real host, auth, schema, sender requirements, and receipt support. Keep provider transport behind the adapter.
+- Record an outbox event for confirmed intake and the first transition into `ready` if the shop enables collection messaging. Check current repair preference and recipient availability. Allow an audited owner opt-out for an existing repair and recheck it when claiming an unsent message. Use short plain-text templates with the shop name and configured HTTPS tracking URL. Omit customer names, device details and internal notes. Measure actual SMS segmentation with the real domain before launch. Keep notification event and operation IDs out of user-visible links.
+- Insert event, unique event key and due work index in the same transaction as the repair write. An after-commit dispatch may reduce latency. A scheduled sweep recovers work that was committed before dispatch, and may safely enqueue duplicate jobs.
+- A worker checks active shop and SMS state, claims a pending row in a short tenant transaction, writes a send lease and commits. Send outside the transaction. Record provider acceptance and message ID in a new scoped transaction. Success at provider acceptance is distinct from confirmed handset delivery.
+- States are `pending`, `sending`, `accepted`, `delivered`, `retry_wait`, `failed`, `ambiguous` and `suppressed`. Retry clearly unaccepted transient failures up to four total attempts with 1, 5 and 30 minute delays. Respect a longer provider Retry-After. Suppress a not-yet-sent event if consent is revoked or the shop is suspended. Classify invalid recipient and credentials errors for operator action.
+- A timeout after possible provider acceptance, an expired sending lease, or a crash between send and recording outcome becomes `ambiguous`. Reconcile via trusted provider status or a verified receipt when available. Avoid blind resend. Require an audited operator decision for an unresolved attempt. Track failure separately from the repair's status.
+- Use authenticated provider receipts only after verifying the provider's supported signature or other trustworthy mechanism. Prefer polling by known message ID if callback authentication is inadequate. Handle duplicates and out-of-order delivery states without regressing delivery status. Keep credentials in environment or protected server configuration and log only sanitized classifications and correlation IDs.
+
+## 11 Production and recovery gates
+
+- Separate local, CI, staging, and production credentials and data. Use synthetic staging tenants. Set real TLS, APP_URL, trusted hosts/proxies, cookie security, upload limits, rate limits, mail and SMS credentials from a secret store. Use test recipients in staging.
+- Deploy assets before publishing a new release manifest. Apply additive schema changes before dependent code. Use a least-privileged runtime login and a separate migration job. Restart queue workers after deploy and confirm scheduled sweep, app readiness and queue progress.
+- Back up the application encryption key separately under approved restricted access. Restore with the correct key so existing tracking links and encrypted delivery records remain usable.
+- Configure database backup daily for the pilot and validate retention with the owner. Restore to an isolated environment before launch. Verify shop boundaries, repair timelines and unsent outbox state after restore. Disable outbound SMS during restoration. Target an evidenced recovery under four hours. Record RPO and incident ownership in the runbook.
+- Observe auth failures, counter rejects and conflicts, oldest pending SMS age, ambiguous delivery, server errors, database and worker health, and backup age. Use structured IDs and counts. Never log customer payloads. Verify a known test alert reaches the pilot operator.
+- Before real customer data, confirm contact consent, retention, incident escalation, shop activation process, sender and mail readiness, physical device practices, and recovery ownership. Keep manual intake available as a shop continuity procedure while proving the pilot.
+- Launch acceptance requires two-tenant isolation, one real handset SMS, an offline intake across app restart, a lost-response replay, a stale-write conflict, a user-approved upgrade with pending work, and a verified staging restore.
+
+## Primary implementation references
+
+- [Laravel 13 release notes](https://laravel.com/framework/docs/13.x/releases)
+- [Laravel queues](https://laravel.com/framework/docs/queues)
+- [Filament installation](https://filamentphp.com/docs/5.x/introduction/installation)
+- [Node.js support schedule](https://nodejs.org/en/about/previous-releases)
+- [PostgreSQL row security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)
+- [MDN service worker lifecycle and cache](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API/Using_Service_Workers)
+- [MDN IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API)
+- [MDN Background Sync](https://developer.mozilla.org/en-US/docs/Web/API/Background_Synchronization_API)
+- [Hubtel developer documentation](https://code.hubtel.com/docs)

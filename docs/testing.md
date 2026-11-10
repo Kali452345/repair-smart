@@ -1,5 +1,7 @@
 # Repair Smart Launch Acceptance Checks
 
+The [phased implementation plan](phased-implementation-plan.md) adds task-level checks, phase gates and handoff requirements. Use these acceptance checks to review the combined release.
+
 The repository currently contains documentation. After Laravel setup, record the verified install, build, and test commands here. The proposed commands are composer install, npm ci, npm run build, and php artisan test. Run tenant isolation checks on PostgreSQL with the runtime database role.
 
 | Area | Test and expected result |

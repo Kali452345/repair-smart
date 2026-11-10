@@ -2,20 +2,18 @@
 
 ## Current phase
 
-The local Project Starter generated the project memory scaffold. The repository contains the launch brief, architecture decisions, and acceptance checks. Application implementation is the next milestone.
+Planning is complete on main. The Project Starter scaffold, launch brief, technical design, and phased plan are in place. The first implementation task is **F00-01**. Application verification begins when the framework is scaffolded.
 
-## Verification
+## Start here
 
-The starter syntax checks and generation completed. Verify the current Git checkpoint with git log -1 and remote tracking with git status -sb. Application tests become available after framework setup.
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and the [phased plan](../docs/phased-implementation-plan.md#f00-01-inspect-and-record-the-baseline).
+2. Use the [technical design](../docs/technical-design.md) to resolve architecture and behavior questions. Update progress and this handoff after each task.
+3. Verify the real environment before installing tools or adding application files. Track production domain, approved SMS sender, mail, provider credentials, pilot users and test devices as external launch inputs.
 
-## Next task
+## Last verification
 
-1. Verify compatible PHP, Composer, Node, Laravel, and Filament releases. Install the local tooling and scaffold Laravel while preserving the repository documentation.
-2. Build shop provisioning, tenant-scoped migrations, and authorization. Add a two-shop PostgreSQL integration check before exposing repair data.
-3. Implement the counter-to-tracking workflow as a vertical slice, including IndexedDB replay and the SMS outbox. Confirm the real pilot branch and SMS provider before production verification.
+The Project Starter syntax check and document generation passed at the original scaffold checkpoint. The planning review checks task IDs, internal Markdown links and anchors, required phase gates, and Git whitespace. Run git log -1 and git status -sb to identify the current checkpoint.
 
-Read [the project brief](../PROJECT_BRIEF.md), [architecture](../docs/architecture.md), and [launch checks](../docs/testing.md) first.
+## Original scaffold checkpoint
 
-## Planning checkpoint
-
-Commit c86c6dc contains the generated scaffold and launch decisions.
+Commit c86c6dc contains the generated scaffold and initial launch decisions.

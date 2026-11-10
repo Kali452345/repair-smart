@@ -36,3 +36,10 @@ Read `AGENTS.md`, inspect the current codebase, and update project status before
 - Documented the PostgreSQL recommendation, pilot options, tenant boundaries, and acceptance checks.
 - Recorded WhatsApp and printed customer tracking access in Future Optimization.
 - Verified the starter syntax check and generated Markdown. Application implementation is the next checkpoint.
+
+## 2026-11-10 Implementation planning
+
+- Added the technical design with tenant boundaries, schema invariants, public tracking, counter API, offline sync, PWA releases, SMS and deployment gates.
+- Added a phased plan from local prerequisites through pilot and release handoff, with later steps for printed tracking access and WhatsApp.
+- Set F00-01 as the first implementation task. The app and its runtime checks are future implementation work.
+- Checked task IDs, phase coverage, local links and Git whitespace for the planning changes.
