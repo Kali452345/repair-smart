@@ -1,0 +1,4 @@
+@import 'tailwindcss';
+
+@source '../../resources/views/counter/*.blade.php';
+@source './**/*.ts';

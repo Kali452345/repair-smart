@@ -15,6 +15,8 @@ Route::get('/', function () {
     return view('public.home');
 });
 
+Route::view('/counter', 'counter.shell')->name('counter.shell');
+
 Route::get('/s/{shopSlug}/t/{token}', PublicTrackingController::class)
     ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')
     ->where('token', '[A-Za-z0-9_-]{32}')

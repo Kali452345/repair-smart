@@ -8,7 +8,12 @@ export default defineConfig({
             // Public bundle only. The counter entry is added under resources/counter
             // in F07-01. Filament manages its own panel assets and must stay out of
             // this entry.
-            input: ['resources/css/public.css', 'resources/js/public.js'],
+            input: [
+                'resources/css/public.css',
+                'resources/js/public.js',
+                'resources/counter/counter.css',
+                'resources/counter/main.ts',
+            ],
             refresh: true,
         }),
         tailwindcss(),

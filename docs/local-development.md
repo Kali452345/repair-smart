@@ -252,6 +252,15 @@ The command prompts for a password twice. To generate one instead, pass `--gener
 - Filament publishes its own CSS, JavaScript, and bundled fonts under `public/css/filament`, `public/js/filament`, and `public/fonts/filament`. These are ignored by Git and are not part of the public or counter Vite bundles.
 - `composer install` runs `php artisan filament:upgrade` through the `post-autoload-dump` script, which republishes Filament assets. If assets are missing without a Composer run, use `php artisan filament:assets`.
 
+## Counter shell and front-end checks
+
+- `GET /counter` renders a public, data-free counter shell from `resources/views/counter/shell.blade.php`.
+- The counter Vite entry is `resources/counter/main.ts` with `resources/counter/counter.css`; Filament assets stay separate.
+- `npm run typecheck` runs strict TypeScript.
+- `npm run test:unit` runs Vitest over `tests/js`.
+- `npm run test:e2e` runs Playwright at a 360x800 viewport using the host Chrome channel and starts `php artisan serve` if needed.
+- `npm run check` runs typecheck, unit tests, and the production build.
+
 ## Public web entry
 
 - `GET /` renders `resources/views/public/home.blade.php`.

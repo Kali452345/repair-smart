@@ -2,22 +2,22 @@
 
 ## Current phase
 
-**Phase 00 through Phase 06 are complete.** Public tracking, link sharing/rotation, privacy hardening, and the staff-to-guest handoff are verified. **Next task: F07-01 Set up the TypeScript counter entry.**
+**Phase 00 through Phase 06 are complete. F07-01 is complete.** The counter has a public data-free shell, strict TypeScript, native modules, a separate CSS bundle, and typecheck/unit/e2e/build scripts. **Next task: F07-02 Build scoped startup and selection.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F07-01 in the [phased plan](../docs/phased-implementation-plan.md#f07-01-set-up-the-typescript-counter-entry).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F07-02 in the [phased plan](../docs/phased-implementation-plan.md#f07-02-build-scoped-startup-and-selection).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-041](../docs/decisions.md#adr-041---counter-rate-limits-and-http-contract-evidence), and the Phase 06 gate in [Verification and release ownership](../docs/verification-and-release.md#phase-06-gate).
-4. Inspect `package.json`, `vite.config.js`, `resources/css`, `resources/js`, `routes/web.php`, and `tests/Feature/PublicEntryTest.php`.
+3. Read [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-034](../docs/decisions.md#adr-034---guarded-versioned-counter-api-route-group), [ADR-035](../docs/decisions.md#adr-035---private-counter-session-scope-discovery), and [ADR-048](../docs/decisions.md#adr-048---dedicated-typescript-counter-entry-and-browser-test-scripts).
+4. Inspect `resources/counter/`, `resources/views/counter/shell.blade.php`, `app/Http/Controllers/Counter/CounterSessionController.php`, `CounterFeed`, `tests/js/`, `tests/e2e/`, and the counter tests.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F06-07 handoff evidence commit
+- HEAD: F07-01 counter entry commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean at the Phase 04 checkpoint after commit/push.
 
@@ -51,6 +51,7 @@ Added:
 - Owner-only rotation/revocation under a repair lock, with single-current-token enforcement, safe audit, and owner-panel actions.
 - Public privacy headers, per-shop throttles, token path redaction, same-origin assets, and privacy evidence.
 - Staff-to-guest Chrome handoff at 360 px: staff login -> intake -> tracking link -> two status refreshes, with no private fields in the guest DOM.
+- A public data-free `/counter` shell with strict TypeScript, a separate CSS bundle, Vitest/Playwright checks, and no Filament references.
 
 Verification:
 
@@ -60,6 +61,7 @@ Verification:
 | Public privacy focused suite | All passed |
 | `composer test` | 235 tests, 1830 assertions passed |
 | Guest Chrome handoff | 360x800 screenshots and DOM before/after two status changes |
+| Counter front-end checks | typecheck, 1 Vitest, 1 Playwright, build passed |
 | `composer lint` | Passed |
 | `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
 | `php artisan migrate --database=pgsql_migration` | Nothing to migrate |
@@ -75,14 +77,13 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F07-01 requirements
+## F07-02 requirements
 
-- Add a dedicated Vite counter entry, strict TypeScript config, native view modules, and a shared counter CSS bundle.
-- Establish unit and Playwright test scripts; use the host Chrome channel if possible.
-- Keep Filament and its dependencies out of the counter bundle.
-- Add the public `/counter` generic shell route with a loading root.
-- Prove `npm run typecheck`, `npm run test:unit`, `npm run build`, and the counter shell route/Playwright check.
-- Keep authenticated data out of the shell and service-worker cache; offline data begins after F07-02.
+- Build scoped counter startup: unauthenticated, loading, no membership, shop/branch selection, bootstrap failure, and authorized startup.
+- Use `GET /session` and the bootstrap route; keep the active scope in a persistent header.
+- Ensure switching shops/branches never carries the previous scope's local data.
+- Prove multi-shop switching and sign-out return to the login flow.
+- Keep the shell data-free until authorized startup.
 
 ## Deferred CI gate
 
@@ -109,7 +110,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F07-01 dedicated Vite/TypeScript counter entry, native view modules, shared counter CSS, Vitest/Playwright scripts, and the generic `/counter` shell.
+- F07-02 scoped counter startup, shop/branch selection, persistent scope header, bootstrap failure, and sign-out flow.
 
 ## Broken or risky areas
 
@@ -155,14 +156,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: verified the staff-to-guest tracking handoff in Chrome at 360 px, recorded the Phase 06 gate, and reset the local DB after evidence.
+2026-11-10: added the strict-TypeScript counter entry, public data-free shell, shared CSS bundle, and Vitest/Playwright/build checks.
 
 ## Last test
 
-- `composer test`: 235 tests, 1830 assertions passed.
+- `composer test`: 236 tests, 1837 assertions passed.
 - `composer lint`: passed.
-- `npm run build`: passed.
-- Chrome 156 headless guest handoff: 360x800 screenshots and DOM verified.
+- `npm run typecheck`, `test:unit`, `test:e2e`, and `build`: passed.
+- Counter bundle: no Filament references.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -173,21 +174,21 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add the counter Vite/TypeScript entry, native modules, and shared CSS.
-2. Install/configure Vitest and Playwright; add the `/counter` shell route/view.
-3. Prove typecheck, unit tests, production build, and a Playwright shell check.
-4. Keep Filament out of the counter bundle.
-5. Record results and continue with F07-02 scoped startup/selection.
+1. Extend the counter entry with scoped startup and selection states.
+2. Use session/bootstrap APIs and persist the active scope in a header only.
+3. Handle loading, no membership, bootstrap failure, switching, and sign-out.
+4. Prove scope clearing and return-to-login behavior.
+5. Record results and continue with F07-03 repair queue.
 
 ## Files most relevant to the next action
 
 - `docs/technical-design.md` section 7
 - `routes/counter.php`
 - `app/Http/Controllers/Counter/`
-- `package.json`, `vite.config.js`, `tsconfig.json`
-- `resources/counter/`, `resources/views/counter/`
+- `resources/counter/main.ts`, `app.ts`, `views/shell.ts`, `counter.css`
+- `resources/views/counter/shell.blade.php`
+- `app/Http/Controllers/Counter/CounterSessionController.php`, `CounterFeed.php`
 - `tests/js/`, `tests/e2e/`, `playwright.config.ts`, `vitest.config.ts`
-- `routes/web.php`
 - `docs/technical-design.md` section 8
 - `app/Tenancy/ShopAccessResolver.php`, `TenantContext.php`
 - `bootstrap/app.php`
@@ -196,15 +197,16 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `app/Tenancy/TenantContext.php`, `ShopAccessResolver.php`
 - `app/Http/Middleware/AssignRequestId.php`
 - `tests/Support/TenantFixtures.php`
-- `tests/Feature/PublicTrackingTest.php`, `CounterHttpContractTest.php`, `TrackingTokenRotationTest.php`
-- `docs/decisions.md` ADR-041 through ADR-047
+- `tests/Feature/CounterHttpContractTest.php`, `CounterShellTest.php`
+- `docs/decisions.md` ADR-034, ADR-035, ADR-041, ADR-048
 - `docs/verification-and-release.md`
-- `reports/tracking/`
+- `reports/api/2026-11-10-055d9d0-counter-http-contract.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
-- F06-07 handoff evidence commit
+- F07-01 counter entry commit
+- F06-07 handoff evidence commit (`2a818e6`)
 - F06-06 public privacy commit (`dca14e1`)
 - F06-05 rotation/revocation commit (`ebc71b2`)
 - F06-04 tracking-link commit (`4fedde6`)

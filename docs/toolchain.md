@@ -27,6 +27,9 @@ This document records the exact supported versions, sources, and installation me
 | npm | 11.19.1 | Installed with Node 24.22.2; pinned by `packageManager`; app lockfile generated |
 | PostgreSQL | 18.6 | Installed and verified; cluster `18/main` online |
 | Vite | 8.3.7 | Locked in `package-lock.json`; production build verified |
+| TypeScript | 7.0.2 | Added 2026-11-10 for the strict counter entry |
+| Vitest | 5.1.0 | Added 2026-11-10 for counter view unit tests |
+| Playwright | 1.65.0 | Added 2026-11-10; uses the host Chrome channel at 360x800 |
 | laravel-vite-plugin | 3.2.1 | Locked in `package-lock.json`; peer `vite ^8.0.0` |
 | Tailwind CSS | 4.3.5 | Locked in `package-lock.json`; Filament requires 4.1+ |
 | `@tailwindcss/vite` | 4.3.5 | Locked in `package-lock.json`; peer supports Vite 8 |
@@ -40,11 +43,12 @@ Application pins:
 
 The `composer.json` and `package.json` ranges stay compatible with their ecosystems; the lockfiles carry the exact baseline. Do not let a lockfile float without a recorded update and verification.
 
-TypeScript, Vitest, and Playwright are intentionally not pinned in F00-02. F07-01 establishes them with the counter entry and records their exact versions then.
+TypeScript, Vitest, and Playwright were added in F07-01 with the counter entry. Their exact versions are recorded in the table above and `package-lock.json`.
 
 ### Patch update log
 
 - **2026-11-10:** F01-01 generated the official `laravel/laravel` 13.11.0 skeleton. Its `laravel/framework: ^13.17` constraint resolved to **v13.42.0**, replacing the F00-02 pin of v13.40.0. This is a same-minor patch update; the skeleton lockfile and Composer install completed successfully.
+- **2026-11-10:** F07-01 added TypeScript 7.0.2, Vitest 5.1.0, Playwright 1.65.0, and `@types/node` 24.x for the counter entry and its type/unit/e2e/build checks.
 - **2026-11-10:** F01-02 set the Composer platform to PHP 8.4.27, generated `package-lock.json`, pinned Node 24.22.2 in `.nvmrc`, and pinned npm 11.19.1 in `packageManager`. The resolved versions match the baseline: Vite 8.3.7, `laravel-vite-plugin` 3.2.1, Tailwind CSS 4.3.5, and `@tailwindcss/vite` 4.3.5.
 - **2026-11-10:** F02-05 installed `laravel/fortify` v1.42.0 for session authentication and password reset. Fortify's registration, profile, two-factor, and passkey features and their generated migrations were removed; only password reset remains enabled.
 - **2026-11-10:** F03-01 installed `filament/filament` v5.11.2 with its panel dependencies, Livewire, and Filament assets. The platform and shop panels share the Fortify session guard; Filament's own login and password-reset pages are not enabled.

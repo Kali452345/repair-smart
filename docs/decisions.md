@@ -1992,3 +1992,52 @@ The header set covers the bearer-link surfaces while preserving the logo's inten
 - A CDN or object store serves logos with different cache/referrer behavior.
 - Public pages need analytics, localization, or third-party assets.
 - Token paths need a different redaction pattern or token format.
+
+## ADR-048 - Dedicated TypeScript counter entry and browser test scripts
+
+### Decision
+
+Add a dedicated counter front-end entry:
+
+- Vite inputs: `resources/counter/counter.css` and `resources/counter/main.ts` alongside the existing public entry.
+- Strict TypeScript via `tsconfig.json` (`strict`, `noEmit`, bundler resolution, DOM libs, Node/Vite types).
+- Native view modules under `resources/counter/views`; `main.ts` only checks the root and mounts, `app.ts` owns mounting, and `shell.ts` returns the view HTML.
+- A separate Tailwind counter CSS bundle under `resources/counter/counter.css`.
+- Public `GET /counter` renders a data-free shell with `#counter-root`, a loading state, and a no-JS fallback. It does not require auth or load shop/repair data.
+
+Add test scripts:
+
+- `npm run typecheck` runs `tsc --noEmit`.
+- `npm run test:unit` runs Vitest over `tests/js`.
+- `npm run test:e2e` runs Playwright over `tests/e2e`, using the host Chrome channel, a 360x800 viewport, and a PHP dev-server webServer.
+- `npm run check` runs typecheck, unit tests, and the production build.
+
+Keep Filament and its assets out of both Vite entries. Filament continues to publish its own ignored assets.
+
+### Context
+
+F07-01 starts the online counter surface. The counter must be installable/offline-capable later, so its bundle and data boundary should stay separate from the owner/shop panels. A generic shell can be cached without exposing authenticated data. Strict TypeScript and unit/browser scripts give later counter tasks a repeatable front-end quality gate.
+
+### Alternatives considered
+
+- Use Blade with inline JavaScript. This does not scale to offline state, IndexedDB, and sync.
+- Add a full front-end framework. The counter is a small PWA surface; native modules keep the bundle and dependency surface smaller.
+- Reuse the public Vite entry. The public landing and counter have different caching, CSS, and future service-worker needs.
+- Bundle Filament CSS/JS into the counter. It is large, panel-specific, and must stay isolated.
+- Use Playwright's downloaded Chromium. The host already has Chrome; using the channel avoids an extra browser download and matches the local verification environment.
+- Add no browser test yet. The shell route is the first stable counter surface; a small Playwright check catches mount/asset regressions.
+- Put initial data in the shell. The shell must stay data-free and cacheable; F07-02 adds authorized startup.
+
+### Why this was selected
+
+The separate entry isolates the counter's future offline code and CSS from both public pages and Filament. Native view modules keep the first bundle under 1 KB of JS. A public data-free shell is safe to cache while the startup flow is built. Vitest covers pure view logic cheaply, and Playwright verifies the real route in Chrome at the target mobile width.
+
+### Revisit when
+
+- F07-02 adds scoped startup and needs a state/store module boundary.
+- F07-05 adds the detail view and needs shared components.
+- F07-06 adds IndexedDB and service-worker/virtual modules.
+- The counter UI adopts a framework or component library.
+- Playwright needs a downloaded browser in CI or a different channel.
+- The shell moves under `/counter/` with a trailing slash or a locale prefix.
+- Counter CSS or JS grows enough to need code splitting.

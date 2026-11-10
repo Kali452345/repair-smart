@@ -2860,3 +2860,51 @@ Raw evidence (outside repo): `/home/ubuntu/.cache/opencode/f06-07-guest-before-3
 ### Next AI
 
 Start F07-01. Add the dedicated Vite counter entry, strict TypeScript config, native view modules, and shared counter CSS. Install and configure Vitest and Playwright (use the host Chrome channel, no bundled browser download if possible). Add the public `/counter` shell route and a minimal mount. Prove `npm run typecheck`, `npm run test:unit`, `npm run build`, and the counter shell route/Playwright check. Keep Filament out of the counter bundle.
+
+## 2026-11-10 F07-01 Set up the TypeScript counter entry
+
+### Worked on
+
+Added the dedicated counter Vite/TypeScript entry, native shell modules, shared Tailwind bundle, public shell route, and Vitest/Playwright scripts.
+
+### Changed
+
+- Added `resources/counter/main.ts`, `app.ts`, `views/shell.ts`, and `counter.css`.
+- Added `resources/views/counter/shell.blade.php` with a data-free `#counter-root`, loading state, noindex, and no-JS fallback.
+- Added public `GET /counter` (`counter.shell`).
+- Added `tsconfig.json` with strict TypeScript.
+- Added `vitest.config.ts` and `tests/js/shell.test.ts`.
+- Added `playwright.config.ts` and `tests/e2e/counter-shell.spec.ts`; Playwright uses the host Chrome channel at 360x800.
+- Added `npm run typecheck`, `test:unit`, `test:e2e`, and `check`.
+- Added `tests/Feature/CounterShellTest.php`.
+- Updated Vite inputs and `.gitignore` for test artifacts.
+- Recorded ADR-048 and updated architecture, local development, technical design, testing, and toolchain docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 1 test passed |
+| `npm run test:e2e` | 1 Playwright test passed in Chrome at 360x800 |
+| `npm run build` | Passed; counter CSS 20.55 kB, counter JS 0.93 kB |
+| `php artisan test --filter=CounterShellTest` | 1 test, 7 assertions passed |
+| `composer test` | 236 tests, 1837 assertions passed |
+| `composer lint` | Passed |
+| Bundle inspection | No Filament references in counter JS/CSS |
+
+### Verification
+
+- The counter shell is public, data-free, noindex, and has a no-JS fallback.
+- The TypeScript entry mounts and sets `data-state="ready"` in Chrome at 360x800.
+- Unit and browser scripts are repeatable.
+- Filament remains outside the counter and public Vite entries.
+
+### Remaining
+
+- F07-02 scoped startup and selection is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F07-02. Build the counter's scoped startup: unauthenticated, loading, no membership, shop/branch selection, bootstrap failure, and authorized startup states. Use `GET /session` and the bootstrap route, keep the active scope in a persistent header, and ensure switching shops/branches never carries the previous scope's local data. Prove multi-shop switching and sign-out return to the login flow. Keep the shell data-free until authorized startup.
