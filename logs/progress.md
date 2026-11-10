@@ -2435,3 +2435,50 @@ Added the branch change index, transactional cursor advancement, consistent boot
 ### Next AI
 
 Start F05-07. Add authorized repair detail, lookup, and config routes with bounded projections. Repair detail returns the current version, status, known settings revision, and only the fields needed by the counter. Lookup supports explicit customer/repair modes with capped results and no query-string logging. Config returns status labels and branding when the revision changes. Prove direct URL guessing is denied across branches/shops and response snapshots contain only expected fields.
+
+## 2026-11-10 F05-07 Add job detail, lookup and config routes
+
+### Worked on
+
+Added authorized repair detail, explicit customer/repair lookup, and config revision output with bounded projections and query-term redaction.
+
+### Changed
+
+- Added `GET /shops/{shopSlug}/branches/{branchId}/repairs/{repairId}` with a bounded detail projection.
+- Added `GET /shops/{shopSlug}/branches/{branchId}/lookup?mode=customer|repair&q=...`, reusing `RepairLookup`.
+- Added `GET /shops/{shopSlug}/branches/{branchId}/config` with settings revision, brand, statuses, transitions, and server time.
+- Added `CounterFeed::repair()` and `CounterFeed::config()` plus shared active-branch/status helpers.
+- Added `CounterRepairController`, `CounterLookupController`, and `CounterConfigController`.
+- Added derived `reference` to repair lookup results.
+- Redacted `q`/`query`/`search`/`term` query parameters from logged/reported strings.
+- Added `tests/Feature/CounterDetailLookupConfigTest.php`; extended the redaction test for lookup URLs.
+- Recorded ADR-040 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=CounterDetailLookupConfigTest` | 5 tests, 64 assertions passed |
+| `php artisan test --filter=RequestIdAndRedactionTest` | 4 tests, 30 assertions passed |
+| `composer test` | 208 tests, 1431 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
+
+### Verification
+
+- Detail returns the expected exact keys, status label, device/customer contact, complaint, SMS flag, and allowed transitions.
+- Cross-branch detail returns 403, cross-shop returns 403, wrong branch/unknown repair returns 404.
+- Customer lookup returns only ID/name/phone; front desk sees Main history only, owner sees Annex.
+- Repair lookup returns the expected projection with a derived reference and stays branch-scoped.
+- Invalid mode/term and un-granted branch requests are rejected.
+- Config returns revision, brand, 8 statuses, transitions, and exact keys.
+- Lookup URLs redact `q` while preserving non-sensitive parameters.
+
+### Remaining
+
+- F05-08 HTTP contract exercise is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F05-08 and close the Phase 05 gate. Run actual authenticated requests through middleware for the full counter flow. Simulate server commit followed by a lost response and repeat the original request, confirming the same receipt and no duplicate repair/event/receipt. Add response-size fixture measurements and a documented error-code table check. Cover all routes, replay, conflicts, resets, malformed input, and cross-scope denial. Record the Phase 05 gate in `docs/verification-and-release.md`, a report under `reports/`, progress, and handoff.

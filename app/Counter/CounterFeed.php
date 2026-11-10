@@ -167,6 +167,88 @@ final class CounterFeed
     /**
      * @return array<string, mixed>
      */
+    public function config(User $actor, Shop $shop, string $branchId): array
+    {
+        return $this->tenantContext->run($shop->id, function () use ($actor, $shop, $branchId): array {
+            $branch = $this->activeBranch($shop, $branchId);
+            $this->authorize($actor, $shop, $branch);
+
+            $settings = ShopSettings::query()
+                ->where('shop_id', $shop->id)
+                ->first();
+
+            return [
+                'settings_revision' => $settings?->revision ?? 1,
+                'brand' => $this->brand($shop, $settings),
+                'statuses' => $this->statuses($shop),
+                'transitions' => RepairStatusTransitions::ALLOWED,
+                'server_time' => now()->toIso8601String(),
+            ];
+        });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function repair(User $actor, Shop $shop, string $branchId, string $repairId): array
+    {
+        return $this->tenantContext->run($shop->id, function () use ($actor, $shop, $branchId, $repairId): array {
+            $branch = $this->activeBranch($shop, $branchId);
+            $this->authorize($actor, $shop, $branch);
+
+            $repair = Repair::query()
+                ->where('shop_id', $shop->id)
+                ->where('branch_id', $branch->id)
+                ->whereKey($repairId)
+                ->with(['device', 'customer'])
+                ->first();
+
+            if (! $repair) {
+                throw (new ModelNotFoundException)->setModel(Repair::class);
+            }
+
+            $status = RepairStatus::query()
+                ->where('shop_id', $shop->id)
+                ->where('key', $repair->status_key)
+                ->first();
+
+            $summary = trim(($repair->device?->make ?? '').' '.($repair->device?->model ?? ''));
+
+            return [
+                'settings_revision' => (int) (ShopSettings::query()
+                    ->where('shop_id', $shop->id)
+                    ->value('revision') ?? 1),
+                'repair' => [
+                    'id' => $repair->id,
+                    'reference' => $repair->reference,
+                    'branch_id' => $repair->branch_id,
+                    'version' => $repair->version,
+                    'status_key' => $repair->status_key,
+                    'status_label' => $status?->staff_label,
+                    'device_summary' => $summary !== '' ? $summary : 'Device',
+                    'device' => [
+                        'type' => $repair->device?->device_type,
+                        'make' => $repair->device?->make,
+                        'model' => $repair->device?->model,
+                        'lock_state' => $repair->device?->lock_state?->value,
+                    ],
+                    'customer' => [
+                        'name' => $repair->customer?->name,
+                        'phone' => $repair->customer?->phone,
+                    ],
+                    'complaint' => $repair->complaint,
+                    'condition_note' => $repair->condition_note,
+                    'sms_opt_in' => $repair->sms_opt_in,
+                    'allowed_transitions' => RepairStatusTransitions::allowed($repair->status_key),
+                    'updated_at' => $repair->updated_at?->toIso8601String(),
+                ],
+            ];
+        });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     private function brand(Shop $shop, ?ShopSettings $settings): array
     {
         $digest = $settings?->logo_digest;
@@ -178,6 +260,45 @@ final class CounterFeed
                 ? route('public.logo', ['shop' => $shop->slug, 'digest' => $digest])
                 : null,
         ];
+    }
+
+    private function activeBranch(Shop $shop, string $branchId, bool $lock = false): Branch
+    {
+        $query = Branch::query()
+            ->where('shop_id', $shop->id)
+            ->whereKey($branchId)
+            ->where('active', true);
+
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+
+        $branch = $query->first();
+
+        if (! $branch) {
+            throw (new ModelNotFoundException)->setModel(Branch::class);
+        }
+
+        return $branch;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function statuses(Shop $shop): array
+    {
+        return RepairStatus::query()
+            ->where('shop_id', $shop->id)
+            ->orderBy('sort_order')
+            ->orderBy('key')
+            ->get()
+            ->map(fn (RepairStatus $status): array => [
+                'key' => $status->key,
+                'staff_label' => $status->staff_label,
+                'public_label' => $status->public_label,
+                'sort_order' => $status->sort_order,
+            ])
+            ->all();
     }
 
     private function authorize(User $actor, Shop $shop, Branch $branch): void

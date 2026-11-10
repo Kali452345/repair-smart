@@ -94,7 +94,13 @@ final class RepairLookup
                     'version',
                     'updated_at',
                 ])
-                ->toArray();
+                ->map(function (Repair $repair): array {
+                    $result = $repair->toArray();
+                    $result['reference'] = $repair->reference;
+
+                    return $result;
+                })
+                ->all();
         });
     }
 

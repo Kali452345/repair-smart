@@ -77,6 +77,7 @@ final class SensitiveDataRedactor
     public function redactString(string $value): string
     {
         $patterns = [
+            '/([?&](?:q|query|search|term)=)[^&\s]+/i' => '$1'.self::REDACTED,
             '/\+?233[\s-]?\d{2}[\s-]?\d{3}[\s-]?\d{4}\b/' => self::REDACTED,
             '/\b0\d{2}[\s-]?\d{3}[\s-]?\d{4}\b/' => self::REDACTED,
             '/\bBearer\s+[A-Za-z0-9._~+\/=-]{8,}\b/i' => 'Bearer '.self::REDACTED,

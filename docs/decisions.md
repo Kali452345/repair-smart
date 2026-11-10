@@ -1587,3 +1587,63 @@ A branch-scoped sequence plus the existing branch lock gives gap-free ordering w
 - Branch count/scale makes bootstrap locking too costly.
 - The counter needs a server-side working-set filter beyond non-collected/recent.
 - Lease duration or renewal moves to an explicit heartbeat policy.
+
+## ADR-040 - Bounded counter detail, lookup, and config routes
+
+### Decision
+
+Add three authorized counter routes:
+
+- `GET /shops/{shopSlug}/branches/{branchId}/repairs/{repairId}` returns `settings_revision` and a bounded repair projection.
+- `GET /shops/{shopSlug}/branches/{branchId}/lookup?mode=customer|repair&q=...` reuses `RepairLookup` and returns `mode` plus capped results.
+- `GET /shops/{shopSlug}/branches/{branchId}/config` returns settings revision, brand, status labels, allowed transitions, and server time.
+
+Repair detail:
+
+- Requires an active route branch and live branch access.
+- Returns `id`, reference, branch ID, version, status key/staff label, device summary and type/make/model/lock state, customer name/phone, complaint, condition note, SMS opt-in, allowed transitions, and update time.
+- Does not return shop IDs, customer IDs, device IDs, tracking tokens, internal notes, or audit/SMS-provider data.
+- Missing, inactive, cross-branch, or out-of-shop repairs return a generic 404; no access to a valid branch returns 403.
+
+Lookup:
+
+- `mode` must be exactly `customer` or `repair`; `q` is required.
+- Customer mode returns only `id`, `name`, and phone.
+- Repair mode returns the existing capped branch projection plus a derived reference.
+- Front-desk customer/repair results remain constrained to history in the requested branch; owners retain shop-wide customer search.
+- Shared phone numbers remain separate results.
+- No application code logs the search term. The shared redactor also strips `q`/`query`/`search`/`term` query parameters from any logged or reported URL.
+
+Config:
+
+- Requires active branch access.
+- Returns current settings revision, brand name/color/logo URL, the full status dictionary, allowed transitions, and server time.
+- It is a snapshot, not a delta; clients call it when the revision changes.
+
+### Context
+
+F05-07 completes the read surface the offline counter needs beyond bootstrap/deltas: inspect an uncached or conflicting repair, search authorized records, and refresh configuration. The projections must be useful but bounded, and lookup terms must not leak into technical logs. The routes share the same branch/tenant/RLS boundary as the feed and commands.
+
+### Alternatives considered
+
+- Return the full repair Eloquent model. This exposes foreign IDs, internal fields, and future columns without review.
+- Make lookup search everything by one implicit mode. Explicit modes prevent accidental customer disclosure from a repair search and keep the client contract clear.
+- Return customer contact in list summaries. Bootstrap/delta summaries stay minimal; detail is the authorized contact path.
+- Log the lookup term for diagnostics. Search terms can contain customer names or phone numbers.
+- Redact only at the web-server layer. Application logs and exception reports also need a safe default.
+- Include tracking links in detail. The contract requires an explicit, sensitive tracking-link action; it is not part of F05-07.
+- Return only deltas for config. A client that missed a revision needs a complete current snapshot.
+
+### Why this was selected
+
+The detail projection gives staff enough to act without becoming a data export. Reusing `RepairLookup` keeps branch rules and result caps consistent with Phase 04. Config is a small, complete snapshot tied to the settings revision. The query redaction closes an easy PII leak path in logs and error reporting while leaving non-sensitive parameters visible for diagnostics.
+
+### Revisit when
+
+- F05-08 exercises the full HTTP contract and response sizes.
+- F06 adds tracking-link and SMS delivery summary routes.
+- The counter needs repair photos, attachments, or money fields.
+- Lookup needs pagination/ranking or full-text search.
+- Staff need cross-branch customer discovery with an explicit privilege.
+- Config needs branch-level overrides or per-user feature flags.
+- Proxy/access-log redaction is configured at the production edge.

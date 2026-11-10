@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 04 are complete. F05-01 through F05-06 are complete: guarded routes, session scope, receipts, intake/status commands, and the consistent bootstrap/delta feed. Phase 05 continues at F05-07 detail, lookup, and config routes. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 04 are complete. F05-01 through F05-07 are complete: guarded routes, scope, receipts, commands, feed, detail, lookup, and config. Phase 05 continues at F05-08 HTTP contract exercise and gate closure. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -343,10 +343,11 @@ Phase 00 through Phase 04 are complete. F05-01 through F05-06 are complete: guar
 - The intake command route validates a bounded envelope, rejects authority fields, runs the shared atomic intake action, and records its minimal receipt in the same transaction.
 - The status command route resolves exact replay before mutable state, uses the shared version-checked transition action, and returns typed `VERSION_CONFLICT` details.
 - `repair_changes` and `branches.change_cursor` provide a gap-free branch feed; bootstrap snapshots and capped deltas include settings/lease metadata, collected removals, and `RESET_REQUIRED` cursor handling.
+- Authorized detail, explicit-mode lookup, and config routes expose bounded staff projections under the same branch scope; lookup query terms are redacted from logs.
 
 ### In Progress
 
-- F05-07: authorized repair detail, bounded lookup, and config revision route.
+- F05-08: full HTTP contract exercise, lost-response replay, response-size fixtures, and Phase 05 gate closure.
 
 ### Not Yet Implemented
 
