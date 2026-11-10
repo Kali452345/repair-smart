@@ -50,6 +50,28 @@ export interface CounterBootstrap {
     lease_expires_at: string;
 }
 
+export interface CommandReceipt {
+    op_id: string;
+    repair_id: string;
+    version: number;
+    reference: string;
+    accepted_at: string;
+}
+
+export interface IntakeCommandPayload {
+    op_id: string;
+    type: 'intake';
+    repair_id: string;
+    expected_version: null;
+    data: {
+        customer: { id: string } | { name: string; phone: string | null };
+        device: { id: string } | { type: string; brand: string; model: string; lock_state: string };
+        complaint: string;
+        condition_note: string | null;
+        sms_opt_in: boolean;
+    };
+}
+
 export interface ActiveScope {
     shop: ShopChoice;
     branch: BranchChoice;
@@ -68,6 +90,8 @@ export interface CounterState {
     queueSearch: string;
     queueStatus: string;
     notice: string | null;
+    screen: 'queue' | 'intake';
+    intakeSubmitting: boolean;
 }
 
 export function createInitialState(): CounterState {
@@ -82,5 +106,7 @@ export function createInitialState(): CounterState {
         queueSearch: '',
         queueStatus: 'all',
         notice: null,
+        screen: 'queue',
+        intakeSubmitting: false,
     };
 }

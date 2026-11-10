@@ -3017,3 +3017,56 @@ Three jobs rendered; search and status filters reduced to one; a missing term sh
 ### Next AI
 
 Start F07-04. Add the intake form view with labeled Customer, Device, Fault, and SMS sections; support new customer/device and authorized existing selection; inline field errors; focus the first invalid field; disable duplicate submits; post through the counter command envelope and handle receipts/errors. Prove one authorized online intake, phone-less save with SMS disabled, and oversized/missing inputs.
+
+## 2026-11-10 F07-04 Build the intake form
+
+### Worked on
+
+Added the counter intake form with Customer/Device/Fault/SMS sections, new/existing selection, inline validation/focus, duplicate-submit protection, command submission, and receipt-driven queue refresh.
+
+### Changed
+
+- Added `views/intake.ts` and `IntakeCommandPayload`/`CommandReceipt` types.
+- Added `CounterApi.command()` and server field-error parsing.
+- Extended `CounterState` with intake screen/submitting state and queue notice.
+- Added controller mode toggles, client validation, first-invalid focus, submit guard, server 422 mapping, auth/scope error handling, and bootstrap reload after success.
+- Made New intake open the form; Back to queue cancels.
+- Added 6 intake unit tests (success, missing fields, SMS phone, duplicate submit, server 422, existing selection/oversized).
+- Added `reports/counter/2026-11-10-e0cc366-intake-form.md`.
+- Recorded ADR-051 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 20 tests passed |
+| `npm run build` | Passed; counter JS increased with queue/intake modules |
+| `composer test` | 236 tests, 1837 assertions passed |
+| `composer lint` | Passed |
+
+### Chrome evidence
+
+- Form: `/home/ubuntu/.cache/opencode/f07-04-intake-form-360.png`
+- Saved queue: `/home/ubuntu/.cache/opencode/f07-04-intake-saved-360.png`
+- Validation errors: `/home/ubuntu/.cache/opencode/f07-04-intake-errors-360.png`
+
+A new customer with no phone and SMS off saved as `RS-000001`; the queue refreshed with one row. Empty submit focused the customer name field and showed inline errors. Local DB was reset after evidence.
+
+### Verification
+
+- Success command payload used `{name, phone: null}`, new device fields, complaint, and SMS off.
+- Submit is disabled during a pending command; a second submit does not call the API.
+- Missing fields/SMS-without-phone/oversized inputs show inline errors and focus the first field.
+- Server 422 field errors map to form fields and focus correctly.
+- Existing customer/device payload uses IDs.
+- 401/419 returns to sign-in; 403/404 shows a scope message; other failures show a bounded retry message.
+
+### Remaining
+
+- F07-05 job detail and status changes is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F07-05. Add a job detail screen using the counter detail route, showing reference, current status/version, latest event, allowed transitions, and public timeline link. Post set_status through the command envelope with expected_version, prevent duplicate submits, render VERSION_CONFLICT with current server values and permit a new corrected operation, and explain forbidden/invalid transitions. Prove a permitted transition appears on the public timeline and a conflict/forbidden change is clearly explained.

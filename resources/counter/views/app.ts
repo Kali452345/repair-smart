@@ -1,4 +1,5 @@
 import type { CounterState } from '../types';
+import { renderIntake } from './intake';
 import { renderQueue } from './queue';
 
 function escapeHtml(value: string): string {
@@ -75,7 +76,7 @@ function failure(state: CounterState): string {
 }
 
 function ready(state: CounterState): string {
-    return renderQueue(state);
+    return state.screen === 'intake' ? renderIntake(state) : renderQueue(state);
 }
 
 export function renderApp(state: CounterState): string {

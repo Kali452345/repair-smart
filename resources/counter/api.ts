@@ -1,10 +1,11 @@
-import type { CounterBootstrap, CounterSession } from './types';
+import type { CommandReceipt, CounterBootstrap, CounterSession, IntakeCommandPayload } from './types';
 
 export class CounterApiError extends Error {
     public constructor(
         public readonly status: number,
         public readonly code: string,
         message: string,
+        public readonly fields: Record<string, string[]> = {},
     ) {
         super(message);
     }
@@ -13,6 +14,7 @@ export class CounterApiError extends Error {
 export interface CounterApiPort {
     session(): Promise<CounterSession>;
     bootstrap(shopSlug: string, branchId: string): Promise<CounterBootstrap>;
+    command(shopSlug: string, branchId: string, payload: IntakeCommandPayload, csrfToken: string): Promise<CommandReceipt>;
     logout(csrfToken: string): Promise<void>;
 }
 
@@ -24,6 +26,22 @@ export class CounterApi implements CounterApiPort {
     public async bootstrap(shopSlug: string, branchId: string): Promise<CounterBootstrap> {
         return this.request<CounterBootstrap>(
             `/api/counter/v1/shops/${encodeURIComponent(shopSlug)}/branches/${encodeURIComponent(branchId)}/bootstrap`,
+        );
+    }
+
+    public async command(
+        shopSlug: string,
+        branchId: string,
+        payload: IntakeCommandPayload,
+        csrfToken: string,
+    ): Promise<CommandReceipt> {
+        return this.request<CommandReceipt>(
+            `/api/counter/v1/shops/${encodeURIComponent(shopSlug)}/branches/${encodeURIComponent(branchId)}/commands`,
+            {
+                method: 'POST',
+                body: JSON.stringify(payload),
+                headers: { 'X-CSRF-TOKEN': csrfToken },
+            },
         );
     }
 
@@ -50,8 +68,11 @@ export class CounterApi implements CounterApiPort {
         if (!response.ok) {
             const code = typeof payload?.error?.code === 'string' ? payload.error.code : 'REQUEST_FAILED';
             const message = typeof payload?.error?.message === 'string' ? payload.error.message : 'The request failed.';
+            const fields = typeof payload?.error?.fields === 'object' && payload.error.fields !== null
+                ? payload.error.fields as Record<string, string[]>
+                : {};
 
-            throw new CounterApiError(response.status, code, message);
+            throw new CounterApiError(response.status, code, message, fields);
         }
 
         return payload as T;

@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CounterController } from '../../resources/counter/app';
 import { CounterApiError, type CounterApiPort } from '../../resources/counter/api';
-import type { CounterBootstrap, CounterSession, RepairStatusChoice, RepairSummary } from '../../resources/counter/types';
+import type { CommandReceipt, CounterBootstrap, CounterSession, IntakeCommandPayload, RepairStatusChoice, RepairSummary } from '../../resources/counter/types';
 
 const statuses: RepairStatusChoice[] = [
     { key: 'received', staff_label: 'Received', public_label: 'Received', sort_order: 10 },
@@ -69,6 +69,21 @@ class FakeApi implements CounterApiPort {
         return this.bootstrapImpl(shopSlug, branchId);
     }
 
+    public commandCalls: Array<{ shopSlug: string; branchId: string; payload: IntakeCommandPayload }> = [];
+    public commandImpl: (payload: IntakeCommandPayload) => Promise<CommandReceipt> = async (payload) => ({
+        op_id: payload.op_id,
+        repair_id: payload.repair_id,
+        version: 1,
+        reference: 'RS-000099',
+        accepted_at: '2026-11-10T12:00:00+00:00',
+    });
+
+    public async command(shopSlug: string, branchId: string, payload: IntakeCommandPayload): Promise<CommandReceipt> {
+        this.commandCalls.push({ shopSlug, branchId, payload });
+
+        return this.commandImpl(payload);
+    }
+
     public async logout(): Promise<void> {
         this.logoutCalls++;
     }
@@ -92,6 +107,32 @@ function bootstrapFor(shopSlug: string, branchId: string): CounterBootstrap {
         server_time: '2026-11-10T12:00:00+00:00',
         lease_expires_at: '2026-11-11T12:00:00+00:00',
     };
+}
+
+
+function openIntake(root: HTMLElement): void {
+    root.querySelector<HTMLButtonElement>('[data-counter-new-intake]')?.click();
+}
+
+function submitForm(root: HTMLElement): void {
+    root.querySelector<HTMLFormElement>('[data-intake-form]')
+        ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+}
+
+function fillIntake(root: HTMLElement, values: Record<string, string | boolean>): void {
+    for (const [name, value] of Object.entries(values)) {
+        const input = root.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(`[name="${name}"]`);
+
+        if (!input) {
+            continue;
+        }
+
+        if (input instanceof HTMLInputElement && input.type === 'checkbox') {
+            input.checked = Boolean(value);
+        } else {
+            input.value = String(value);
+        }
+    }
 }
 
 function makeController(api = new FakeApi()): { controller: CounterController; root: HTMLElement } {
@@ -335,7 +376,164 @@ describe('counter startup', () => {
         root.querySelector<HTMLButtonElement>('[data-counter-new-intake]')
             ?.click();
 
-        expect(root.textContent).toContain('The intake form arrives in F07-04.');
+        expect(root.querySelector('[data-intake-form]')).not.toBeNull();
+        expect(root.textContent).toContain('Intake');
+    });
+
+    it('submits a new customer and phone-less SMS-off intake', async () => {
+        const api = new FakeApi();
+        const { controller, root } = makeController(api);
+        await controller.start();
+        openIntake(root);
+
+        fillIntake(root, {
+            customer_name: 'Online Customer',
+            customer_phone: '',
+            device_type: 'phone',
+            device_brand: 'Example',
+            device_model: 'Demo 9',
+            complaint: 'Will not charge',
+        });
+
+        submitForm(root);
+
+        await vi.waitFor(() => expect(api.commandCalls).toHaveLength(1));
+        await vi.waitFor(() => expect(controller.getState().screen).toBe('queue'));
+
+        const call = api.commandCalls[0];
+
+        expect(call.payload.data.customer).toEqual({ name: 'Online Customer', phone: null });
+        expect(call.payload.data.sms_opt_in).toBe(false);
+        expect(call.payload.data.device).toMatchObject({ type: 'phone', brand: 'Example', model: 'Demo 9' });
+        expect(root.textContent).toContain('Repair RS-000099 saved.');
+    });
+
+    it('focuses the first invalid field and does not submit when required fields are missing', async () => {
+        const api = new FakeApi();
+        const { controller, root } = makeController(api);
+        await controller.start();
+        openIntake(root);
+
+        submitForm(root);
+
+        expect(api.commandCalls).toHaveLength(0);
+        expect(root.querySelector<HTMLElement>('[data-error-for="customer_name"]')?.hidden).toBe(false);
+        expect(document.activeElement).toBe(root.querySelector('[data-intake-field="customer_name"]'));
+    });
+
+    it('requires a phone when SMS is enabled', async () => {
+        const api = new FakeApi();
+        const { controller, root } = makeController(api);
+        await controller.start();
+        openIntake(root);
+        fillIntake(root, {
+            customer_name: 'SMS Customer',
+            customer_phone: '',
+            device_type: 'phone',
+            device_brand: 'Example',
+            device_model: 'Demo 9',
+            complaint: 'Will not charge',
+            sms_opt_in: true,
+        });
+
+        submitForm(root);
+
+        expect(api.commandCalls).toHaveLength(0);
+        expect(root.querySelector<HTMLElement>('[data-error-for="customer_phone"]')?.hidden).toBe(false);
+        expect(document.activeElement).toBe(root.querySelector('[data-intake-field="customer_phone"]'));
+    });
+
+    it('prevents duplicate submits while the command is pending', async () => {
+        const api = new FakeApi();
+        let resolveCommand: () => void = () => {};
+        api.commandImpl = async (payload) => new Promise<CommandReceipt>((resolve) => {
+            resolveCommand = () => resolve({
+                op_id: payload.op_id,
+                repair_id: payload.repair_id,
+                version: 1,
+                reference: 'RS-000100',
+                accepted_at: '2026-11-10T12:00:00+00:00',
+            });
+        });
+        const { controller, root } = makeController(api);
+        await controller.start();
+        openIntake(root);
+        fillIntake(root, {
+            customer_name: 'Pending Customer',
+            device_type: 'phone',
+            device_brand: 'Example',
+            device_model: 'Demo 9',
+            complaint: 'Will not charge',
+        });
+
+        submitForm(root);
+        submitForm(root);
+
+        expect(api.commandCalls).toHaveLength(1);
+        expect(root.querySelector<HTMLButtonElement>('[data-intake-submit]')?.disabled).toBe(true);
+        expect(root.querySelector<HTMLButtonElement>('[data-intake-submit]')?.textContent).toContain('Saving');
+
+        resolveCommand();
+        await vi.waitFor(() => expect(controller.getState().screen).toBe('queue'));
+    });
+
+    it('shows mapped server validation errors and focuses the field', async () => {
+        const api = new FakeApi();
+        api.commandImpl = async () => {
+            throw new CounterApiError(422, 'VALIDATION_FAILED', 'Invalid input.', {
+                complaint: ['The complaint is too long.'],
+            });
+        };
+        const { controller, root } = makeController(api);
+        await controller.start();
+        openIntake(root);
+        fillIntake(root, {
+            customer_name: 'Server Error Customer',
+            device_type: 'phone',
+            device_brand: 'Example',
+            device_model: 'Demo 9',
+            complaint: 'Will not charge',
+        });
+
+        submitForm(root);
+
+        await vi.waitFor(() => expect(root.querySelector<HTMLElement>('[data-error-for="complaint"]')?.hidden).toBe(false));
+        expect(root.querySelector<HTMLElement>('[data-error-for="complaint"]')?.textContent).toContain('too long');
+        expect(document.activeElement).toBe(root.querySelector('[data-intake-field="complaint"]'));
+    });
+
+    it('builds an existing customer/device command and rejects oversized input locally', async () => {
+        const api = new FakeApi();
+        const { controller, root } = makeController(api);
+        await controller.start();
+        openIntake(root);
+
+        const mode = root.querySelector<HTMLInputElement>('[data-customer-mode][value="existing"]');
+        mode!.checked = true;
+        mode!.dispatchEvent(new Event('change'));
+        const deviceMode = root.querySelector<HTMLInputElement>('[data-device-mode][value="existing"]');
+        deviceMode!.checked = true;
+        deviceMode!.dispatchEvent(new Event('change'));
+
+        fillIntake(root, {
+            customer_id: '0199f0a0-0000-7000-8000-000000000001',
+            device_id: '0199f0a0-0000-7000-8000-000000000002',
+            complaint: 'x'.repeat(501),
+        });
+
+        submitForm(root);
+
+        expect(api.commandCalls).toHaveLength(0);
+        expect(root.querySelector<HTMLElement>('[data-error-for="complaint"]')?.hidden).toBe(false);
+        expect(document.activeElement).toBe(root.querySelector('[data-intake-field="complaint"]'));
+
+        const complaint = root.querySelector<HTMLTextAreaElement>('[name="complaint"]');
+        complaint!.value = 'Will not charge';
+        submitForm(root);
+
+        await vi.waitFor(() => expect(api.commandCalls).toHaveLength(1));
+        expect(api.commandCalls[0].payload.data.customer).toEqual({ id: '0199f0a0-0000-7000-8000-000000000001' });
+        expect(api.commandCalls[0].payload.data.device).toEqual({ id: '0199f0a0-0000-7000-8000-000000000002' });
     });
 
     it('shows a placeholder when a job link is selected', async () => {

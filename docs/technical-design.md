@@ -170,6 +170,8 @@ F07-02 adds `CounterController` startup/selection. It loads `/session` and the s
 
 F07-03 renders the scoped repair queue from bootstrap `recent`: reference, device summary, staff label, version, and update time. Local search/status filtering hides rows without a server call; empty-branch and filtered-empty states have distinct copy. New intake and job links are explicit placeholders for F07-04/F07-05. Queue data stays in memory; only the selected scope is persisted.
 
+F07-04 adds the intake form: labeled Customer/Device/Fault/SMS sections, new/existing selection, inline errors with first-invalid focus, duplicate-submit protection, and the bounded counter command envelope. Success shows the receipt, returns to the queue, and reloads bootstrap. Client validation is UX only; server tenant/ownership/phone rules remain authoritative. Drafts and commands stay in memory.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

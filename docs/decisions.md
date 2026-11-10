@@ -2134,3 +2134,47 @@ The queue is a direct, bounded projection of authorized bootstrap data, so it st
 - The working set needs virtualized lists, pagination, or server-side search.
 - Staff need saved filters or sorting preferences.
 - The queue needs bulk actions or status-change shortcuts.
+
+## ADR-051 - Counter intake form and command submission
+
+### Decision
+
+Add a native intake form view and controller flow:
+
+- Sections: Customer, Device, Fault, SMS.
+- New/existing customer and new/existing device modes. Existing selection uses IDs until the lookup screen arrives.
+- Client-side required/length/SMS-recipient checks for fast feedback; the server remains authoritative.
+- Inline field errors, `aria-invalid`, focus on the first invalid field, and a general error slot.
+- Generate `op_id` and `repair_id` in the browser, post the bounded intake envelope through `CounterApi.command()`, and use the server-issued CSRF token.
+- Disable the submit button and ignore repeat submits while a command is pending.
+- On success, show a receipt notice, return to the queue, and reload the current branch bootstrap.
+- On 422, map server fields to form fields; on 401/419 return to sign-in; on 403/404 show an access/scope message; other failures show a bounded retry message.
+- Keep drafts and commands in memory only; no localStorage/sessionStorage/IndexedDB repair data.
+
+### Context
+
+F07-04 is the first counter write surface. It must produce the same command envelope and reuse the same server validation/atomic intake as the API tests. Staff need fast inline feedback without a page reload, but client checks cannot replace the server's tenant, ownership, phone, or SMS rules. A pending command must not be submitted twice.
+
+### Alternatives considered
+
+- Submit standard HTML form posts to a Blade route. This bypasses the JSON command/receipt contract and duplicates backend handling.
+- Build a client-side state framework. The form is small; native DOM/controller code is sufficient.
+- Trust client validation only. Server validation still enforces ownership, E.164, branch access, and command envelopes.
+- Keep the form after success. The queue gives immediate confirmation and the new row.
+- Reuse the same operation ID for a corrected form. The old failed command is not a success; a new submission needs a new ID. Retrying an identical unknown-outcome command is a later sync concern.
+- Persist drafts now. Offline storage/lease rules arrive in F07-06.
+- Use browser `required` validation only. It cannot express cross-field SMS/phone or authorized existing selection rules.
+- Hide the error state behind a generic toast. Field-level and first-invalid focus are required for efficient correction.
+
+### Why this was selected
+
+The form posts the same bounded envelope as the API contract and relies on the server for tenant/ownership/phone rules. Client checks improve speed without weakening security. The controller keeps the pending state explicit and prevents duplicate writes. A receipt notice plus queue reload makes success visible and uses the existing bootstrap feed instead of maintaining a second local data model.
+
+### Revisit when
+
+- F07-05 adds detail/status changes and needs shared repair state.
+- F07-06 adds drafts, IndexedDB, and queued operations.
+- F07-07 adds online customer/device lookup and replaces ID entry.
+- The form needs photos, attachments, or money fields.
+- The counter adopts a router/framework or richer validation library.
+- SMS consent requires explicit separate capture beyond the current preference checkbox.

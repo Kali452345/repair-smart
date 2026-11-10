@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 06 are complete. F07-01 through F07-03 are complete: strict-TypeScript shell, scoped startup/selection, and the filtered repair queue. Phase 07 continues at F07-04 intake form. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 06 are complete. F07-01 through F07-04 are complete: shell, scoped startup/selection, queue, and the online intake form. Phase 07 continues at F07-05 job detail and status changes. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -354,15 +354,16 @@ Phase 00 through Phase 06 are complete. F07-01 through F07-03 are complete: stri
 - F06-07 verified the staff-to-guest handoff in headless Chrome at 360 px, including two status refreshes and private-field omission; the Phase 06 gate is complete.
 - The counter has a public data-free shell at `/counter`, strict TypeScript, native view modules, a separate CSS bundle, and passing typecheck/unit/e2e/build checks; Filament stays out.
 - Scoped startup loads session/bootstrap, renders loading/unauth/no-membership/ready/error states, keeps shop/branch in a persistent header, clears stale data on switches, and signs out to login.
-- The repair queue renders bootstrap rows with staff labels, local search/status filtering, visible counts, distinct empty/filtered-empty states, and placeholder intake/detail actions.
+- The repair queue renders bootstrap rows with staff labels, local search/status filtering, visible counts, distinct empty/filtered-empty states, and intake/detail entries.
+- The intake form supports new/existing selection, inline validation/focus, duplicate-submit protection, command receipts, and a refreshed queue; Chrome evidence verifies a phone-less SMS-off intake.
 
 ### In Progress
 
-- F07-04: intake form sections, new/existing selection, inline errors, first-invalid focus, duplicate-submit protection, and command integration.
+- F07-05: job detail, latest event/allowed transitions, expected-version status commands, conflict/forbidden states, and public timeline handoff.
 
 ### Not Yet Implemented
 
-- Counter detail/status UI, offline sync, SMS delivery, and production launch gates.
+- Offline sync, SMS delivery, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

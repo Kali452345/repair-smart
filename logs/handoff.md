@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 06 are complete. F07-01 through F07-03 are complete.** The counter has a strict-TypeScript shell, scoped startup/selection, and a filtered repair queue. **Next task: F07-04 Build the intake form.**
+**Phase 00 through Phase 06 are complete. F07-01 through F07-04 are complete.** The counter has a strict-TypeScript shell, scoped startup/selection, a filtered repair queue, and an online intake form. **Next task: F07-05 Add job detail and versioned status changes.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F07-04 in the [phased plan](../docs/phased-implementation-plan.md#f07-04-build-the-intake-form).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F07-05 in the [phased plan](../docs/phased-implementation-plan.md#f07-05-build-job-detail-and-status-changes).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Counter screens and states](../docs/technical-design.md#8-counter-ui-and-offline-persistence), the command envelope in section 7, [ADR-037](../docs/decisions.md#adr-037---bounded-intake-commands-with-atomic-receipt-responses), and [ADR-050](../docs/decisions.md#adr-050---counter-repair-queue-with-local-filtering).
-4. Inspect `resources/counter/views/queue.ts`, `app.ts`, `api.ts`, `types.ts`, `tests/js/startup.test.ts`, `app/Http/Controllers/Counter/CounterCommandController.php`, and the intake command tests.
+3. Read [Counter screens and states](../docs/technical-design.md#8-counter-ui-and-offline-persistence), the command envelope and `VERSION_CONFLICT` rules in section 7, [ADR-038](../docs/decisions.md#adr-038---versioned-counter-status-commands-and-conflict-details), and [ADR-051](../docs/decisions.md#adr-051---counter-intake-form-and-command-submission).
+4. Inspect `resources/counter/views/intake.ts`, `queue.ts`, `app.ts`, `api.ts`, `types.ts`, `tests/js/startup.test.ts`, `routes/counter.php`, `app/Counter/CounterFeed.php`, and `app/Repairs/ChangeRepairStatus.php`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F07-03 repair queue commit
+- HEAD: F07-04 intake form commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean at the Phase 04 checkpoint after commit/push.
+- Working tree: expected clean after the F07-04 commit/push.
 
 ## Phase 04 result
 
@@ -79,14 +79,15 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F07-04 requirements
+## F07-05 requirements
 
-- Add the intake form view with labeled Customer, Device, Fault, and SMS sections.
-- Support new customer/device and authorized existing selection.
-- Show inline field errors, focus the first invalid field, and prevent duplicate submits.
-- Post through the counter command envelope and handle receipts/errors.
-- Prove one authorized online intake, a phone-less save with SMS disabled, and oversized/missing input handling.
-- Keep the pending command/draft in memory only; offline persistence starts later.
+- Add a job detail screen using the counter detail route.
+- Show reference, current status/version, latest event, allowed transitions, and the public timeline link.
+- Post `set_status` through the command envelope with `expected_version`.
+- Prevent duplicate submits.
+- Render `VERSION_CONFLICT` with current server values and allow a new corrected operation.
+- Explain forbidden/invalid transitions clearly.
+- Prove a permitted transition appears on the public timeline and a conflict/forbidden change is explained.
 
 ## Deferred CI gate
 
@@ -113,7 +114,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F07-04 intake form sections, new/existing selection, inline errors, first-invalid focus, duplicate-submit protection, and command integration.
+- F07-05 job detail, latest event/allowed transitions, expected-version status commands, conflict/forbidden states, and public timeline handoff.
 
 ## Broken or risky areas
 
@@ -159,14 +160,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: added the scoped repair queue with staff labels, local filtering, distinct empty states, and placeholder actions.
+2026-11-10: added the counter intake form with new/existing selection, inline errors/focus, duplicate-submit protection, command submission, and receipt-driven queue refresh.
 
 ## Last test
 
 - `composer test`: 236 tests, 1837 assertions passed.
 - `composer lint`: passed.
-- `npm run typecheck`, `test:unit` (14), `test:e2e` (1), and `build`: passed.
-- Chrome 360x800 evidence: queue, filtered-empty, and empty-branch states.
+- `npm run typecheck`, `test:unit` (20), `test:e2e` (1), and `build`: passed.
+- Chrome 360x800 evidence: intake form, saved queue, and inline validation/focus.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -177,38 +178,30 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add the intake form view and form state.
-2. Wire new/existing selection, inline errors, first-invalid focus, and duplicate-submit protection.
-3. Post the command envelope and handle receipt/conflict errors.
-4. Verify online intake, phone-less SMS-off, and oversized/missing input behavior.
-5. Record results and continue with F07-05 detail/status UI.
+1. Add the job detail screen and load it through `GET .../repairs/{repairId}`.
+2. Show current status/version, latest event, allowed transitions, and the current tracking link/timeline handoff.
+3. Post `set_status` with the current expected version, disable duplicate submits, and reload detail/bootstrap after success.
+4. Map `VERSION_CONFLICT` to show both server/current values and allow a corrected operation; explain 403/422 transitions.
+5. Verify a permitted transition appears on the public timeline and record Chrome evidence.
 
 ## Files most relevant to the next action
 
-- `docs/technical-design.md` section 7
+- `resources/counter/views/intake.ts`, `queue.ts`, `app.ts`, `types.ts`, `state.ts`, `api.ts`
+- `resources/counter/app.ts` (`CounterController.submitIntake`, `mapServerErrors`)
 - `routes/counter.php`
-- `app/Http/Controllers/Counter/`
-- `resources/counter/views/queue.ts`, `app.ts`, `types.ts`, `state.ts`, `api.ts`
-- `app/Http/Controllers/Counter/CounterCommandController.php`
-- `app/Counter/CounterCommandValidator.php`, `CounterCommandHandler.php`
-- `tests/js/startup.test.ts`, `tests/e2e/`, `tests/Feature/CounterIntakeCommandTest.php`
-- `docs/technical-design.md` sections 7-8; `reports/counter/2026-11-10-73cfef1-repair-queue.md`
-- `app/Tenancy/ShopAccessResolver.php`, `TenantContext.php`
-- `bootstrap/app.php`
-- `tests/Feature/CounterApiMiddlewareTest.php`
-- `app/Repairs/IntakeValidator.php`, `CreateRepair.php`, `ChangeRepairStatus.php`, `RepairLookup.php`
-- `app/Tenancy/TenantContext.php`, `ShopAccessResolver.php`
-- `app/Http/Middleware/AssignRequestId.php`
-- `tests/Support/TenantFixtures.php`
-- `tests/Feature/CounterIntakeCommandTest.php`, `CounterShellTest.php`, `CounterHttpContractTest.php`
-- `docs/decisions.md` ADR-034, ADR-035, ADR-037, ADR-041, ADR-048, ADR-049, ADR-050
-- `docs/verification-and-release.md`
-- `reports/counter/2026-11-10-73cfef1-repair-queue.md`
+- `app/Http/Controllers/Counter/CounterRepairController.php`, `CounterTrackingLinkController.php`
+- `app/Counter/CounterFeed.php`, `CounterCommandValidator.php`, `CounterCommandHandler.php`
+- `app/Repairs/ChangeRepairStatus.php`, `RepairVersionConflictException.php`
+- `tests/js/startup.test.ts`, `tests/Feature/CounterStatusCommandTest.php`, `CounterTrackingLinkTest.php`
+- `docs/technical-design.md` sections 7-8
+- `docs/decisions.md` ADR-032, ADR-038, ADR-045, ADR-050, ADR-051
+- `reports/counter/2026-11-10-e0cc366-intake-form.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
-- F07-03 repair queue commit
+- F07-04 intake form commit
+- F07-03 repair queue commit (`e0cc366`)
 - F07-02 scoped startup commit (`73cfef1`)
 - F07-01 counter entry commit (`c09d3de`)
 - F06-07 handoff evidence commit (`2a818e6`)
