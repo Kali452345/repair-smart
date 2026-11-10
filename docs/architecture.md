@@ -1,0 +1,44 @@
+# Repair Smart Architecture
+
+## Application and interfaces
+
+Use one Laravel application. Laravel owns authenticated actions, validation, policies, status transitions, audit events, tracking, and message delivery. PostgreSQL is the source of truth. Keep a shop, branch, user membership, customer, device, repair, status event, and notification delivery as separate records. A device can return for many repairs.
+
+- Blade and Tailwind render small public pages, including shop branding and guest tracking. Guest tracking fetches fresh data online and returns only the public status and timeline.
+- The counter uses a cached, data-free app shell and small TypeScript modules built with Vite. It reads and writes local job data through IndexedDB and talks to Laravel through compact JSON endpoints. This is the installable PWA surface.
+- Filament supplies online platform and shop administration for branding, branch settings, staff, and status labels. Share Laravel permissions and actions between Filament and the counter.
+
+## Shop and branch isolation
+
+A shop is the tenant. Derive the current shop from a verified membership for staff requests and use the shop slug and an unguessable token for public tracking. Each shop has its own logo, colors, status labels, branches, and staff memberships. Use shop-scoped foreign keys on tenant relations where appropriate, scoped queries, authorization policies, and PostgreSQL row-level security for tenant tables. The runtime database role has no row-security bypass privileges. Apply tenant context within a database transaction and verify it cannot leak across requests or queue jobs. Branch and job assignment checks remain part of Laravel authorization.
+
+Private files and cache keys carry tenant scope. Queue payloads carry verified shop context. Separate platform shop provisioning from routine access to shop customer records.
+
+## Asset caching and updates
+
+1. During the first connected setup, register the service worker over HTTPS and precache the core shell and its versioned CSS, JS, icons, and manifest resources. Prefer system fonts, small icons, and compressed, size-limited logos. Report readiness after the cache and initial authorized local data are ready.
+2. Serve content-hashed assets cache-first. Keep app data separate from assets. Once warm, fetch compact text records and cursor-based deltas, use conditional requests where useful, and fetch large media only when requested. A refreshed install can reuse unchanged hashes. Browser storage can be evicted or cleared, which requires a connected setup again.
+3. When an updated worker detects a new release, show **Update available**. Download missing assets when the user accepts. Finish or persist in-progress edits, activate the new shell once its resources are complete, and reload through the new worker. Preserve IndexedDB and the pending queue across upgrades. If the download fails, keep serving the current build. Handle other open tabs before retiring assets or incompatible local schema versions.
+
+Proposed pilot budget is zero unchanged static asset bytes on a warm open with the cache intact, and at most 10 KB total encoded HTTP body bytes for a typical single-job text intake, status update, or tracking refresh. Measure cold setup, release updates, initial shop bootstrap, headers, and media separately.
+
+## Offline writes and sync
+
+- Bootstrap while signed in online on an authorized staff device. Cache the minimum needed records for the current shop and branch. Scope the local database and queue to the staff user and prevent another login from seeing or submitting those records. Define a bounded offline access period and warn before logout or a shop switch if writes are pending.
+- Save intake and status commands transactionally to IndexedDB with a unique operation ID, local job ID, and expected server version for updates. Show **Saved on this device**, **Synced**, or **Needs attention**. Status changes on a new job wait for the corresponding intake to sync.
+- Sync on startup, reconnection, focus, and eligible retries while the app is open. Use Background Sync as an enhancement where supported. Resume the same queue after reauthentication by the same authorized user. Use bounded retries with backoff.
+- The server validates current shop, branch, role, data, and workflow rules on replay. Store the operation ID and outcome in the same transaction as the job change. A repeated request returns the original result. Reject stale updates with a conflict, show the newer status, and let staff resolve it explicitly.
+- Record customer-visible changes and intended SMS events in the same server transaction as the accepted write. An offline job's tracking link becomes usable after sync. Keep public tracking responses out of shared caches.
+
+## SMS delivery
+
+Write a durable notification outbox item once per triggering event. A queue worker sends after commit through a Ghana-capable provider adapter and records delivery status. Use provider idempotency or reconciliation when available. Treat an ambiguous provider timeout as a delivery state to reconcile before retrying. Record failures for staff follow-up without rolling back the repair. Use normalized phone numbers and record the customer's SMS preference at intake.
+
+## References
+
+- [Laravel database](https://laravel.com/framework/docs/database)
+- [PostgreSQL row security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)
+- [Filament overview](https://filamentphp.com/docs/5.x/introduction/overview)
+- [MDN PWA caching](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Caching)
+- [MDN IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API)
+- [MDN Background Sync](https://developer.mozilla.org/en-US/docs/Web/API/Background_Synchronization_API)

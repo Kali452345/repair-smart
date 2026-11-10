@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+vendor/
+
+# Build output
+dist/
+build/
+out/
+.next/
+target/
+
+# Logs and caches
+*.log
+.cache/
+.turbo/
+.vite/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local artifacts
+*.zip
+*.tar
+*.tgz
+
+# Laravel local runtime artifacts
+/public/build/
+/public/hot
+/public/storage
+/bootstrap/cache/*.php
+/storage/*.key
+/database/*.sqlite*
+.phpunit.result.cache
