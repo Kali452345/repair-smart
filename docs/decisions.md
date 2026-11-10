@@ -151,3 +151,41 @@ The reconciled boundary preserves the brief's launch scope, turns the technical 
 - Retention, deletion, backup, incident ownership, or device-management policy is approved.
 - A budget or limit changes and needs an acceptance test.
 - A deferred feature is proposed for launch; update the boundary and this decision before implementation.
+
+## ADR-010 Verification and release ownership
+
+### Decision
+
+Use [Verification and release ownership](verification-and-release.md) as the frozen record for version-pin locations, the test-command registry, release approval, rollback ownership, and evidence rules.
+
+Use this evidence chain:
+
+- Version pins: `docs/toolchain.md` plus committed `composer.lock` and `package-lock.json`.
+- Phase evidence: `logs/progress.md`, with failures in `logs/errors.md`.
+- Browser, bandwidth, and recovery reports: `reports/browser/`, `reports/bandwidth/`, and `reports/recovery/`.
+- Pilot feedback: `logs/pilot-feedback.md`.
+- External inputs: `docs/external-inputs.md`.
+
+The project owner approves production activation and any destructive recovery. The implementation owner prepares evidence and fixes. The platform operator executes deployment and recovery. Roles may overlap during the pilot but remain explicit.
+
+### Context
+
+F00-06 needs to freeze how evidence is produced and reviewed before implementation starts. Without a canonical command and evidence path, later agents may rely on chat history, unrun checks, or ad hoc logs. The launch also needs clear approval and rollback ownership before production data or real SMS recipients are involved.
+
+### Alternatives considered
+
+- Keep commands and evidence only in chat or CI logs. This is fast but not reproducible after a session ends and makes unrun checks easy to miss.
+- Put everything in `docs/testing.md`. This keeps one file but mixes stable acceptance criteria with changing commands, ownership, and report indexes.
+- Commit every raw trace and screenshot. This gives complete evidence but bloats the repository and risks including tokens or customer data.
+- Delay ownership until staging. This avoids decisions now but leaves rollback and approval gaps during the first implementation phases.
+
+### Why this was selected
+
+The selected structure separates stable acceptance criteria from changing commands and evidence, keeps detailed artifacts small and reviewable, and makes unrun checks visible. It also assigns production approval and rollback responsibility before there is any production data to lose.
+
+### Revisit when
+
+- The team adds a named release manager, platform operator, or on-call rotation.
+- Hosting, CI, browser-test, or evidence-storage tooling changes.
+- The repository needs a different report retention or access model.
+- A phase gate cannot produce evidence in the frozen format and needs a documented exception.

@@ -4,7 +4,7 @@ Status **pinned in F00-02, local prerequisites installed in F00-03**
 
 Last verified **2026-11-10**
 
-Companion [Technical design](technical-design.md), [Phased implementation plan](phased-implementation-plan.md), and [Local development](local-development.md)
+Companion [Technical design](technical-design.md), [Phased implementation plan](phased-implementation-plan.md), [Local development](local-development.md), and [Verification and release ownership](verification-and-release.md)
 
 This document records the exact supported versions, sources, and installation methods selected in F00-02, plus the local runtime verification completed in F00-03. The Windows and CI paths remain documented but unverified. F01-02 and later tasks generate and verify the application lockfiles.
 

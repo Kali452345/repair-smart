@@ -112,6 +112,7 @@ docs/
   launch-boundaries.md
   fixtures.md
   external-inputs.md
+  verification-and-release.md
   phased-implementation-plan.md
   decisions.md
   security.md
@@ -123,6 +124,12 @@ logs/
   errors.md
   experiments.md
   handoff.md
+  pilot-feedback.md
+reports/
+  README.md
+  browser/
+  bandwidth/
+  recovery/
 ```
 
 Create missing files when needed. Do not create unnecessary documentation for trivial changes, but important work must be recorded.
@@ -298,18 +305,18 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 Project setup decisions. F00-01 through F00-05 are complete; F00-06 freezes verification and release ownership. See [logs/handoff.md](logs/handoff.md) for the exact current state.
+Phase 00 Project setup decisions are complete and the gate is closed. F00-01 through F00-06 are complete; Phase 01 starts at F01-01 Scaffold Laravel safely. See [logs/handoff.md](logs/handoff.md) for the exact current state.
 
 ### Working Features
 
 - Project memory structure and AI operating instructions exist.
-- The launch brief, technical design, phased plan, decisions, launch boundaries, fixture inventory, external-input register, pinned toolchain baseline, and local development setup exist.
+- The launch brief, technical design, phased plan, decisions, launch boundaries, fixture inventory, external-input register, verification ownership, reporting templates, pinned toolchain baseline, and local development setup exist.
 - PHP 8.4.27, Composer 2.11.2, Node 24.22.2/npm 11.19.1, and PostgreSQL 18.6 are installed and verified locally.
 - No Laravel scaffold exists yet.
 
 ### In Progress
 
-- F00-06 freezes verification commands, version pins, approval and rollback ownership, pilot feedback, and the reporting artifacts for browser, bandwidth, and recovery evidence.
+- F01-01 scaffolds the official Laravel skeleton into a temporary directory, reviews its tree, and merges application files without overwriting the starter docs, Git history, or ignore rules.
 
 ### Not Yet Implemented
 

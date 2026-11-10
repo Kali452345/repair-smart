@@ -2,7 +2,7 @@
 
 The [phased implementation plan](phased-implementation-plan.md) adds task-level checks, phase gates and handoff requirements. Use these acceptance checks to review the combined release. The day-one scope, pilot defaults, and owner inputs are in [Launch boundaries](launch-boundaries.md). Use the synthetic identities in [Staging fixtures](fixtures.md) for tenant and branch checks.
 
-The repository currently contains documentation. After Laravel setup, record the verified install, build, and test commands here. The proposed commands are composer install, npm ci, npm run build, and php artisan test. Run tenant isolation checks on PostgreSQL with the runtime database role.
+The canonical command registry and evidence ownership are frozen in [Verification and release ownership](verification-and-release.md). After Laravel setup, record verified command results in `logs/progress.md` and link detailed browser, bandwidth, and recovery evidence from `reports/`. The initial planned commands are `composer install`, `npm ci`, `npm run build`, `php artisan test`, and `vendor/bin/pint --test`. Run tenant isolation checks on PostgreSQL with the runtime database role.
 
 | Area | Test and expected result |
 |---|---|

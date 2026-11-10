@@ -1,0 +1,31 @@
+# Verification Reports
+
+This directory holds the small, reviewable evidence reports for browser, bandwidth, and recovery checks. Ownership, command names, and gate rules are in [Verification and Release Ownership](../docs/verification-and-release.md).
+
+## Layout
+
+```text
+reports/
+  README.md
+  browser/     Manual and automated browser evidence
+  bandwidth/   Cold, warm, action, and update measurements
+  recovery/    Replay, conflict, upgrade, restore, and rollback evidence
+```
+
+## Rules
+
+- Every report names the date, commit, environment, scenario, command or manual method, result, owner, and open issues.
+- Link the phase or task in `logs/progress.md`.
+- Do not include customer names, phone numbers, tracking tokens, credentials, provider payloads, or unredacted screenshots.
+- Use the fixture identities from `docs/fixtures.md`.
+- Keep large raw artifacts outside the repository and link to them. Commit only small reports and approved redacted evidence.
+- Do not mark a check passed if it was not run. Record the concrete blocker instead.
+- Retain evidence through the pilot and final release review. Archive rather than silently delete it.
+
+## Naming
+
+- Browser: `reports/browser/YYYY-MM-DD-<short-commit>-<device>.md`
+- Bandwidth: `reports/bandwidth/YYYY-MM-DD-<short-commit>.md`
+- Recovery: `reports/recovery/YYYY-MM-DD-<scenario>.md`
+
+Use the templates in each subdirectory.

@@ -1,0 +1,205 @@
+# Verification and Release Ownership
+
+Status **frozen for Phase 00** (F00-06)
+
+Last verified **2026-11-10**
+
+Companion [Launch acceptance checks](testing.md), [Toolchain baseline](toolchain.md), [Local development](local-development.md), [External inputs](external-inputs.md), [Staging fixtures](fixtures.md), and [Decisions](decisions.md)
+
+This document freezes where version pins, test commands, release approvals, rollback ownership, and pilot feedback are recorded. It also defines the initial reporting artifacts for browser, bandwidth, and recovery evidence.
+
+The project owner remains the final authority for launch and production. Roles below may be held by the same person during the pilot, but each responsibility must remain explicit and evidence must be recorded in the listed location.
+
+## Sources of truth
+
+| Item | Canonical location | Notes |
+|---|---|---|
+| Toolchain pins and support sources | [docs/toolchain.md](toolchain.md) | PHP, Composer, Laravel, Filament, Node/npm, PostgreSQL, Vite, Tailwind, CI actions |
+| Exact PHP dependency set | `composer.lock` | Created at F01-02; `composer.json` keeps ecosystem ranges |
+| Exact JavaScript dependency set | `package-lock.json` | Created at F01-02; `package.json` keeps ecosystem ranges |
+| Node version selection | `.nvmrc` and/or `package.json` `engines` | Added at F01-02; CI uses the exact version |
+| Application test commands | This document and [docs/testing.md](testing.md) | Exact runner commands are confirmed when each runner is introduced |
+| Phase-gate evidence | [logs/progress.md](../logs/progress.md) | Task ID, commit, commands, results, artifacts, unresolved items |
+| Failures and fixes | [logs/errors.md](../logs/errors.md) | Status `OPEN` or `RESOLVED`; do not mark resolved until tested |
+| Launch acceptance results | [docs/testing.md](testing.md) and [reports/](../reports/README.md) | Link detailed evidence from the acceptance check |
+| External input status | [docs/external-inputs.md](external-inputs.md) | Domains, hosting, SMS, email, pilot users, devices, recovery ownership |
+| Pilot feedback | [logs/pilot-feedback.md](../logs/pilot-feedback.md) | No customer identifiers or payloads |
+| Rollback and restore evidence | [reports/recovery/](../reports/recovery/README.md) and [logs/errors.md](../logs/errors.md) | Include commit, environment, decision, result, data-loss window |
+
+## Ownership
+
+| Role | Responsibility | Current assignment | Recorded in |
+|---|---|---|---|
+| Project owner | Launch scope, production activation, final release approval, data-loss decisions, pilot acceptance | Project owner; named contact still to be confirmed for production | This document and [external inputs](external-inputs.md) EXT-016 |
+| Implementation owner | Pins, implementation, automated tests, evidence preparation, defect fixes | Implementation agent / project maintainer | This document and `logs/progress.md` |
+| Platform operator | Staging and production provisioning, deployment, worker/scheduler checks, monitoring, restore execution | Project owner until a named operator is delegated | [External inputs](external-inputs.md) EXT-014 and EXT-016 |
+| Release approver | Confirms the candidate, evidence, external inputs, and rollback plan | Project owner | This document and [reports/README.md](../reports/README.md) |
+| Rollback owner | Authorizes rollback or restore; confirms data-loss acceptance | Project owner | This document and `reports/recovery/` |
+| Rollback executor | Executes code, release-pointer, worker, or database recovery steps | Platform operator | `reports/recovery/` |
+| Pilot feedback owner | Collects, classifies, and routes pilot feedback | Project owner with the front-desk lead | [logs/pilot-feedback.md](../logs/pilot-feedback.md) |
+| Security/privacy reviewer | Reviews redaction, access, retention, and incident handling | Project owner with implementation support | F11-02 evidence and `logs/errors.md` |
+
+Before production, the project owner must replace any unresolved "project owner" operational role with a named person or explicitly accept the combined role. Record that decision in `docs/external-inputs.md` EXT-014/EXT-016.
+
+## Version pin change control
+
+- Patch-level security updates within the same minor may be adopted after F00-03 with an updated lockfile, the relevant checks rerun, and a progress note.
+- A minor or major change to PHP, Laravel, Filament, Node, or PostgreSQL needs an ADR update before implementation.
+- CI actions are pinned to reviewed commit digests when the workflow is added in F01-06.
+- Do not silently replace PHP 8.4 with PHP 8.5 or Node 24 with Node 26 because a default repository offers the newer version.
+- The dependency lockfiles, not floating ranges, determine what CI and release builds install.
+
+## Command registry
+
+Commands are introduced by the named phase. Until a runner exists, the command name is frozen but the exact flags are confirmed in the phase that adds it. Every command result belongs in the phase-gate entry in `logs/progress.md`.
+
+| ID | Command or check | Scope | Introduced | Evidence |
+|---|---|---|---|---|
+| CMD-01 | `composer validate --strict` | Composer metadata | F01-02 | Command output in gate entry |
+| CMD-02 | `composer install --no-interaction --prefer-dist` | Clean dependency install | F01-02 | Gate entry and CI log |
+| CMD-03 | `composer check-platform-reqs` | PHP/extensions platform match | F01-02 | Gate entry |
+| CMD-04 | `npm ci` | Clean JavaScript install | F01-02 | Gate entry and CI log |
+| CMD-05 | `npm run build` | Production asset build | F01-04 | Gate entry; build output summary |
+| CMD-06 | `php artisan test` | Laravel feature/unit suite on PostgreSQL | F01-05 | Gate entry and test summary |
+| CMD-07 | `vendor/bin/pint --test` | PHP formatting | F01-05 | Gate entry |
+| CMD-08 | `php artisan about` and `GET /up` | Application boot and liveness | F01-04/F01-05 | Gate entry with response status |
+| CMD-09 | `git diff --check` | Whitespace and patch hygiene | Every change | Gate entry |
+| CMD-10 | PostgreSQL isolation suite | Cross-tenant RLS and role checks | F02-03 | Gate entry; exact runner command recorded then |
+| CMD-11 | `npm run typecheck` | Strict TypeScript | F07-01 | Gate entry and CI log |
+| CMD-12 | `npm run test:unit` | Vitest counter logic | F07-01 | Gate entry and CI log |
+| CMD-13 | `npm run test:e2e` | Playwright browser flows | F07-01 | Gate entry and browser report |
+| CMD-14 | Browser acceptance checklist | 360 px, keyboard, mobile, public tracking | F07-07/F11-05 | `reports/browser/` |
+| CMD-15 | Bandwidth measurement | Cold, warm, action, update budgets | F10-08 | `reports/bandwidth/` |
+| CMD-16 | Replay, conflict, and upgrade scenarios | Lost response, stale write, pending-write upgrade | F05/F08/F10/F11 | `reports/recovery/` |
+| CMD-17 | Backup restore and rollback rehearsal | Restore, tenant boundaries, outbox state | F12-05/F12-06 | `reports/recovery/` |
+| CMD-18 | Full regression and launch checklist | PHP, TypeScript, unit, browser, build, formatting, isolation | F11-08/F12-08/F13-03 | Gate entry, reports, owner sign-off |
+
+If a command cannot run because a provider, device, or environment is unavailable, record the concrete blocker and keep the check visibly open. Do not mark a phase gate passed from an unrun check.
+
+## Phase-gate evidence format
+
+Every task entry in `logs/progress.md` must include:
+
+- Task ID and date.
+- Commit or working-tree reference.
+- Commands run and exact result.
+- Files or surfaces changed.
+- Evidence artifact links.
+- Unresolved checks, blockers, or deviations.
+- Next task.
+
+Every phase gate must additionally link the applicable `reports/` artifact, any `logs/errors.md` entry, and the owner approval or pending approval. An unrun check stays visible as an open gate.
+
+## Reporting artifacts
+
+The initial artifact layout is:
+
+```text
+reports/
+  README.md
+  browser/
+    README.md
+  bandwidth/
+    README.md
+  recovery/
+    README.md
+```
+
+Rules:
+
+- A report names the commit, environment, date, command or manual scenario, result, and owner.
+- Do not commit real customer data, phone numbers, tokens, credentials, provider payloads, or unredacted screenshots.
+- Keep large raw artifacts out of the repository. Link CI logs, Playwright traces, or screenshot storage; commit only the small report and approved redacted evidence.
+- Browser evidence uses the fixture identities in [Staging fixtures](fixtures.md) and records the device, OS, browser, viewport, and install mode.
+- Bandwidth evidence separates encoded application bodies from headers, TLS, initial data, logos, and updates.
+- Recovery evidence records the scenario, expected invariant, observed result, data-loss window, and follow-up owner.
+- Retain phase and launch evidence through the pilot and final release review. Archive rather than silently delete it.
+
+## Release approval and rollback
+
+### Approval sequence
+
+1. Implementation owner runs the applicable command registry, records phase evidence, and updates `logs/progress.md`.
+2. Implementation owner confirms the external-input status for the target environment and records any pending blocker.
+3. Release approver reviews scope, evidence, open risks, and rollback plan.
+4. Project owner approves production activation or records a deferral.
+5. Release is tagged or recorded with commit hash, environment, evidence links, and owner sign-off.
+
+A release is not approved while any launch-blocking external input is unverified or any named acceptance check is unrun.
+
+### Rollback and recovery
+
+| Failure | Decision owner | Executor | Required action | Evidence |
+|---|---|---|---|---|
+| Application regression after deploy | Project owner | Platform operator | Roll back application code or release pointer; keep database compatible; verify liveness, smoke, queue, and scheduler | `reports/recovery/` and `logs/errors.md` |
+| PWA release issue | Project owner | Platform operator / implementation owner | Keep the active release pointer stable; restore the previous verified release; retain caches and IndexedDB | `reports/recovery/` |
+| Failed or unsafe migration | Project owner | Platform operator | Prefer forward-fix; restore only with explicit data-loss approval; reconcile queued work | `reports/recovery/` and `logs/errors.md` |
+| SMS provider or ambiguous delivery | Platform operator | Platform operator | Pause affected sends, reconcile known message IDs, suppress or escalate; repair status remains valid | `logs/errors.md` and sanitized operational evidence |
+| Lost or leaked tracking link | Project owner | Authorized shop owner / operator | Rotate or revoke the link; confirm the old URL fails | Owner audit record and `reports/recovery/` |
+| Security incident or credential exposure | Project owner | Platform operator | Revoke sessions/tokens, rotate credentials, preserve evidence, assess notification duties | Incident record and `logs/errors.md` |
+
+Rollback decisions and execution must be recorded. Do not perform a destructive restore or discard pending operations without explicit owner approval and a data-loss window note.
+
+## Pilot feedback
+
+Pilot feedback is recorded in [logs/pilot-feedback.md](../logs/pilot-feedback.md), not only in chat or issue comments. The log excludes customer names, phone numbers, complaints, tokens, and provider payloads.
+
+Classification:
+
+- `launch-defect`: blocks safe pilot use or a launch gate.
+- `deferred`: valid request outside the launch boundary.
+- `training`: operator confusion or documentation gap.
+- `operational`: device, network, provider, or process issue.
+
+Triage cadence: the project owner reviews the log with the front-desk lead during the pilot; launch defects get an owner and target fix before launch is declared complete. Deferred items go to [Future Optimization](future-optimization.md).
+
+## External inputs that can block staging or launch
+
+The status and evidence live in [External inputs](external-inputs.md).
+
+Staging blockers:
+
+- Staging domain, DNS, and TLS.
+- Staging hosting with PostgreSQL, worker, scheduler, object storage, and backups.
+- Transactional email provider and credentials.
+- SMS provider account, credentials, approved sender, and approved test handset.
+- Synthetic staging users and access ownership.
+
+Launch blockers:
+
+- Production domain and hosting.
+- Production SMS provider credentials and approved sender.
+- Transactional email and password-reset delivery.
+- Pilot branch, users, devices, OS, and browser versions.
+- Consent, opt-out, retention, and deletion approval.
+- Encryption key and backup storage ownership.
+- Backup retention/RPO, restore approval, and incident/rollback ownership.
+- Production access and secret-store ownership.
+- Manual intake continuity sign-off.
+
+Local development is not blocked by these inputs. Local uses synthetic fixtures, a local database, fake SMS, and log/fake mail.
+
+## Phase 00 gate
+
+| Gate item | Status | Evidence |
+|---|---|---|
+| Repository and planning baseline recorded | Complete | F00-01, commit `7746662` and later planning commits |
+| Toolchain pinned with sources | Complete | [Toolchain baseline](toolchain.md), F00-02 |
+| Local prerequisites installed and verified | Complete | [Local development](local-development.md), F00-03, commit `d2dfb65` |
+| Launch boundaries and defaults agreed | Complete | [Launch boundaries](launch-boundaries.md), ADR-009, F00-04 |
+| Fixture identities and external inputs planned | Complete | [Staging fixtures](fixtures.md), [External inputs](external-inputs.md), F00-05 |
+| Verification and release ownership frozen | Complete | This document, F00-06 |
+| Version baseline ready | Complete | `docs/toolchain.md`; application lockfiles are F01-02 |
+| Fixture matrix ready | Complete | `docs/fixtures.md` |
+| Concrete local blockers | None | Windows and CI verification remain pending but do not block local F01 work |
+| Next task | F01-01 Scaffold Laravel safely | Phase 01 |
+
+The Phase 00 gate is closed. Staging and launch external inputs remain pending and are tracked; they do not block F01-01.
+
+## Review cadence
+
+- Review this ownership record at every phase gate.
+- Reconfirm external-input status before staging and before production activation.
+- Review pilot feedback daily during the pilot.
+- Update command names or owners when a runner, hosting target, or team responsibility changes.
+- Record a decision in [docs/decisions.md](decisions.md) if an ownership or release rule changes.

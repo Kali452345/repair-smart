@@ -487,3 +487,115 @@ Completed F00-05 only. Defined the fictional Alpha/Beta fixture matrix, the nega
 ### Next AI
 
 Start F00-06. Assign where version pins, test commands, approval, rollback ownership, and pilot feedback will be recorded. Choose the initial reporting artifacts for browser tests, bandwidth measurements, and recovery evidence. Confirm the handoff names the next task and the external inputs that can block staging or launch. Do not scaffold Laravel in F00-06.
+
+## 2026-11-10 F00-06 Freeze verification and release ownership
+
+### Worked on
+
+Completed F00-06 and closed the Phase 00 gate. Froze the ownership, command, approval, rollback, pilot-feedback, and evidence rules in [docs/verification-and-release.md](../docs/verification-and-release.md), added the initial reporting templates, and confirmed the local prerequisites still pass after the server restart. No Laravel scaffold or application code was added.
+
+### Changed
+
+- Added `docs/verification-and-release.md` with sources of truth, ownership roles, version pin locations, command registry, phase-gate evidence format, release approval, rollback ownership, pilot feedback, external blockers, and the Phase 00 gate checklist.
+- Added `reports/README.md`, `reports/browser/README.md`, `reports/bandwidth/README.md`, and `reports/recovery/README.md` with artifact naming and report templates.
+- Added `logs/pilot-feedback.md` with classification, status, privacy, and triage rules.
+- Added ADR-010 in `docs/decisions.md` for the verification and release ownership model.
+- Linked the verification record and reports from `docs/testing.md`, `docs/toolchain.md`, `docs/launch-boundaries.md`, `README.md`, and `AGENTS.md`.
+- Updated `logs/progress.md` and `logs/handoff.md` for the Phase 00 gate closure and F01-01 next task.
+
+### Frozen ownership
+
+- Version pins: `docs/toolchain.md` plus committed `composer.lock` and `package-lock.json` at F01-02.
+- Commands: command registry CMD-01 through CMD-18 in `docs/verification-and-release.md`; exact runner flags are confirmed in the phase that adds each runner.
+- Phase evidence: `logs/progress.md`; failures and fixes in `logs/errors.md`.
+- Detailed evidence: `reports/browser/`, `reports/bandwidth/`, and `reports/recovery/`.
+- Pilot feedback: `logs/pilot-feedback.md`.
+- External inputs: `docs/external-inputs.md`.
+- Project owner: final production approval, data-loss decisions, pilot acceptance.
+- Implementation owner: pins, implementation, tests, evidence, fixes.
+- Platform operator: provisioning, deployment, monitoring, restore execution.
+- Rollback owner: project owner authorizes; platform operator executes.
+- Release approver: project owner.
+- Pilot feedback owner: project owner with the front-desk lead.
+
+Named operational contacts still need to be recorded in `docs/external-inputs.md` before production.
+
+### Reporting artifacts
+
+- Browser evidence: device, OS, browser, viewport, install mode, scenario, result, redacted screenshots or Playwright trace.
+- Bandwidth evidence: cold, warm, action, update, headers/TLS/initial data separated, with the 200 KB / 0 / 10 KB targets.
+- Recovery evidence: lost-response replay, stale write, pending-write upgrade, restore, rollback, and token rotation, including the data-loss window.
+- Reports name the commit, environment, date, command or method, owner, result, and open issues.
+- Large raw artifacts stay outside the repository; only small reports and approved redacted evidence are committed.
+
+### External inputs that can block staging or launch
+
+Staging blockers are tracked in `docs/external-inputs.md`:
+
+- Staging domain, DNS, TLS, and hosting.
+- Transactional email provider and credentials.
+- SMS provider account, credentials, approved sender, and approved test handset.
+- Synthetic staging users and access ownership.
+
+Launch blockers are tracked in the same register:
+
+- Production domain, hosting, and TLS.
+- Production SMS credentials and approved sender.
+- Transactional email and password-reset delivery.
+- Pilot branch, users, devices, OS, and browser versions.
+- Consent, opt-out, retention, and deletion approval.
+- Encryption key and backup storage ownership.
+- Backup retention/RPO, restore approval, and incident/rollback ownership.
+- Production access and secret-store ownership.
+- Manual intake continuity sign-off.
+
+Local development is not blocked by these inputs.
+
+### Local prerequisite check after restart
+
+| Check | Result |
+|---|---|
+| `php -v` | `PHP 8.4.27 (cli) ... (NTS)` |
+| `composer --version` | `Composer version 2.11.2 2026-11-10 10:09:37` |
+| `node --version` | `v24.22.2` |
+| `npm --version` | `11.19.1` |
+| `psql --version` | `18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)` |
+| `pg_isready` | `127.0.0.1:5432 - accepting connections` |
+| `pg_lsclusters` | `18 main 5432 online postgres ...` |
+| Local database query | `repair_smart_local / repair_smart_local / 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)` |
+
+### Phase 00 gate
+
+| Gate item | Status |
+|---|---|
+| Repository and planning baseline recorded | Complete |
+| Toolchain pinned with sources | Complete |
+| Local prerequisites installed and verified | Complete |
+| Launch boundaries and defaults agreed | Complete |
+| Fixture identities and external inputs planned | Complete |
+| Verification and release ownership frozen | Complete |
+| Version baseline ready | Complete; application lockfiles are F01-02 |
+| Fixture matrix ready | Complete |
+| Concrete local blockers | None |
+| Next task | F01-01 Scaffold Laravel safely |
+
+The Phase 00 gate is closed. Staging and launch external inputs remain pending and are tracked; they do not block F01-01.
+
+### Verification
+
+- Local Markdown links and anchors resolve across the new documents.
+- `git diff --check` passes.
+- The local toolchain and PostgreSQL database still work after the server restart.
+- No application build or automated test applies because the Laravel scaffold does not exist yet.
+
+### Remaining
+
+- **F01-01 Scaffold Laravel safely** is next.
+- F01-02 creates the application lockfiles and `.env.example`.
+- F01-03 splits the local PostgreSQL owner role into migration and runtime roles.
+- F01-06 implements the CI workflow and action pinning.
+- External staging and launch inputs remain tracked in `docs/external-inputs.md`.
+
+### Next AI
+
+Start F01-01. Generate the official Laravel 13 skeleton into a temporary directory, review its tree, then merge the application files into the existing repository without overwriting `AGENTS.md`, `CLAUDE.md`, `PROJECT_BRIEF.md`, the docs, logs, Git history, or ignore rules. Keep the Phase 00 gate evidence intact and follow the F01 phase checks.
