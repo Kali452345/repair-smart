@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Repairs\ChangeRepairStatus;
 use App\Repairs\CreateRepair;
 use App\Repairs\IntakeValidator;
 use App\Repairs\RepairIntakeResult;
@@ -37,16 +38,37 @@ class CounterDetailLookupConfigTest extends TestCase
             ->assertJsonPath('repair.customer.phone', '+233240000001')
             ->assertJsonPath('repair.complaint', 'Will not charge')
             ->assertJsonPath('repair.sms_opt_in', false)
-            ->assertJsonPath('repair.allowed_transitions', ['diagnosing', 'in_progress', 'unrepairable']);
+            ->assertJsonPath('repair.allowed_transitions', ['diagnosing', 'in_progress', 'unrepairable'])
+            ->assertJsonPath('repair.latest_event.label', 'Received')
+            ->assertJsonPath('repair.latest_event.version', 1)
+            ->assertJsonStructure(['repair' => ['latest_event' => ['label', 'version', 'at']]]);
 
         $this->assertSame(
             ['settings_revision', 'repair'],
             array_keys($response->json()),
         );
         $this->assertSame(
-            ['id', 'reference', 'branch_id', 'version', 'status_key', 'status_label', 'device_summary', 'device', 'customer', 'complaint', 'condition_note', 'sms_opt_in', 'allowed_transitions', 'updated_at'],
+            ['id', 'reference', 'branch_id', 'version', 'status_key', 'status_label', 'device_summary', 'device', 'customer', 'complaint', 'condition_note', 'sms_opt_in', 'allowed_transitions', 'latest_event', 'updated_at'],
             array_keys($response->json('repair')),
         );
+    }
+
+    public function test_detail_latest_event_tracks_the_current_repair_version(): void
+    {
+        $fixtures = TenantFixtures::create();
+        $owner = $fixtures->user('alpha_owner');
+        $result = $this->createRepair($fixtures, $owner, 'Latest Event Customer', 'alpha_main');
+
+        app(ChangeRepairStatus::class)->handle($result->repair, 'diagnosing', 1, $owner);
+
+        $this->actingAs($owner)
+            ->getJson($this->repairUrl($fixtures, $result->repair->id))
+            ->assertOk()
+            ->assertJsonPath('repair.version', 2)
+            ->assertJsonPath('repair.status_key', 'diagnosing')
+            ->assertJsonPath('repair.latest_event.label', 'Under Diagnosis')
+            ->assertJsonPath('repair.latest_event.version', 2)
+            ->assertJsonPath('repair.allowed_transitions', ['awaiting_parts', 'in_progress', 'unrepairable']);
     }
 
     public function test_repair_detail_denies_cross_branch_shop_and_unknown_ids(): void

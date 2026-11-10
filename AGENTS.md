@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 06 are complete. F07-01 through F07-04 are complete: shell, scoped startup/selection, queue, and the online intake form. Phase 07 continues at F07-05 job detail and status changes. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 06 are complete. F07-01 through F07-05 are complete: shell, scoped startup/selection, queue, intake, and versioned job detail/status changes. Phase 07 continues at F07-06 copy/share and operational feedback. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -356,10 +356,11 @@ Phase 00 through Phase 06 are complete. F07-01 through F07-04 are complete: shel
 - Scoped startup loads session/bootstrap, renders loading/unauth/no-membership/ready/error states, keeps shop/branch in a persistent header, clears stale data on switches, and signs out to login.
 - The repair queue renders bootstrap rows with staff labels, local search/status filtering, visible counts, distinct empty/filtered-empty states, and intake/detail entries.
 - The intake form supports new/existing selection, inline validation/focus, duplicate-submit protection, command receipts, and a refreshed queue; Chrome evidence verifies a phone-less SMS-off intake.
+- Job detail fetches the current version/latest public event, offers server-approved transitions, blocks duplicate submits, shows operator intent beside `VERSION_CONFLICT` server values, and verifies the public timeline handoff in Chrome.
 
 ### In Progress
 
-- F07-05: job detail, latest event/allowed transitions, expected-version status commands, conflict/forbidden states, and public timeline handoff.
+- F07-06: copy/share after server confirmation, native clipboard/share with plain-text fallback, and transient token handling.
 
 ### Not Yet Implemented
 

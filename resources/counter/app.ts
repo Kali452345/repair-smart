@@ -1,11 +1,12 @@
 import { CounterApi, CounterApiError, type CounterApiPort } from './api';
 import { BrowserScopeStorage, firstScope, resolveStoredScope, scopeFor, type ScopeStorage } from './state';
-import { createInitialState, type ActiveScope, type CounterState, type IntakeCommandPayload } from './types';
+import { createInitialState, type ActiveScope, type CounterState, type IntakeCommandPayload, type StatusCommandPayload } from './types';
 import { renderApp } from './views/app';
 
 export class CounterController {
     private state: CounterState = createInitialState();
     private scopeVersion = 0;
+    private detailVersion = 0;
 
     public constructor(
         private readonly root: HTMLElement,
@@ -114,13 +115,68 @@ export class CounterController {
     }
 
     public backToQueue(): void {
+        this.detailVersion++;
         this.state = {
             ...this.state,
             screen: 'queue',
             notice: null,
             intakeSubmitting: false,
+            detail: null,
+            detailLoading: false,
+            detailSubmitting: false,
+            detailError: null,
+            conflict: null,
+            pendingStatus: null,
         };
         this.render();
+    }
+
+    public async openDetail(repairId: string): Promise<void> {
+        const scope = this.state.scope;
+
+        if (!scope) {
+            return;
+        }
+
+        this.state = {
+            ...this.state,
+            screen: 'detail',
+            notice: null,
+            detail: null,
+            detailLoading: true,
+            detailSubmitting: false,
+            detailError: null,
+            conflict: null,
+            pendingStatus: null,
+        };
+        this.render();
+
+        await this.loadDetail(scope, repairId, false);
+    }
+
+    public async reloadDetail(): Promise<void> {
+        const scope = this.state.scope;
+        const detail = this.state.detail;
+
+        if (!scope || !detail) {
+            return;
+        }
+
+        await this.loadDetail(scope, detail.id, false);
+    }
+
+    public async retryDetail(): Promise<void> {
+        const scope = this.state.scope;
+        const detail = this.state.detail;
+
+        if (!scope || !detail) {
+            return;
+        }
+
+        this.state = { ...this.state, detailLoading: true, detailError: null };
+        this.render();
+
+        await this.loadDetail(scope, detail.id, false);
     }
 
     public async signOut(): Promise<void> {
@@ -157,7 +213,14 @@ export class CounterController {
             notice: null,
             screen: 'queue',
             intakeSubmitting: false,
+            detail: null,
+            detailLoading: false,
+            detailSubmitting: false,
+            detailError: null,
+            conflict: null,
+            pendingStatus: null,
         };
+        this.detailVersion++;
 
         if (this.state.user) {
             this.storage.save(this.state.user.id, {
@@ -268,7 +331,21 @@ export class CounterController {
         this.root.querySelectorAll<HTMLAnchorElement>('[data-counter-job]')
             .forEach((link) => link.addEventListener('click', (event) => {
                 event.preventDefault();
-                this.showNotice('The job detail view arrives in F07-05.');
+                void this.openDetail(link.dataset.counterJob ?? '');
+            }));
+
+        this.root.querySelector<HTMLButtonElement>('[data-detail-back]')
+            ?.addEventListener('click', () => this.backToQueue());
+
+        this.root.querySelector<HTMLButtonElement>('[data-detail-retry]')
+            ?.addEventListener('click', () => void this.retryDetail());
+
+        this.root.querySelector<HTMLButtonElement>('[data-detail-reload]')
+            ?.addEventListener('click', () => void this.reloadDetail());
+
+        this.root.querySelectorAll<HTMLButtonElement>('[data-counter-transition]')
+            .forEach((button) => button.addEventListener('click', () => {
+                void this.submitStatus(button.dataset.counterTransition ?? '');
             }));
 
         if (this.state.notice) {
@@ -276,6 +353,150 @@ export class CounterController {
         }
 
         this.applyQueueFilter();
+    }
+
+    private async loadDetail(scope: ActiveScope, repairId: string, showLoading: boolean): Promise<void> {
+        const version = ++this.detailVersion;
+
+        if (showLoading) {
+            this.state = { ...this.state, detailLoading: true, detailError: null };
+            this.render();
+        }
+
+        try {
+            const response = await this.api.repair(scope.shop.slug, scope.branch.id, repairId);
+
+            if (version !== this.detailVersion) {
+                return;
+            }
+
+            this.state = {
+                ...this.state,
+                detail: response.repair,
+                detailLoading: false,
+                detailError: null,
+            };
+            this.render();
+        } catch (error) {
+            if (version !== this.detailVersion) {
+                return;
+            }
+
+            if (error instanceof CounterApiError && (error.status === 401 || error.status === 419)) {
+                this.handleError(error);
+
+                return;
+            }
+
+            this.state = {
+                ...this.state,
+                detailLoading: false,
+                detailError: error instanceof CounterApiError && (error.status === 403 || error.status === 404)
+                    ? 'This repair is not available in the selected shop and branch. Return to the queue or check the current scope.'
+                    : 'The repair could not be loaded. Check the connection and try again.',
+            };
+            this.render();
+        }
+    }
+
+    private async submitStatus(status: string): Promise<void> {
+        const scope = this.state.scope;
+        const csrfToken = this.state.csrfToken;
+        const detail = this.state.detail;
+
+        if (!scope || !csrfToken || !detail || this.state.detailSubmitting) {
+            return;
+        }
+
+        this.state = {
+            ...this.state,
+            detailSubmitting: true,
+            pendingStatus: status,
+            detailError: null,
+            conflict: null,
+            notice: null,
+        };
+        this.render();
+
+        const payload: StatusCommandPayload = {
+            op_id: newId(),
+            type: 'set_status',
+            repair_id: detail.id,
+            expected_version: detail.version,
+            data: { status },
+        };
+
+        try {
+            const receipt = await this.api.command(scope.shop.slug, scope.branch.id, payload, csrfToken);
+            const statuses = this.state.bootstrap?.statuses ?? [];
+            const label = statuses.find((candidate) => candidate.key === status)?.staff_label ?? status;
+
+            this.state = {
+                ...this.state,
+                detailSubmitting: false,
+                pendingStatus: null,
+                notice: `Repair ${receipt.reference} is now ${label}.`,
+            };
+
+            await this.loadDetail(scope, detail.id, false);
+            await this.refreshBootstrap(scope);
+        } catch (error) {
+            if (error instanceof CounterApiError && (error.status === 401 || error.status === 419)) {
+                this.handleError(error);
+
+                return;
+            }
+
+            this.state = { ...this.state, detailSubmitting: false };
+
+            if (error instanceof CounterApiError && error.code === 'VERSION_CONFLICT') {
+                const conflict = error.conflict();
+
+                this.state = {
+                    ...this.state,
+                    conflict: conflict ? { ...conflict, attempted_version: detail.version } : null,
+                    detailError: null,
+                };
+                this.render();
+
+                return;
+            }
+
+            if (error instanceof CounterApiError && error.status === 422) {
+                this.state = {
+                    ...this.state,
+                    conflict: null,
+                    detailError: 'The server rejected this transition. Reload the repair and choose a currently allowed status.',
+                };
+                this.render();
+
+                return;
+            }
+
+            this.state = {
+                ...this.state,
+                conflict: null,
+                detailError: error instanceof CounterApiError && (error.status === 403 || error.status === 404)
+                    ? 'Your access changed or this repair is no longer in the selected branch. The change was not applied.'
+                    : 'The status change could not be saved. Check the connection and try again.',
+            };
+            this.render();
+        }
+    }
+
+    private async refreshBootstrap(scope: ActiveScope): Promise<void> {
+        try {
+            const bootstrap = await this.api.bootstrap(scope.shop.slug, scope.branch.id);
+
+            if (this.state.scope?.shop.slug !== scope.shop.slug || this.state.scope.branch.id !== scope.branch.id) {
+                return;
+            }
+
+            this.state = { ...this.state, bootstrap };
+            this.render();
+        } catch {
+            // Leave the last known working set in place; the next sync refreshes it.
+        }
     }
 
     private bindIntakeForm(): void {

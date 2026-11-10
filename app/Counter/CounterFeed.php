@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Repair;
 use App\Models\RepairChange;
 use App\Models\RepairStatus;
+use App\Models\RepairStatusEvent;
 use App\Models\RepairTrackingToken;
 use App\Models\Shop;
 use App\Models\ShopSettings;
@@ -254,6 +255,12 @@ final class CounterFeed
                 ->where('key', $repair->status_key)
                 ->first();
 
+            $latestEvent = RepairStatusEvent::query()
+                ->where('shop_id', $shop->id)
+                ->where('repair_id', $repair->id)
+                ->orderByDesc('repair_version')
+                ->first();
+
             $summary = trim(($repair->device?->make ?? '').' '.($repair->device?->model ?? ''));
 
             return [
@@ -282,6 +289,11 @@ final class CounterFeed
                     'condition_note' => $repair->condition_note,
                     'sms_opt_in' => $repair->sms_opt_in,
                     'allowed_transitions' => RepairStatusTransitions::allowed($repair->status_key),
+                    'latest_event' => $latestEvent ? [
+                        'label' => $latestEvent->public_label,
+                        'version' => $latestEvent->repair_version,
+                        'at' => $latestEvent->created_at?->toIso8601String(),
+                    ] : null,
                     'updated_at' => $repair->updated_at?->toIso8601String(),
                 ],
             ];

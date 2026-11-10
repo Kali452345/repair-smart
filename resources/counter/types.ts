@@ -72,6 +72,61 @@ export interface IntakeCommandPayload {
     };
 }
 
+export interface RepairStatusEventView {
+    label: string;
+    version: number;
+    at: string;
+}
+
+export interface RepairDetail {
+    id: string;
+    reference: string;
+    branch_id: string;
+    version: number;
+    status_key: string;
+    status_label: string;
+    device_summary: string;
+    device: {
+        type: string | null;
+        make: string | null;
+        model: string | null;
+        lock_state: string | null;
+    };
+    customer: {
+        name: string | null;
+        phone: string | null;
+    };
+    complaint: string | null;
+    condition_note: string | null;
+    sms_opt_in: boolean;
+    allowed_transitions: string[];
+    latest_event: RepairStatusEventView | null;
+    updated_at: string | null;
+}
+
+export interface CounterRepairDetail {
+    settings_revision: number;
+    repair: RepairDetail;
+}
+
+export interface StatusCommandPayload {
+    op_id: string;
+    type: 'set_status';
+    repair_id: string;
+    expected_version: number;
+    data: {
+        status: string;
+    };
+}
+
+export type CounterCommandPayload = IntakeCommandPayload | StatusCommandPayload;
+
+export interface RepairConflict {
+    current_version: number;
+    current_status: string;
+    attempted_version: number;
+}
+
 export interface ActiveScope {
     shop: ShopChoice;
     branch: BranchChoice;
@@ -90,8 +145,14 @@ export interface CounterState {
     queueSearch: string;
     queueStatus: string;
     notice: string | null;
-    screen: 'queue' | 'intake';
+    screen: 'queue' | 'intake' | 'detail';
     intakeSubmitting: boolean;
+    detail: RepairDetail | null;
+    detailLoading: boolean;
+    detailSubmitting: boolean;
+    detailError: string | null;
+    conflict: RepairConflict | null;
+    pendingStatus: string | null;
 }
 
 export function createInitialState(): CounterState {
@@ -108,5 +169,11 @@ export function createInitialState(): CounterState {
         notice: null,
         screen: 'queue',
         intakeSubmitting: false,
+        detail: null,
+        detailLoading: false,
+        detailSubmitting: false,
+        detailError: null,
+        conflict: null,
+        pendingStatus: null,
     };
 }

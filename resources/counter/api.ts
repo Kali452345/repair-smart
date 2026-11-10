@@ -1,4 +1,4 @@
-import type { CommandReceipt, CounterBootstrap, CounterSession, IntakeCommandPayload } from './types';
+import type { CommandReceipt, CounterBootstrap, CounterCommandPayload, CounterRepairDetail, CounterSession, RepairConflict } from './types';
 
 export class CounterApiError extends Error {
     public constructor(
@@ -6,15 +6,26 @@ export class CounterApiError extends Error {
         public readonly code: string,
         message: string,
         public readonly fields: Record<string, string[]> = {},
+        public readonly details: Record<string, unknown> = {},
     ) {
         super(message);
+    }
+
+    public conflict(): RepairConflict | null {
+        const version = this.details.current_version;
+        const status = this.details.current_status;
+
+        return typeof version === 'number' && typeof status === 'string'
+            ? { current_version: version, current_status: status, attempted_version: version }
+            : null;
     }
 }
 
 export interface CounterApiPort {
     session(): Promise<CounterSession>;
     bootstrap(shopSlug: string, branchId: string): Promise<CounterBootstrap>;
-    command(shopSlug: string, branchId: string, payload: IntakeCommandPayload, csrfToken: string): Promise<CommandReceipt>;
+    repair(shopSlug: string, branchId: string, repairId: string): Promise<CounterRepairDetail>;
+    command(shopSlug: string, branchId: string, payload: CounterCommandPayload, csrfToken: string): Promise<CommandReceipt>;
     logout(csrfToken: string): Promise<void>;
 }
 
@@ -29,10 +40,16 @@ export class CounterApi implements CounterApiPort {
         );
     }
 
+    public async repair(shopSlug: string, branchId: string, repairId: string): Promise<CounterRepairDetail> {
+        return this.request<CounterRepairDetail>(
+            `/api/counter/v1/shops/${encodeURIComponent(shopSlug)}/branches/${encodeURIComponent(branchId)}/repairs/${encodeURIComponent(repairId)}`,
+        );
+    }
+
     public async command(
         shopSlug: string,
         branchId: string,
-        payload: IntakeCommandPayload,
+        payload: CounterCommandPayload,
         csrfToken: string,
     ): Promise<CommandReceipt> {
         return this.request<CommandReceipt>(
@@ -71,8 +88,11 @@ export class CounterApi implements CounterApiPort {
             const fields = typeof payload?.error?.fields === 'object' && payload.error.fields !== null
                 ? payload.error.fields as Record<string, string[]>
                 : {};
+            const details = typeof payload?.error?.details === 'object' && payload.error.details !== null
+                ? payload.error.details as Record<string, unknown>
+                : {};
 
-            throw new CounterApiError(response.status, code, message, fields);
+            throw new CounterApiError(response.status, code, message, fields, details);
         }
 
         return payload as T;

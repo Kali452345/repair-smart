@@ -3,11 +3,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CounterController } from '../../resources/counter/app';
 import { CounterApiError, type CounterApiPort } from '../../resources/counter/api';
-import type { CommandReceipt, CounterBootstrap, CounterSession, IntakeCommandPayload, RepairStatusChoice, RepairSummary } from '../../resources/counter/types';
+import type { CommandReceipt, CounterBootstrap, CounterCommandPayload, CounterRepairDetail, CounterSession, IntakeCommandPayload, RepairDetail, RepairStatusChoice, RepairSummary } from '../../resources/counter/types';
 
 const statuses: RepairStatusChoice[] = [
     { key: 'received', staff_label: 'Received', public_label: 'Received', sort_order: 10 },
     { key: 'diagnosing', staff_label: 'Under Diagnosis', public_label: 'Under Diagnosis', sort_order: 20 },
+    { key: 'in_progress', staff_label: 'In Progress', public_label: 'In Progress', sort_order: 30 },
+    { key: 'unrepairable', staff_label: 'Unrepairable', public_label: 'Unrepairable', sort_order: 40 },
 ];
 
 const recent: RepairSummary[] = [
@@ -56,8 +58,13 @@ const session: CounterSession = {
 class FakeApi implements CounterApiPort {
     public logoutCalls = 0;
     public bootstrapCalls: Array<{ shopSlug: string; branchId: string }> = [];
+    public repairCalls: Array<{ shopSlug: string; branchId: string; repairId: string }> = [];
     public sessionImpl: () => Promise<CounterSession> = async () => session;
     public bootstrapImpl: (shopSlug: string, branchId: string) => Promise<CounterBootstrap> = async (shopSlug, branchId) => bootstrapFor(shopSlug, branchId);
+    public repairImpl: (repairId: string) => Promise<CounterRepairDetail> = async (repairId) => ({
+        settings_revision: 1,
+        repair: detailFor(repairId),
+    });
 
     public async session(): Promise<CounterSession> {
         return this.sessionImpl();
@@ -69,16 +76,22 @@ class FakeApi implements CounterApiPort {
         return this.bootstrapImpl(shopSlug, branchId);
     }
 
-    public commandCalls: Array<{ shopSlug: string; branchId: string; payload: IntakeCommandPayload }> = [];
-    public commandImpl: (payload: IntakeCommandPayload) => Promise<CommandReceipt> = async (payload) => ({
+    public async repair(shopSlug: string, branchId: string, repairId: string): Promise<CounterRepairDetail> {
+        this.repairCalls.push({ shopSlug, branchId, repairId });
+
+        return this.repairImpl(repairId);
+    }
+
+    public commandCalls: Array<{ shopSlug: string; branchId: string; payload: CounterCommandPayload }> = [];
+    public commandImpl: (payload: CounterCommandPayload) => Promise<CommandReceipt> = async (payload) => ({
         op_id: payload.op_id,
         repair_id: payload.repair_id,
-        version: 1,
+        version: payload.type === 'set_status' ? payload.expected_version + 1 : 1,
         reference: 'RS-000099',
         accepted_at: '2026-11-10T12:00:00+00:00',
     });
 
-    public async command(shopSlug: string, branchId: string, payload: IntakeCommandPayload): Promise<CommandReceipt> {
+    public async command(shopSlug: string, branchId: string, payload: CounterCommandPayload): Promise<CommandReceipt> {
         this.commandCalls.push({ shopSlug, branchId, payload });
 
         return this.commandImpl(payload);
@@ -87,6 +100,37 @@ class FakeApi implements CounterApiPort {
     public async logout(): Promise<void> {
         this.logoutCalls++;
     }
+}
+
+function detailFor(repairId: string, overrides: Partial<RepairDetail> = {}): RepairDetail {
+    return {
+        id: repairId,
+        reference: 'RS-000001',
+        branch_id: 'branch-alpha-main',
+        version: 1,
+        status_key: 'received',
+        status_label: 'Received',
+        device_summary: 'Example Demo 1',
+        device: { type: 'phone', make: 'Example', model: 'Demo 1', lock_state: 'unknown' },
+        customer: { name: 'Detail Customer', phone: '+233240000001' },
+        complaint: 'Will not charge',
+        condition_note: null,
+        sms_opt_in: false,
+        allowed_transitions: ['diagnosing', 'in_progress', 'unrepairable'],
+        latest_event: { label: 'Received', version: 1, at: '2026-11-10T12:00:00+00:00' },
+        updated_at: '2026-11-10T12:00:00+00:00',
+        ...overrides,
+    };
+}
+
+function intakeCall(api: FakeApi, index = 0): IntakeCommandPayload {
+    const payload = api.commandCalls[index]?.payload;
+
+    if (!payload || payload.type !== 'intake') {
+        throw new Error('Expected an intake command.');
+    }
+
+    return payload;
 }
 
 function bootstrapFor(shopSlug: string, branchId: string): CounterBootstrap {
@@ -400,11 +444,11 @@ describe('counter startup', () => {
         await vi.waitFor(() => expect(api.commandCalls).toHaveLength(1));
         await vi.waitFor(() => expect(controller.getState().screen).toBe('queue'));
 
-        const call = api.commandCalls[0];
+        const payload = intakeCall(api);
 
-        expect(call.payload.data.customer).toEqual({ name: 'Online Customer', phone: null });
-        expect(call.payload.data.sms_opt_in).toBe(false);
-        expect(call.payload.data.device).toMatchObject({ type: 'phone', brand: 'Example', model: 'Demo 9' });
+        expect(payload.data.customer).toEqual({ name: 'Online Customer', phone: null });
+        expect(payload.data.sms_opt_in).toBe(false);
+        expect(payload.data.device).toMatchObject({ type: 'phone', brand: 'Example', model: 'Demo 9' });
         expect(root.textContent).toContain('Repair RS-000099 saved.');
     });
 
@@ -532,17 +576,145 @@ describe('counter startup', () => {
         submitForm(root);
 
         await vi.waitFor(() => expect(api.commandCalls).toHaveLength(1));
-        expect(api.commandCalls[0].payload.data.customer).toEqual({ id: '0199f0a0-0000-7000-8000-000000000001' });
-        expect(api.commandCalls[0].payload.data.device).toEqual({ id: '0199f0a0-0000-7000-8000-000000000002' });
+        const payload = intakeCall(api);
+
+        expect(payload.data.customer).toEqual({ id: '0199f0a0-0000-7000-8000-000000000001' });
+        expect(payload.data.device).toEqual({ id: '0199f0a0-0000-7000-8000-000000000002' });
     });
 
-    it('shows a placeholder when a job link is selected', async () => {
-        const { controller, root } = makeController();
+    it('opens the job detail with the current version, latest event, and allowed transitions', async () => {
+        const api = new FakeApi();
+        const { controller, root } = makeController(api);
         await controller.start();
 
         root.querySelector<HTMLAnchorElement>('[data-counter-job]')?.click();
 
-        expect(root.textContent).toContain('The job detail view arrives in F07-05.');
+        await vi.waitFor(() => expect(controller.getState().detail?.reference).toBe('RS-000001'));
+
+        expect(api.repairCalls.at(-1)).toEqual({
+            shopSlug: 'alpha-repairs',
+            branchId: 'branch-alpha-main',
+            repairId: 'repair-1',
+        });
+        expect(controller.getState().screen).toBe('detail');
+        expect(root.textContent).toContain('RS-000001');
+        expect(root.textContent).toContain('Received');
+        expect(root.textContent).toContain('Version 1');
+        expect(root.textContent).toContain('Latest public event');
+        expect(root.querySelectorAll('[data-counter-transition]')).toHaveLength(3);
+        expect(root.querySelector('[data-counter-transition="diagnosing"]')?.textContent).toContain('Under Diagnosis');
+        expect(root.querySelector('[data-detail-back]')).not.toBeNull();
+    });
+
+    it('posts a versioned status command and shows the accepted transition', async () => {
+        const api = new FakeApi();
+        const { controller, root } = makeController(api);
+        await controller.start();
+        await controller.openDetail('repair-1');
+
+        root.querySelector<HTMLButtonElement>('[data-counter-transition="diagnosing"]')?.click();
+
+        await vi.waitFor(() => expect(api.commandCalls).toHaveLength(1));
+
+        const payload = api.commandCalls[0].payload;
+
+        expect(payload.type).toBe('set_status');
+        expect(payload.expected_version).toBe(1);
+        expect(payload.repair_id).toBe('repair-1');
+        expect(payload.data).toEqual({ status: 'diagnosing' });
+        await vi.waitFor(() => expect(root.textContent).toContain('Repair RS-000099 is now Under Diagnosis.'));
+        expect(controller.getState().screen).toBe('detail');
+        expect(controller.getState().detailSubmitting).toBe(false);
+    });
+
+    it('shows a version conflict with both the operator intent and current server values', async () => {
+        const api = new FakeApi();
+        api.commandImpl = async () => {
+            throw new CounterApiError(409, 'VERSION_CONFLICT', 'The repair changed.', {}, {
+                current_version: 2,
+                current_status: 'diagnosing',
+            });
+        };
+        const { controller, root } = makeController(api);
+        await controller.start();
+        await controller.openDetail('repair-1');
+
+        root.querySelector<HTMLButtonElement>('[data-counter-transition="in_progress"]')?.click();
+
+        await vi.waitFor(() => expect(root.querySelector('[data-detail-conflict]')).not.toBeNull());
+
+        const conflict = root.querySelector<HTMLElement>('[data-detail-conflict]');
+
+        expect(conflict?.textContent).toContain('This repair changed');
+        expect(conflict?.textContent).toContain('In Progress');
+        expect(conflict?.textContent).toContain('Under Diagnosis');
+        expect(conflict?.textContent).toContain('version 2');
+        expect(controller.getState().conflict).toEqual({ current_version: 2, current_status: 'diagnosing', attempted_version: 1 });
+        expect(root.querySelectorAll('[data-counter-transition]').length).toBeGreaterThan(0);
+        expect(root.querySelector('[data-detail-reload]')).not.toBeNull();
+    });
+
+    it('explains a forbidden status change without discarding the detail view', async () => {
+        const api = new FakeApi();
+        api.commandImpl = async () => {
+            throw new CounterApiError(403, 'FORBIDDEN', 'No access.');
+        };
+        const { controller, root } = makeController(api);
+        await controller.start();
+        await controller.openDetail('repair-1');
+
+        root.querySelector<HTMLButtonElement>('[data-counter-transition="diagnosing"]')?.click();
+
+        await vi.waitFor(() => expect(root.querySelector('[data-detail-error]')).not.toBeNull());
+
+        expect(root.querySelector('[data-detail-error]')?.textContent).toContain('access changed');
+        expect(root.textContent).toContain('RS-000001');
+        expect(controller.getState().screen).toBe('detail');
+    });
+
+    it('prevents duplicate status submits while the command is pending', async () => {
+        const api = new FakeApi();
+        let resolveCommand: () => void = () => {};
+        api.commandImpl = async (payload) => new Promise<CommandReceipt>((resolve) => {
+            resolveCommand = () => resolve({
+                op_id: payload.op_id,
+                repair_id: payload.repair_id,
+                version: 2,
+                reference: 'RS-000001',
+                accepted_at: '2026-11-10T12:00:00+00:00',
+            });
+        });
+        const { controller, root } = makeController(api);
+        await controller.start();
+        await controller.openDetail('repair-1');
+
+        root.querySelector<HTMLButtonElement>('[data-counter-transition="diagnosing"]')?.click();
+        root.querySelector<HTMLButtonElement>('[data-counter-transition="diagnosing"]')?.click();
+
+        expect(api.commandCalls).toHaveLength(1);
+
+        resolveCommand();
+        await vi.waitFor(() => expect(controller.getState().detailSubmitting).toBe(false));
+    });
+
+    it('explains a repair detail access failure and returns to the queue', async () => {
+        const api = new FakeApi();
+        api.repairImpl = async () => {
+            throw new CounterApiError(404, 'NOT_FOUND', 'Missing repair.');
+        };
+        const { controller, root } = makeController(api);
+        await controller.start();
+        await controller.openDetail('missing-repair');
+
+        await vi.waitFor(() => expect(root.querySelector('[data-detail-error]')).not.toBeNull());
+
+        expect(root.querySelector('[data-detail-error]')?.textContent).toContain('not available');
+        expect(controller.getState().screen).toBe('detail');
+
+        root.querySelector<HTMLButtonElement>('[data-detail-back]')?.click();
+
+        expect(controller.getState().screen).toBe('queue');
+        expect(root.textContent).toContain('Repair queue');
     });
 
     it('reacts to shop selector changes', async () => {

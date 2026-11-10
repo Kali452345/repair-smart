@@ -2178,3 +2178,53 @@ The form posts the same bounded envelope as the API contract and relies on the s
 - The form needs photos, attachments, or money fields.
 - The counter adopts a router/framework or richer validation library.
 - SMS consent requires explicit separate capture beyond the current preference checkbox.
+
+
+## ADR-052 - Counter job detail and versioned status changes
+
+### Decision
+
+Extend the repair detail projection with `latest_event`:
+
+- Public event label, repair version, and UTC timestamp from the immutable event snapshot.
+- Keep the existing reference, status key/staff label, version, device, customer, complaint, SMS flag, allowed transitions, and update time.
+
+Add the counter detail screen:
+
+- Load through `GET /shops/{shopSlug}/branches/{branchId}/repairs/{repairId}`.
+- Show the staff projection, latest public event, and one action per server-approved next status.
+- Use the detail response version as `expected_version` for each `set_status` command.
+- Generate a new operation ID per attempt; disable every transition action while a command is pending.
+- On success, show the receipt notice, silently refresh detail and bootstrap so the queue and allowed actions stay current.
+- On `409 VERSION_CONFLICT`, read `error.details.current_version`/`current_status`, show the attempted status/version beside the server values, keep the action set visible, and offer Reload latest.
+- On `422`, explain that the server rejected the transition and ask the operator to reload.
+- On `403`/`404`, explain the access/scope change without discarding the screen; `401`/`419` returns to sign-in.
+- Do not add the tracking-link copy/share action yet; F07-06 owns transient token handling.
+
+### Context
+
+F07-05 is the counter's status-change surface. Staff need the current server version, not a stale queue row, because two devices can change the same repair. The server remains authoritative for transitions and version checks. A conflict must preserve what the operator tried while showing the current server state, and a forbidden/out-of-scope change must be explained without exposing another branch's data.
+
+### Alternatives considered
+
+- Optimistically update the status before the server accepts. This hides conflicts and can show a false state on a shared counter device.
+- Retry automatically with the newly reported version. That could apply a change the operator no longer intends.
+- Hide the conflict screen and return to the queue. The operator would lose context and might repeat the action blindly.
+- Use a queue row version. Queue rows can be stale; always fetch detail before a versioned change.
+- Show every status and let the server reject invalid ones. Server-approved transitions reduce failed commands and make the mobile surface smaller.
+- Put the public tracking link/copy in this task. F07-06 owns the sensitive link action and transient token rules.
+- Persist detail data. Offline persistence and lease rules arrive later.
+- Use a modal for status changes. Inline actions keep the current version and intent visible.
+
+### Why this was selected
+
+The detail route already returns an authorized, bounded staff projection. Adding the latest immutable event gives the operator the customer-facing context without a second request. Reusing server-approved transitions and the shared command handler keeps the transition graph, audit, and version checks in one place. The conflict panel preserves intent while the silent refresh keeps the next action aligned with the server. Keeping the link/copy action out avoids exposing a bearer token before the dedicated F07-06 design.
+
+### Revisit when
+
+- F07-06 adds copy/share, transient token state, and post-intake link feedback.
+- F07-07 adds keyboard/mobile end-to-end scenarios.
+- The counter needs a full event timeline in the staff detail.
+- Status changes need a confirmation step, reason note, or bulk actions.
+- Conflicts should offer a one-click "apply with latest version" action.
+- Detail data moves into IndexedDB/offline sync.

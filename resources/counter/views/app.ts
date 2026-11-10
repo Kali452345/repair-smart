@@ -1,4 +1,5 @@
 import type { CounterState } from '../types';
+import { renderDetail } from './detail';
 import { renderIntake } from './intake';
 import { renderQueue } from './queue';
 
@@ -76,7 +77,15 @@ function failure(state: CounterState): string {
 }
 
 function ready(state: CounterState): string {
-    return state.screen === 'intake' ? renderIntake(state) : renderQueue(state);
+    if (state.screen === 'intake') {
+        return renderIntake(state);
+    }
+
+    if (state.screen === 'detail') {
+        return renderDetail(state);
+    }
+
+    return renderQueue(state);
 }
 
 export function renderApp(state: CounterState): string {

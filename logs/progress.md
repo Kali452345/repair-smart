@@ -3070,3 +3070,60 @@ A new customer with no phone and SMS off saved as `RS-000001`; the queue refresh
 ### Next AI
 
 Start F07-05. Add a job detail screen using the counter detail route, showing reference, current status/version, latest event, allowed transitions, and public timeline link. Post set_status through the command envelope with expected_version, prevent duplicate submits, render VERSION_CONFLICT with current server values and permit a new corrected operation, and explain forbidden/invalid transitions. Prove a permitted transition appears on the public timeline and a conflict/forbidden change is clearly explained.
+
+## 2026-11-10 F07-05 Build job detail and status changes
+
+### Worked on
+
+Added the job detail screen, latest public-event projection, server-approved status actions, expected-version commands, conflict/forbidden explanations, and public timeline verification.
+
+### Changed
+
+- Added `latest_event` (public label, version, UTC timestamp) to the counter repair detail projection.
+- Added `views/detail.ts` with loading/error/detail states, staff projection, latest event, allowed transitions, conflict panel, and staff-only guidance.
+- Added `RepairDetail`, `CounterRepairDetail`, `StatusCommandPayload`, and `RepairConflict` types.
+- Added `CounterApi.repair()` and conflict-detail parsing.
+- Extended `CounterController` with detail load/retry/reload, versioned `set_status`, duplicate-submit guards, conflict intent/attempted version, 422/403/404/401 handling, and silent detail/bootstrap refresh after success.
+- Replaced the job-link placeholder with real detail loading.
+- Added detail/status/conflict/forbidden/duplicate detail tests; added a server test proving latest_event tracks the current repair version.
+- Added `reports/counter/2026-11-10-1a6e139-job-detail.md`.
+- Recorded ADR-052 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=CounterDetailLookupConfigTest` | 6 tests, 77 assertions passed |
+| `composer test` | 237 tests, 1850 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 25 tests passed |
+| `npm run test:e2e` | 1 Playwright test passed |
+| `npm run build` | Passed; counter CSS 23.77 kB, counter JS 43.78 kB |
+
+### Chrome evidence
+
+- Detail: `/home/ubuntu/.cache/opencode/f07-05-detail-360.png`
+- Accepted status: `/home/ubuntu/.cache/opencode/f07-05-status-updated-360.png`
+- Conflict: `/home/ubuntu/.cache/opencode/f07-05-conflict-360.png`
+- Guest timeline: `/home/ubuntu/.cache/opencode/f07-05-public-timeline-360.png`
+
+A permitted `Under Diagnosis` change appeared on the guest timeline. A stale `In Progress` action produced a conflict naming the intent, its version, and the server's `Awaiting Parts` version 3; Reload latest showed version 3 and the remaining transitions. Local DB was reset after evidence.
+
+### Verification
+
+- Detail shows reference, current status, version, device/customer/complaint, latest public event, and allowed transitions.
+- Status commands use the fetched detail version and a new operation ID; duplicate submits are blocked.
+- Success shows a receipt notice and refreshes detail/bootstrap without a full loading flash.
+- `VERSION_CONFLICT` shows both the operator's attempted status/version and the server's current status/version.
+- `422`, `403`, and `404` explain the rejection/access change without discarding the detail screen; `401`/`419` return to sign-in.
+- The public guest timeline showed the new public label and no customer identifiers.
+
+### Remaining
+
+- F07-06 copy/share and operational feedback is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F07-06. Add copy/share after the server confirms a repair, using native clipboard/share with a plain-text fallback. Keep the token transient and out of storage. Prove copying works in Chrome, declined clipboard permission still exposes a usable URL, and a fresh guest session can open the link. Then continue with F07-07 mobile/keyboard flow verification and the Phase 07 gate.
