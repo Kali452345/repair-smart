@@ -114,6 +114,8 @@ Add keys for `(shop_id,id)` and scoped references where used. Index active repai
 
 F03-02 implements `shop_settings` and `repair_statuses` with forced shop RLS. `ShopProvisioner` creates the shop, settings, first branch, and eight default statuses in one transaction. `ShopLifecycle` suspends or reactivates the directory flag without deleting data.
 
+F03-03 implements `shop_invitations` with a SHA-256 token digest, 48-hour expiry, email binding, one-time row-locked redemption, copy-once operator URL, and safe audit events. Invitation preview/redeem routes use no-store and no-referrer headers.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

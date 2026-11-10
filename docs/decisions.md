@@ -702,3 +702,51 @@ The outer transaction gives provisioning all-or-nothing semantics, while the ten
 - Platform operators need a soft-delete, transfer, or ownership-recovery flow.
 - Provisioning becomes asynchronous or needs an external sender/domain step.
 - RLS policies need a platform context for audit or directory reads.
+
+## ADR-023 - One-time shop invitations with hashed tokens and email binding
+
+### Decision
+
+Use `App\Invitations\InvitationIssuer` and `InvitationRedeemer` for one-time shop invitations:
+
+- `shop_invitations` stores shop, role, normalized target email, SHA-256 token digest, 48-hour expiry, used/revoked timestamps, creator, and accepted user.
+- The raw token is 32 random bytes encoded as unpadded base64url. Only the digest is stored. The copy-once URL is returned to the platform operator from the Filament `Invite owner` page.
+- `GET /invite/{token}` previews the shop, role, target email, and expiry. It never marks the token used.
+- `POST /invite/{token}` redeems inside a transaction with `lockForUpdate()` on the invitation row.
+- Invalid, expired, used, revoked, and suspended-shop invitations return the same generic 404.
+- If the target email already belongs to a user, that user must be authenticated and enabled. A `POST /invite/{token}/login` helper stores the invitation as the same-origin login destination.
+- If no user exists, the invitation is the account-creation path. The redeemer supplies a name and a minimum-12-character password; the user is created enabled and email-verified, then the owner membership is created.
+- The invitation is marked used and accepted in the same transaction as the membership. A second redemption fails.
+- Audit events record invitation issue, redeem, and revoke with safe metadata. The raw token and email value are never written to audit summaries.
+- Invitation routes set `Cache-Control: no-store, private` and `Referrer-Policy: no-referrer`, and apply IP throttles.
+- `shop_invitations` is not RLS-protected because token lookup is a pre-context directory operation. Access uses the digest and explicit validity predicates.
+
+F03-04 extends invitations with branch-grant storage for front-desk staff. This task creates owner invitations only.
+
+### Context
+
+F03-02 provisions a shop but deliberately does not create an owner. Open registration is disabled, so the invitation is the only owner account path. The token is a bearer credential in a URL; storing or logging the raw value would make database or log access equivalent to account takeover. A stolen or reused invitation must fail after the first acceptance.
+
+### Alternatives considered
+
+- Store the raw token in the database. A database read would expose every invitation.
+- Use a short numeric or signed-only code. This weakens bearer entropy and reuse protection.
+- Allow public registration and assign ownership later. This bypasses the invitation boundary and creates unowned accounts.
+- Require every invitee to already have an account. There is no other account-creation path for first owners.
+- Redeem on GET. Link scanners and prefetchers would consume invitations.
+- Trust a submitted email instead of the invitation email. The invitation would no longer be bound to its target identity.
+- Mark the invitation used before creating the membership. A failed membership write would burn the invitation.
+- Put invitations under RLS. Token preview happens before tenant context and would return zero rows.
+
+### Why this was selected
+
+The digest-only design keeps the bearer token out of durable server state. The row lock and same-transaction membership/used update make redemption atomic and single-use. Email binding prevents a copied link from being redeemed by a different identity. The existing-user login helper reuses Fortify and the same-origin intended redirect. New-user creation is constrained to the invitation path, so registration stays closed. Generic 404 responses and no-store/no-referrer headers reduce probing and URL leakage.
+
+### Revisit when
+
+- F03-04 adds front-desk invitations and branch-grant storage.
+- Owners need invitation lists, resend, or revoke controls in the shop panel.
+- Invitation delivery moves from copy-once operator sharing to transactional email or SMS.
+- The pilot needs a shorter expiry or one-active-invitation-per-email rule.
+- Audit access needs a platform context or RLS.
+- New-user invitation acceptance should sign the user in automatically instead of redirecting to login.

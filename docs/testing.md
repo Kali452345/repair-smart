@@ -21,6 +21,7 @@ The application tests run against a dedicated PostgreSQL database, `repair_smart
 - `tests/Feature/RequestIdAndRedactionTest.php` covers request-ID propagation, error responses, log context/message redaction, and safe exception payloads.
 - `tests/Feature/FilamentPanelAccessTest.php` covers platform-admin panel access, owner shop-panel access, cross-shop tenant denial, front-desk denial, owner/platform separation, guest login redirects, and account-page panel links.
 - `tests/Feature/ShopProvisioningTest.php` covers atomic shop creation, settings/status/RLS creation, independent shops, duplicate slugs, forced rollback, suspend/reactivate access, audit events, management pages, and the Filament create action.
+- `tests/Feature/InvitationTest.php` covers token digests, 48-hour expiry, GET preview safety, new-owner redemption, existing-user login binding, wrong identity, expiry, revocation, suspension, one-time reuse, copy-once UI, no-store/no-referrer headers, and safe audit metadata.
 - The public landing and `/up` have feature coverage in `tests/Feature/ExampleTest.php`.
 
 Create or refresh the test database and run the checks:
