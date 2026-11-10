@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F07-05 job detail commit
+- HEAD: `be05d80` (`Add counter job detail and status changes`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F07-05 commit/push.
 
@@ -197,8 +197,8 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F07-05 job detail commit
-- F07-04 intake form commit (`1a6e139`)
+- `be05d80` F07-05 job detail and status changes
+- `1a6e139` F07-04 counter intake form
 - F07-03 repair queue commit (`e0cc366`)
 - F07-02 scoped startup commit (`73cfef1`)
 - F07-01 counter entry commit (`c09d3de`)
