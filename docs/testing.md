@@ -12,6 +12,7 @@ The application tests run against a dedicated PostgreSQL database, `repair_smart
 - `repair_smart_runtime` is the test application role.
 - `tests/TestCase.php` forces `DB_CONNECTION=pgsql`, the test host/port, and `DB_DATABASE=repair_smart_test`, so an exported development database name cannot redirect tests.
 - `tests/Feature/PostgresConnectionTest.php` asserts the PostgreSQL driver, test database name, a successful query, and PostgreSQL 18.6.
+- `tests/Feature/BranchRowLevelSecurityTest.php` asserts forced branch RLS, the runtime role's lack of ownership and `BYPASSRLS`, empty or missing context, alternate-shop reads, and cross-shop inserts and updates.
 - The public landing and `/up` have feature coverage in `tests/Feature/ExampleTest.php`.
 
 Create or refresh the test database and run the checks:

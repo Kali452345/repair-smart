@@ -415,3 +415,41 @@ The entry point centralizes the PostgreSQL setting, keeps all queries on one con
 - Tenant work must span multiple database connections or an external transaction manager.
 - Laravel Octane or a queue runtime changes scoped-instance flushing behavior.
 - Nested same-shop calls need independent savepoints rather than context reuse.
+
+## ADR-017 - Forced branch RLS with pre-context directory exemption
+
+### Decision
+
+Enable and force row-level security on `branches` with one policy for all commands:
+
+```sql
+shop_id = nullif(current_setting('app.shop_id', true), '')::uuid
+```
+
+The policy uses the same expression in `USING` and `WITH CHECK`. It applies to `PUBLIC`, so it covers the runtime role and the non-superuser table owner. The policy does not hardcode the local or CI runtime role name.
+
+The narrow pre-context directory tables (`shops`, `shop_memberships`, `membership_branch_grants`) remain without RLS for now. Access to them must use explicit predicates against the authenticated user, requested shop slug, active flags, and branch grants. `branches` is the first tenant-owned relation protected because it is the only one at this phase that holds shop operational data.
+
+### Context
+
+F02-03 must prove the runtime role cannot read or write another shop's branch even without an Eloquent filter. Branch resolution happens before tenant context during access lookup, so forcing RLS on every directory table now would make F02-04 unable to resolve a membership without a second privileged query. The runtime role is not the table owner and has no `BYPASSRLS`, and the migration role owns the tables.
+
+### Alternatives considered
+
+- Apply RLS to `shops`, memberships, and grants as well. This is stricter, but the pre-context access directory would return zero rows unless the application used a privileged connection or a security-definer function.
+- Create the policy only for `repair_smart_runtime`. This works locally and in CI but silently leaves a differently named production runtime role unprotected.
+- Skip `FORCE` and rely on the runtime role not owning the table. This protects the current runtime but does not prove the policy remains effective if ownership changes.
+- Enforce isolation only in Eloquent scopes. A missed filter or raw SQL query would cross the tenant boundary.
+- Use a session-wide `SET app.shop_id`. This leaks across pooled connections and long-lived workers.
+
+### Why this was selected
+
+The `PUBLIC` policy avoids a role-name assumption, while `FORCE` makes the policy independent of table ownership. The `nullif` expression makes both a missing setting and an empty setting fail closed. Keeping the narrow directory tables pre-context preserves the F02-04 access-resolution path, and their explicit predicates are already part of the design. Protecting branches now establishes the RLS pattern for later repair, customer, and outbox tables.
+
+### Revisit when
+
+- F02-04 defines the final directory lookup and a security-definer or privileged-read boundary makes RLS safe on the directory tables.
+- F02-05 adds authentication state that should be included in the policy context.
+- A production runtime role differs from the local role and the policy needs an explicit role target.
+- A migration must backfill branch rows; it will need tenant context or a temporary `NO FORCE` step.
+- F04 or later adds repairs, customers, devices, or status events that need the same policy shape.
