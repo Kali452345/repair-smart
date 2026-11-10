@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Repair;
 use App\Models\RepairChange;
 use App\Models\RepairStatus;
+use App\Models\RepairTrackingToken;
 use App\Models\Shop;
 use App\Models\ShopSettings;
 use App\Models\User;
@@ -13,6 +14,8 @@ use App\Repairs\RepairChangeLog;
 use App\Repairs\RepairStatusTransitions;
 use App\Tenancy\ShopAccessResolver;
 use App\Tenancy\TenantContext;
+use App\Tracking\TrackingLinks;
+use App\Tracking\TrackingTokenIssuer;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -26,6 +29,8 @@ final class CounterFeed
         private readonly TenantContext $tenantContext,
         private readonly ShopAccessResolver $accessResolver,
         private readonly RepairChangeLog $changeLog,
+        private readonly TrackingTokenIssuer $trackingTokenIssuer,
+        private readonly TrackingLinks $trackingLinks,
     ) {}
 
     /**
@@ -160,6 +165,43 @@ final class CounterFeed
                 'has_more' => $hasMore,
                 'settings_revision' => (int) $settingsRevision,
                 'lease_expires_at' => $now->copy()->addDay()->toIso8601String(),
+            ];
+        });
+    }
+
+    /**
+     * @return array{repair_id: string, url: string}
+     */
+    public function trackingLink(User $actor, Shop $shop, string $branchId, string $repairId): array
+    {
+        return $this->tenantContext->run($shop->id, function () use ($actor, $shop, $branchId, $repairId): array {
+            $branch = $this->activeBranch($shop, $branchId);
+            $this->authorize($actor, $shop, $branch);
+
+            $repair = Repair::query()
+                ->where('shop_id', $shop->id)
+                ->where('branch_id', $branch->id)
+                ->whereKey($repairId)
+                ->first();
+
+            if (! $repair) {
+                throw (new ModelNotFoundException)->setModel(Repair::class);
+            }
+
+            $tracking = RepairTrackingToken::query()
+                ->where('shop_id', $shop->id)
+                ->where('repair_id', $repair->id)
+                ->whereNull('rotated_at')
+                ->whereNull('revoked_at')
+                ->first();
+
+            if (! $tracking) {
+                throw (new ModelNotFoundException)->setModel(RepairTrackingToken::class);
+            }
+
+            return [
+                'repair_id' => $repair->id,
+                'url' => $this->trackingLinks->url($shop, $this->trackingTokenIssuer->reveal($tracking)),
             ];
         });
     }

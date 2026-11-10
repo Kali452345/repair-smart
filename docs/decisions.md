@@ -1854,3 +1854,45 @@ The already-snapshotted public event labels give a stable, private-data-free tim
 - Public pages need a refresh interval or service-worker integration.
 - Tracking links need expiry or one-time access.
 - The page needs structured data, maps, or contact actions.
+
+## ADR-045 - Authorized tracking-link sharing with trusted-origin URLs
+
+### Decision
+
+Add `GET /api/counter/v1/shops/{shopSlug}/branches/{branchId}/repairs/{repairId}/tracking-link`:
+
+- Require the counter session/auth/origin middleware chain.
+- Resolve an enabled shop, active route branch, and live branch access through `CounterFeed`/`ShopAccessResolver`.
+- Load the repair in that branch; missing/cross-branch/cross-shop repairs return a generic 404.
+- Load the current token for that repair and reveal its plaintext only inside the authorized response.
+- Build the URL with `TrackingLinks` from the trusted `app.url`, never from the request `Host`/`X-Forwarded-Host`.
+- Return only `repair_id` and `url`.
+- Apply `ProtectTrackingResponse` (`private, no-store`, no-referrer, noindex, nosniff) and a 60/min limiter.
+- Do not audit or log the token; no client persistent-storage contract is changed by this endpoint.
+
+### Context
+
+F06-04 lets staff copy/share the customer link without exposing tokens in the counter's normal detail/receipt payloads. The link is a bearer credential, so URL construction must not be host-injection-prone and the response must not be cached. The counter already has branch/shop authorization and RLS; reuse them rather than adding another access path.
+
+### Alternatives considered
+
+- Build the URL with `route()` from the current request. A spoofed `Host`/proxy header could change the origin.
+- Return the token alone and let the client build the URL. The client would need the trusted origin and could persist the bearer value.
+- Include the link in repair detail. Sensitive link sharing must be an explicit staff action.
+- Serve the link from the public shop entry without auth. That would expose every token to anyone who knows a shop slug.
+- Audit the link with the token or full URL. Audit must not become a token store.
+- Add signed URLs. The counter already uses session/CSRF auth; signing would add a second credential layer without a current need.
+- Cache the response at the edge. Bearer links must not be stored in shared caches.
+
+### Why this was selected
+
+The endpoint is a thin authorized projection over the existing token store. `app.url` is the single trusted origin for generated links, and the sensitive-response headers remove cache/referrer leakage. Keeping the link out of detail/receipts preserves the explicit sharing boundary and the existing minimal payloads.
+
+### Revisit when
+
+- F06-05 adds rotation/revocation and the link endpoint must handle old tokens.
+- The counter needs a copy/share UI or QR code.
+- Production sits behind a proxy where `app.url` must be generated differently.
+- Links need expiry, one-time access, or signed delivery.
+- Staff sharing needs an audit event with safe metadata.
+- The counter must keep links out of memory/state beyond an explicit action.

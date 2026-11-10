@@ -2680,3 +2680,47 @@ Added the token-resolved public tracking page with a public-only projection, imm
 ### Next AI
 
 Start F06-04. Add the staff tracking-link endpoint at the counter contract path. Require an authorized active branch and repair scope, reveal the current encrypted token only for that authorized response, build the URL from the trusted configured origin, and return no-store/no-referrer headers. Keep the token out of client persistent storage and audit/logs. Prove an authorized actor gets a correct link, while wrong shop/branch, unsigned/unauthenticated requests, and spoofed hosts fail safely.
+
+## 2026-11-10 F06-04 Enable authorized link sharing
+
+### Worked on
+
+Added the authorized counter tracking-link endpoint, revealing the current token only to a branch-authorized actor and building the URL from the trusted application origin.
+
+### Changed
+
+- Added `GET /api/counter/v1/shops/{shopSlug}/branches/{branchId}/repairs/{repairId}/tracking-link`.
+- Added `CounterTrackingLinkController` and `CounterFeed::trackingLink()`.
+- Reused active-branch/access checks and repair scope; wrong branch/shop/suspended scope fails generically.
+- Added `TrackingLinks` to build the URL from `app.url`, never `Host`/`X-Forwarded-Host`.
+- Applied `ProtectTrackingResponse` and a 60/min limiter to the link route.
+- Returned only `repair_id` and `url`.
+- Added `tests/Feature/CounterTrackingLinkTest.php`.
+- Recorded ADR-045 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=CounterTrackingLinkTest` | 4 tests, 25 assertions passed |
+| `composer test` | 228 tests, 1695 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 45.91 kB, JS 0.00 kB |
+
+### Verification
+
+- An authorized owner receives `repair_id` and the exact `app.url`-based link for the current token.
+- The response is no-store/no-referrer/nosniff.
+- The link opens the public timeline.
+- A spoofed `Host`/`X-Forwarded-Host` does not change the generated origin.
+- Unauthenticated, wrong-shop, wrong-branch, and suspended-shop requests fail with 401/403/404.
+- Audit rows contain no token.
+
+### Remaining
+
+- F06-05 rotation and revocation is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F06-05. Add owner-only audited tracking-link rotation and revocation. Rotate atomically so the old token stops resolving and exactly one current token remains; revoke so the public page fails generically. Keep token plaintext out of audit/logs and use owner-panel actions plus service tests. Prove old links fail after rotation, new links work, concurrent rotation cannot leave two current tokens, and revocation is immediate.

@@ -158,6 +158,8 @@ F06-02 adds the public branded entry at `/s/{shopSlug}`. It resolves an enabled 
 
 F06-03 adds `/s/{shopSlug}/t/{token}`. It resolves a current token by shop/digest, loads the repair's immutable events in `TenantContext`, and renders only shop branding plus public event labels/times. UTC `datetime` attributes and `SHOP_TIMEZONE` display labels are used. `ProtectTrackingResponse` adds no-store/no-referrer/noindex headers, and a 30/min per-IP+shop limiter bounds requests.
 
+F06-04 adds the authorized counter tracking-link route. It reuses branch/shop authorization, reveals the current token only in the response, builds the URL from trusted `app.url` via `TrackingLinks`, and returns only `repair_id`/`url` with sensitive-response headers. Host/X-Forwarded-Host spoofing does not affect the generated origin.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.
