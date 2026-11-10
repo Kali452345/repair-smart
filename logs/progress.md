@@ -747,7 +747,7 @@ Start F01-03. Read `docs/local-development.md`, `docs/technical-design.md`, and 
 
 ### Worked on
 
-Completed F01-03 only. Split the disposable local PostgreSQL database into separate migrator and runtime roles, made the runtime connection the application default, added a migration-only connection and reusable role/grant scripts, ran a clean migration as the migrator, and proved the runtime can read/write tables but cannot create or alter schema. No base web/build entry points or application features were added.
+Completed F01-03 only. Split the disposable local PostgreSQL database into separate migrator and runtime roles, made the runtime connection the application default, added a migration-only connection and reusable role/grant scripts, ran a clean migration as the migrator, and proved the runtime can read/write tables but cannot create or alter schema. The F01-03 checkpoint is commit `1334fae`. No base web/build entry points or application features were added.
 
 ### Changed
 

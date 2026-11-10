@@ -15,11 +15,11 @@
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- F01-03 checkpoint: pending commit in this session
+- F01-03 checkpoint: `1334fae` (`Configure F01-03 PostgreSQL migrator and runtime roles`)
 - F01-02 checkpoint: `8665bab` (`Configure F01-02 repeatable environment and lockfiles`)
 - F01-01 checkpoint: `1c3b259` (`Scaffold F01-01 Laravel application`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: F01-03 database-role and documentation updates. No application-specific domain features yet.
+- Working tree: clean after the F01-03 checkpoint and this handoff follow-up. No application-specific domain features yet.
 
 ## Last verification
 
@@ -157,7 +157,7 @@ The host `/tmp` tmpfs quota was exhausted during F00-03. PHP temp directories ar
 
 ## Last change
 
-2026-11-10: completed F01-03. Split PostgreSQL access into migrator and runtime roles, added the migration-only connection and setup scripts, migrated the database as the migrator, applied runtime grants, and verified runtime DML plus denied schema changes.
+2026-11-10: completed F01-03 and committed it as `1334fae`. Split PostgreSQL access into migrator and runtime roles, added the migration-only connection and setup scripts, migrated the database as the migrator, applied runtime grants, and verified runtime DML plus denied schema changes.
 
 ## Last test
 
@@ -186,6 +186,7 @@ F01-03 commands: role setup and rerun, `pg_roles`/ownership/privilege queries, `
 
 ## Checkpoints
 
+- `1334fae` F01-03 PostgreSQL migrator and runtime roles.
 - `8665bab` F01-02 repeatable environment and lockfiles.
 - `1c3b259` F01-01 Laravel application scaffold.
 - `363ed45` F00-06 verification and release ownership.
@@ -197,4 +198,4 @@ F01-03 commands: role setup and rerun, `pg_roles`/ownership/privilege queries, `
 - `61c2575` detailed planning checkpoint.
 - `c86c6dc` original scaffold checkpoint.
 
-The F01-03 changes are currently uncommitted. Commit them as a focused checkpoint and record the resulting hash here before starting F01-04.
+F01-03 is committed. This handoff update is a documentation-only follow-up; the working tree is clean once it is committed. Start F01-04 from the handoff state above.
