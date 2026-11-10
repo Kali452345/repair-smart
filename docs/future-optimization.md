@@ -1,5 +1,7 @@
 # Future Optimization
 
+These items are not part of the launch boundary. See [Launch boundaries](launch-boundaries.md) for the day-one scope and owner inputs.
+
 ## WhatsApp notifications
 
 Add a WhatsApp Business integration after the SMS flow has been proven. Reuse the notification outbox and delivery history. Support shop-level sender setup, customer preferences, approved templates where needed, delivery receipts, and channel selection. Test fallback behavior so customers receive the intended message once. Consider a two-way inbox after outbound notifications work.

@@ -21,4 +21,4 @@ Pilot at one real branch of ProFix Tech, with front-desk staff updating jobs and
 - Launch data includes customer contact details needed for intake and SMS, device description, complaint, job status, branch, timestamps, and the audit trail. Store lock status if useful and exclude device passcodes from intake.
 - Use an installable PWA for the counter. Target 360 px layouts, cached assets, kilobyte-scale warm actions, and user-approved updates.
 - WhatsApp and printed customer tracking access are recorded in [Future Optimization](docs/future-optimization.md). Quotes, payments, inventory, public booking, detailed technician workflows, and SaaS billing follow the core release.
-- SMS provider, initial production hosting, and pilot participants are open decisions. The [test plan](docs/testing.md) defines launch checks.
+- SMS provider, initial production hosting, and pilot participants are open decisions. The [test plan](docs/testing.md) defines launch checks. The reconciled day-one boundary and owner-input list are in [Launch boundaries](docs/launch-boundaries.md).

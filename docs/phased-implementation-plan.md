@@ -85,7 +85,7 @@ Replace `F00-01` with the next unfinished ID. When batching related tasks, name 
 
 **Build** Record the approved day-one features and default status graph, two initial SMS events, 24-hour offline lease, initial data and bandwidth budgets, and one-branch pilot. Flag real policy choices that need owner input before production. Keep build work moving with the documented pilot defaults.
 
-**Prove** Brief, technical design and plan agree on launch versus later work.
+**Prove** Brief, technical design and plan agree on launch versus later work. The reconciled record is in [Launch boundaries](launch-boundaries.md).
 
 ### F00-05 Define staging inputs and fixture identities
 

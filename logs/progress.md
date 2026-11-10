@@ -333,3 +333,65 @@ The host `/tmp` tmpfs quota was exhausted, which made `curl`, `wget`, and Compos
 ### Next AI
 
 Start F00-04. Confirm the day-one features, default status graph, two SMS events, 24-hour offline lease, initial data and bandwidth budgets, and one-branch pilot across the brief, technical design, and phased plan. Keep build work on the documented pilot defaults and flag only real policy choices that need owner input. Do not scaffold Laravel in F00-04.
+
+## 2026-11-10 F00-04 Confirm launch boundaries and defaults
+
+### Worked on
+
+Completed F00-04 only. Reconciled the project brief, technical design, phased plan, testing checks, architecture summary, and decisions. Added [docs/launch-boundaries.md](../docs/launch-boundaries.md) as the consolidated day-one scope and pilot-default record, and flagged the policy and external inputs that still need owner approval.
+
+### Changed
+
+- Added `docs/launch-boundaries.md` with the launch/deferred feature lists, fixed status graph, two SMS events, 24-hour offline lease, data and bandwidth budgets, one-branch pilot, owner-input table, and consistency check.
+- Added ADR-009 in `docs/decisions.md` for the launch boundary and pilot defaults.
+- Clarified the technical design: collection messaging defaults to enabled for the pilot with an owner toggle, and the one-branch pilot is a working default pending owner confirmation of the branch and participants.
+- Updated `docs/architecture.md` with the 200 KB initial shell budget and 24-hour offline lease.
+- Linked the new boundary from `PROJECT_BRIEF.md`, `docs/phased-implementation-plan.md`, `docs/testing.md`, `docs/technical-design.md`, `README.md`, and `AGENTS.md`.
+- Updated `logs/progress.md` and `logs/handoff.md` for the F00-04 checkpoint and F00-05 next task.
+
+### Recorded launch defaults
+
+- Day-one features: multi-shop provisioning and branding; branch-scoped staff access; online/offline intake and status updates; guest tracking with staff link sharing; intake and Ready for Collection SMS; installable PWA with user-approved updates; audit and privacy controls.
+- Deferred features: WhatsApp, printed slips/customer sign-in, broader technician workflows, quotes, payments, inventory, booking, warranty, reporting, SaaS billing, self-service shop signup, custom transition editing, shared kiosk profile, and multiple live branches.
+- Status graph: `received` -> `diagnosing` / `in_progress` / `unrepairable`; `diagnosing` -> `awaiting_parts` / `in_progress` / `unrepairable`; `awaiting_parts` -> `in_progress` / `unrepairable`; `in_progress` -> `awaiting_parts` / `testing` / `unrepairable`; `testing` -> `in_progress` / `ready` / `unrepairable`; `ready` -> `collected` / `in_progress`; `unrepairable` -> `collected` / `diagnosing`; `collected` terminal.
+- SMS events: intake confirmation with tracking link; first Ready for Collection when enabled and opted in. Collection messaging defaults to enabled for the pilot, with a per-shop owner toggle and an audited per-repair opt-out. No second Ready SMS after a return to `ready`.
+- Offline lease: 24 hours from the last authenticated successful scope check, with persisted expiry, clock-rollback detection, local lock on expiry, preserved pending writes, and same-user reauthentication.
+- Budgets: at most 200 KB initial core shell assets, zero unchanged warm asset bytes, and at most 10 KB encoded request plus response bodies for a typical text operation. Branch bootstrap up to 100 repairs, 50 changes per page, 20 lookup results, 150 unpinned cached summaries, and 8 KiB command bodies.
+- Pilot: one live ProFix Tech branch with owner and front-desk users; two shops and two branches mandatory in staging; technician login deferred to F13-05.
+
+### Owner inputs flagged
+
+The launch-boundaries document tracks these before production:
+
+- Production domain and hosting.
+- SMS provider, approved sender, credentials, and test recipients.
+- Transactional email provider and credentials.
+- Pilot branch, users, devices, OS, and browser versions.
+- SMS consent wording, opt-out handling, lawful basis, and contact-data retention/deletion.
+- Audit, token, outbox, log, and backup retention; RPO and restore retention.
+- Acceptance of the 24-hour offline lease, managed-device requirement, screen lock, and lost-device procedure.
+- Collection SMS default and owner-facing toggle.
+- Incident escalation, rollback, backup/restore, and alert ownership.
+- Shop activation/suspension process and production access owners.
+- Manual intake continuity procedure.
+- Any request to pull a deferred feature into launch.
+
+These do not block F00-05 or F00-06. Each input must be resolved before its dependent production gate.
+
+### Verification
+
+- The brief, technical design, phased plan, testing checks, architecture summary, and decisions now agree on the launch/deferred split and pilot defaults.
+- The only material ambiguities were the collection-SMS default and whether the one-branch pilot was final. Both are now explicit: collection SMS defaults to enabled with an owner toggle; one branch is the working pilot default pending owner confirmation of the branch and participants.
+- Local Markdown links resolve and `git diff --check` passes.
+- No Laravel application exists yet, so no build or automated test applies to F00-04.
+
+### Remaining
+
+- **F00-05 Define staging inputs and fixture identities** is next.
+- Owner policy and external inputs remain pending; they are tracked in `docs/launch-boundaries.md`.
+- F00-06 then freezes verification and release ownership.
+- The Phase 00 gate remains open until F00-05 and F00-06 complete.
+
+### Next AI
+
+Start F00-05. Define the fictional Alpha and Beta shops, Alpha Main and Annex branches, platform admin, owners, a Main-only front-desk user, and one user with memberships in both shops. Choose safe fake customer and device data, and track domain, SMS sender, provider credentials, transactional email, pilot users, and real devices as launch inputs. Keep the launch boundary in `docs/launch-boundaries.md` unchanged unless the owner approves a scope change.

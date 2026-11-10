@@ -1,6 +1,6 @@
 # Repair Smart Architecture
 
-The [technical design](technical-design.md) defines the implementation contracts. Use the [phased implementation plan](phased-implementation-plan.md) for task order and verification.
+The [technical design](technical-design.md) defines the implementation contracts. Use the [phased implementation plan](phased-implementation-plan.md) for task order and verification. The consolidated day-one scope and pilot defaults are in [Launch boundaries](launch-boundaries.md).
 
 ## Application and interfaces
 
@@ -22,11 +22,11 @@ Private files and cache keys carry tenant scope. Queue payloads carry verified s
 2. Serve content-hashed assets cache-first. Keep app data separate from assets. Once warm, fetch compact text records and cursor-based deltas, use conditional requests where useful, and fetch large media only when requested. A refreshed install can reuse unchanged hashes. Browser storage can be evicted or cleared, which requires a connected setup again.
 3. When an updated worker detects a new release, show **Update available**. Download missing assets when the user accepts. Finish or persist in-progress edits, activate the new shell once its resources are complete, and reload through the new worker. Preserve IndexedDB and the pending queue across upgrades. If the download fails, keep serving the current build. Handle other open tabs before retiring assets or incompatible local schema versions.
 
-Proposed pilot budget is zero unchanged static asset bytes on a warm open with the cache intact, and at most 10 KB total encoded HTTP body bytes for a typical single-job text intake, status update, or tracking refresh. Measure cold setup, release updates, initial shop bootstrap, headers, and media separately.
+Proposed pilot budget is at most 200 KB encoded bodies for the initial core shell assets, zero unchanged static asset bytes on a warm open with the cache intact, and at most 10 KB total encoded HTTP body bytes for a typical single-job text intake, status update, or tracking refresh. Measure cold setup, release updates, initial shop bootstrap, headers, and media separately.
 
 ## Offline writes and sync
 
-- Bootstrap while signed in online on an authorized staff device. Cache the minimum needed records for the current shop and branch. Scope the local database and queue to the staff user and prevent another login from seeing or submitting those records. Define a bounded offline access period and warn before logout or a shop switch if writes are pending.
+- Bootstrap while signed in online on an authorized staff device. Cache the minimum needed records for the current shop and branch. Scope the local database and queue to the staff user and prevent another login from seeing or submitting those records. Use a 24-hour offline access period for the pilot and warn before logout or a shop switch if writes are pending.
 - Save intake and status commands transactionally to IndexedDB with a unique operation ID, local job ID, and expected server version for updates. Show **Saved on this device**, **Synced**, or **Needs attention**. Status changes on a new job wait for the corresponding intake to sync.
 - Sync on startup, reconnection, focus, and eligible retries while the app is open. Use Background Sync as an enhancement where supported. Resume the same queue after reauthentication by the same authorized user. Use bounded retries with backoff.
 - The server validates current shop, branch, role, data, and workflow rules on replay. Store the operation ID and outcome in the same transaction as the job change. A repeated request returns the original result. Reject stale updates with a conflict, show the newer status, and let staff resolve it explicitly.

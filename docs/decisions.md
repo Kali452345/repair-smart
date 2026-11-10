@@ -113,3 +113,41 @@ Ubuntu 26.04 provides PostgreSQL 18.6, the exact major and current minor selecte
 - Local testing needs multiple PostgreSQL versions, extensions, or a disposable database per worktree.
 - The host service becomes unavailable or the environment moves to a platform without local package installation.
 - F01-03 needs a different role or connection shape than the local cluster can provide.
+
+## ADR-009 Launch boundary and pilot defaults
+
+### Decision
+
+Use [Launch boundaries](launch-boundaries.md) as the consolidated record of day-one scope, the fixed status graph, the two launch SMS events, the 24-hour offline lease, the initial data and bandwidth budgets, and the one-branch pilot.
+
+Build on these pilot defaults:
+
+- Collection messaging is enabled by default, with a per-shop owner toggle and an audited opt-out for an existing repair.
+- The live pilot uses one ProFix Tech branch with an owner and front-desk access. The branch identity, participants, and devices still need owner confirmation.
+- Two shops and two branches are mandatory in staging.
+- Owners can change status labels but not the transition graph at launch.
+- The 200 KB initial shell, zero unchanged warm asset bytes, and 10 KB typical-text-action budgets are engineering defaults.
+
+Policy, commercial, and operational inputs that cannot be derived from the repository are tracked in the owner-input table. Build work continues on the documented defaults; each input must be resolved before its dependent production gate.
+
+### Context
+
+F00-04 required the brief, technical design, and phased plan to agree on launch versus later work. They largely agreed, but the technical design did not state the default collection-SMS setting, and the brief calls the one-branch pilot a recommendation while the design stated it as the pilot. The project also needs a single place to distinguish engineering defaults from owner policy choices so implementation does not stall on every open input.
+
+### Alternatives considered
+
+- Block all build work until every owner, provider, retention, and hosting input is resolved. This would turn known pilot defaults into unnecessary dependencies and delay the Phase 00 gate.
+- Treat the brief's recommendations and the design's pilot statements as final owner approvals. This would overstate approval for the pilot branch, participants, consent wording, retention, and SMS default.
+- Expand launch scope to cover technician workflows, printed slips, WhatsApp, or customer accounts. This increases the pilot surface without evidence that the core counter workflow needs it.
+
+### Why this was selected
+
+The reconciled boundary preserves the brief's launch scope, turns the technical design's pilot values into explicit defaults, and keeps unresolved policy choices visible without blocking implementation. Engineering defaults remain testable and changeable with evidence; owner decisions remain clearly owned.
+
+### Revisit when
+
+- The owner changes the pilot branch, participants, devices, or one-branch decision.
+- The collection-SMS default, provider, approved sender, or consent wording changes.
+- Retention, deletion, backup, incident ownership, or device-management policy is approved.
+- A budget or limit changes and needs an acceptance test.
+- A deferred feature is proposed for launch; update the boundary and this decision before implementation.
