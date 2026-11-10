@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 is complete and the gate is closed. F01-01 through F01-05 are complete. F01-06 CI is implemented but **blocked by a GitHub Actions billing issue** before any job starts. See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 is complete and the gate is closed. Phase 01 is complete with a recorded CI deferral: F01-07 passed from a clean worktree, while F01-06 GitHub Actions execution is deferred because of the account billing issue (ADR-014). Phase 02 starts at F02-01. See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -319,14 +319,16 @@ Phase 00 is complete and the gate is closed. F01-01 through F01-05 are complete.
 - The public landing, public Tailwind/Vite bundle, and `/up` liveness route load from the compiled build; no third-party font assets are used.
 - PHPUnit runs against the isolated `repair_smart_test` PostgreSQL database, Pint passes, and a database-down run fails instead of falling back to SQLite.
 - `.github/workflows/ci.yml` implements the PHP/PostgreSQL and frontend jobs with pinned actions and synthetic credentials; the full sequence passes locally.
+- A documented clean checkout installs, migrates, builds, tests, formats, and serves `/` and `/up` from a fresh worktree.
 
 ### In Progress
 
-- F01-06: owner must resolve the GitHub Actions billing blocker, then re-run `.github/workflows/ci.yml`, inspect both jobs and the artifact, and verify a deliberately failing check before F01-07.
+- F02-01: identity and tenant directory migrations (shops, memberships, branches, branch grants) with UUIDs and shop-matching constraints.
 
 ### Not Yet Implemented
 
-- F01-07 clean checkout verification, shop onboarding, offline counter, live tracking, SMS delivery, and the application-specific domain features.
+- Tenant context, PostgreSQL RLS, authorization, authentication, shop onboarding, offline counter, live tracking, and SMS delivery.
+- F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks
 

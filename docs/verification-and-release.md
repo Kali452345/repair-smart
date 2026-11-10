@@ -197,7 +197,7 @@ Local development is not blocked by these inputs. Local uses synthetic fixtures,
 | Concrete local blockers | None | Windows and CI verification remain pending but do not block local F01 work |
 | Next task at gate closure | F01-01 Scaffold Laravel safely (completed 2026-11-10) | Phase 01 |
 
-The Phase 00 gate is closed. F01-01 through F01-05 are complete. F01-06 CI is implemented but blocked by a GitHub Actions billing issue before any job starts; re-run and inspect it before F01-07. Staging and launch external inputs remain pending and are tracked.
+The Phase 00 gate is closed. Phase 01 is complete: F01-07 passed from a clean worktree, and F01-06 CI is deferred at owner request because of the GitHub Actions billing issue. [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) requires the workflow to run and both jobs to be inspected before staging or launch. Staging and launch external inputs remain pending and are tracked.
 
 ## Review cadence
 

@@ -1033,3 +1033,59 @@ Full local log: `/home/ubuntu/.cache/opencode/f01-06-local-ci-equivalent.log`.
 ### Next AI
 
 Do not continue to F01-07 yet. Confirm with the owner that the GitHub Actions billing issue is resolved, then re-run the workflow and inspect the PHP and frontend jobs. Keep the local equivalent evidence in the handoff until real CI passes.
+
+## 2026-11-10 F01-07 Verify a clean checkout
+
+### Worked on
+
+Verified the documented setup from a disposable worktree and fixed two real setup bugs found by the clean run. The owner directed implementation to continue without waiting for GitHub Actions because of the account billing issue; the CI deferral is recorded in [ADR-014](../docs/decisions.md).
+
+### Changed
+
+- Added the full documented local setup to `README.md`, including prerequisites, environment preparation, database roles, migration, test database, application run, and checks.
+- Fixed the setup order in `README.md` and `docs/local-development.md`: `composer install` must run before `php artisan key:generate` because `artisan` requires `vendor/autoload.php`.
+- Fixed `.env.example` to use the runtime role `repair_smart_runtime` instead of the removed `repair_smart_local` role.
+- Recorded the Phase 01 gate exception in [ADR-014](../docs/decisions.md).
+
+### Clean-checkout verification
+
+Disposable worktree: `/home/ubuntu/.cache/opencode/f01-07-clean-checkout`, detached at `0299abd` (`Fix runtime role in example environment`). Only documented steps were used.
+
+| Step | Result |
+|---|---|
+| `cp .env.example .env` and set the local `DB_PASSWORD` from the owner-only secret file | `.env` mode `600` |
+| `composer install` | Passed |
+| `php artisan key:generate` | Passed |
+| `npm ci` | Passed |
+| `npm run build` | Passed; public CSS/JS hashed assets and manifest emitted |
+| `./scripts/setup-database-roles.sh` | Passed |
+| `php artisan migrate:fresh --database=pgsql_migration --force` | Passed; users, cache, and jobs tables created |
+| `./scripts/grant-runtime-access.sh` | Passed |
+| `./scripts/setup-test-database.sh` | Passed; isolated test database and grants created |
+| `composer test` | 4 tests, 9 assertions passed |
+| `composer lint` | Passed |
+| `php artisan serve` then `GET /` | 200; landing copy and hashed public assets present |
+| `GET /up` | 200 |
+| Worktree status after setup | Clean apart from ignored `.env`, `vendor`, `node_modules`, and build output |
+
+Logs:
+
+- Setup: `/home/ubuntu/.cache/opencode/f01-07-clean-checkout.log`
+- Server smoke: `/home/ubuntu/.cache/opencode/f01-07-serve.log`
+
+The first clean run failed at key generation because the README ordered it before `composer install`. After fixing the order, the second clean run failed with HTTP 500 because `.env.example` still named the removed `repair_smart_local` role. Both fixes were committed and the final clean run passed end to end.
+
+### Verification
+
+- A fresh worktree at `0299abd` installs, migrates, builds, runs the PostgreSQL test suite, passes formatting, and serves `/` and `/up`.
+- Setup required only the documented steps plus injecting the local-only database password from the secret file, as documented.
+- No generated dependency, build, or secret file was committed.
+
+### Remaining
+
+- F01-06 CI execution remains deferred at owner request. Run `.github/workflows/ci.yml`, inspect both jobs and the artifact, and prove a failing check when GitHub Actions billing is restored. This is a launch gate, not a blocker for local Phase 02 work.
+- Commit and push the F01-07 documentation and setup fixes.
+
+### Next AI
+
+Phase 01 is closed with the CI deferral recorded in ADR-014. Start F02-01: migrate the identity and tenant directory (shops, memberships, branches, branch grants), with UUIDs, shop-matching foreign keys, active flags, and a PostgreSQL proof that cross-shop references are rejected.

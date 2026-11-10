@@ -300,3 +300,40 @@ The dedicated database gives real PostgreSQL behavior, keeps test data separate 
 - Row-level security tests need a different role/context shape.
 - The test suite needs a migration strategy other than the setup script.
 - A hosted test database replaces the local cluster.
+
+## ADR-014 - Defer GitHub Actions execution for the Phase 01 gate
+
+### Decision
+
+Close the Phase 01 gate with local clean-checkout evidence while GitHub Actions job execution is deferred at the owner's request. The workflow, pins, and local CI-equivalent checks remain in the repository and must be run and inspected before staging or launch.
+
+Specifically:
+
+- F01-07 is complete based on a clean worktree at `0299abd` that installs, migrates, builds, tests, formats, and serves the application using only documented steps.
+- F01-06 remains implemented but not executed. It is tracked as a launch gate, not a Phase 02 blocker.
+- The CI workflow is not represented as green, and no CI evidence is claimed.
+- When billing/Actions is restored, run `.github/workflows/ci.yml` from `main`, inspect the PHP and frontend jobs and the `public-build` artifact, and verify a deliberately failing check.
+
+### Context
+
+The Phase 01 gate in the phased plan requires CI to be green. Every GitHub Actions run, including bare probe workflows, ends in `startup_failure` with zero jobs because of a GitHub account billing issue. The owner directed the implementation to continue and to skip CI for now. Blocking all application work on an external billing resolution would stop Phase 02 without improving local correctness, and the same commands have passing local equivalents.
+
+### Alternatives considered
+
+- Stop all work until billing is resolved. This preserves the literal gate but blocks unrelated implementation on an external account issue.
+- Remove the CI workflow and the gate. This loses the ready implementation and hides the remaining release risk.
+- Replace GitHub Actions with a self-hosted runner now. This adds infrastructure and credential scope before the pilot hosting decision.
+- Mark CI as passed based on local runs. This would misrepresent the evidence.
+- Defer only the failing-check probe. This leaves the clean-checkout and job inspection gaps equally unproven.
+
+### Why this was selected
+
+The owner explicitly accepted the deferral. Local evidence independently proves the dependency, database, build, test, formatting, and boot paths required for Phase 02. Keeping the workflow committed and the gate open for staging preserves the release check without pretending CI ran. Recording the exception keeps the decision visible to future agents instead of silently lowering the gate.
+
+### Revisit when
+
+- GitHub Actions billing or account availability is restored.
+- Staging or production hosting is selected, which may replace GitHub Actions.
+- A self-hosted or alternative CI runner is adopted.
+- Any Phase 02 work depends on behavior that only CI can verify.
+- The owner changes the release gate or the acceptable evidence.

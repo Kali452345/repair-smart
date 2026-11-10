@@ -183,5 +183,6 @@ The owner does not need to approve the internal engineering budgets and protocol
 ## Next boundary work
 
 - F00-05 is complete: [Staging fixtures](fixtures.md) defines the Alpha/Beta identities and negative scenarios, and [External inputs](external-inputs.md) tracks the real launch inputs.
-- F00-06 is complete: [Verification and release ownership](verification-and-release.md) freezes the command registry, approval, rollback ownership, and reporting artifacts. The Phase 00 gate is closed. F01-01 through F01-05 are complete. F01-06 CI is implemented but blocked by GitHub Actions billing before any job starts; F01-07 is pending that gate.
+- F00-06 is complete: [Verification and release ownership](verification-and-release.md) freezes the command registry, approval, rollback ownership, and reporting artifacts. The Phase 00 gate is closed.
+- Phase 01 is complete with a recorded exception: F01-07 passed from a clean worktree, while F01-06 GitHub Actions execution is deferred at owner request because of the account billing issue. ADR-014 makes CI execution a launch gate before staging; Phase 02 may proceed locally.
 - Any owner change to the above scope updates this document and [docs/decisions.md](decisions.md) before implementation.
