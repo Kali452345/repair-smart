@@ -130,6 +130,8 @@ F04-02 adds branch display/change counters, tenant-scoped `repairs`, and immutab
 
 F04-03 adds `IntakeValidator` and `ValidatedIntake`. The validator checks an active shop branch, exactly one existing-or-new customer and device shape, customer/device ownership, bounded text, E.164 phones, and the SMS recipient requirement before F04-04 persists anything.
 
+F04-04 adds `CreateRepair`. It runs one tenant transaction, locks the branch row, allocates the per-branch display number, creates/reuses customer and device, inserts repair version 1, writes the first Received event with a public-label snapshot, and audits the intake atomically.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

@@ -1103,3 +1103,47 @@ The validator resolves the exact input shape before any write, uses the tenant b
 - Customers need multiple phones or separate SMS consent persistence.
 - Device types or lock states become a fixed enum.
 - Intake needs attachment/photo fields.
+
+## ADR-031 - Atomic repair intake with branch-locked display numbers
+
+### Decision
+
+Use `App\Repairs\CreateRepair` for intake persistence:
+
+- Accept a `ValidatedIntake`, optional actor, and optional client repair UUID.
+- Open one database transaction and one `TenantContext` transaction for the shop.
+- Lock the active branch row with `lockForUpdate()` before allocating the display number.
+- Increment `branches.next_display_number` and store the allocated number on the repair.
+- Reuse the validated existing customer/device or create the validated new records.
+- Insert the repair at version 1 with status `received`.
+- Insert the first `repair_status_events` row with `from_status = null`, the current public label snapshot, and the actor.
+- Write a `repair.intake` audit event inside the same transaction.
+- Return a `RepairIntakeResult` with the repair, event, customer, device, and branch.
+
+F04-05 adds status transitions. F05/F06 add counter receipts, branch changes, tracking access, and SMS outbox writes as concrete later steps; no empty placeholder rows are created today.
+
+### Context
+
+F04-04 needs an intake that is atomic across new customer/device records, branch display allocation, repair, history, and audit. Concurrent front-desk jobs on one branch must not receive the same reference. A failed write must not leave a customer, device, counter increment, repair, event, or audit row behind.
+
+### Alternatives considered
+
+- Allocate display numbers in the controller without a branch lock. Concurrent requests can read the same next number.
+- Use a global sequence. References would not be per-branch, and gaps/lock behavior would be less predictable.
+- Create customer/device in separate transactions. A later repair failure would leave orphans.
+- Write audit after commit. A crash or failed audit write would leave an unaudited repair.
+- Generate the repair UUID only in the database. The offline counter will supply client UUIDs; the action already accepts an explicit UUID.
+- Add empty tracking/outbox placeholders now. Later tasks should add concrete writes with their own invariants rather than fake rows.
+
+### Why this was selected
+
+The branch row lock serializes number allocation within a shop branch, while the tenant transaction applies the same RLS and connection boundary used elsewhere. One transaction gives all-or-nothing intake, including new directory records and audit. The explicit result DTO gives later tracking/receipt/outbox work a clean extension point.
+
+### Revisit when
+
+- F04-05 adds versioned status transitions and event writes.
+- F05 adds operation receipts, branch changes, and counter API replay.
+- F06 adds tracking tokens and SMS intent to intake.
+- Intake needs bulk/offline conflict handling.
+- Branch display numbers need a different concurrency mechanism or gap policy.
+- Customer/device creation moves to a separate service with its own audit requirements.
