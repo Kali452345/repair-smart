@@ -15,3 +15,7 @@ The starter syntax checks and generation completed. Verify the current Git check
 3. Implement the counter-to-tracking workflow as a vertical slice, including IndexedDB replay and the SMS outbox. Confirm the real pilot branch and SMS provider before production verification.
 
 Read [the project brief](../PROJECT_BRIEF.md), [architecture](../docs/architecture.md), and [launch checks](../docs/testing.md) first.
+
+## Planning checkpoint
+
+Commit c86c6dc contains the generated scaffold and launch decisions.
