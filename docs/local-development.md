@@ -244,6 +244,7 @@ The command prompts for a password twice. To generate one instead, pass `--gener
 - `GET /platform/invite-owner` issues a one-time owner invitation and shows the copy-once URL. The invited user opens `/invite/{token}`, previews the shop, and accepts; existing users sign in with the invited email, while new users set a password on the invitation page.
 - `/shop/{shopSlug}/shop-memberships` lists the owner's staff and branch grants. `/shop/{shopSlug}/invite-staff` issues a front-desk invitation with selected active branches and shows the copy-once URL. Owners can deactivate memberships or branch grants; the last active owner cannot be deactivated.
 - `/shop/{shopSlug}/branches` manages branch creation, renaming, deactivation, and reactivation. Inactive branches remain for history, and the last active branch cannot be deactivated while the shop is enabled.
+- `/shop/{shopSlug}/settings` edits the shop name, brand color, and logo. Logos are re-encoded to a bounded WebP derivative under `storage/app/public/shop-logos` and served from `/s/{shopSlug}/logo/{digest}`; originals are temporary and private.
 - `GET /shop/{shopSlug}` is the owner shop panel. Only an enabled owner membership can open a shop; front desk uses the counter instead.
 - Both panels share the Fortify `/login` session. They do not expose separate Filament login or registration pages.
 - `GET /shop/{shopSlug}/admin` redirects to the canonical `/shop/{shopSlug}` panel URL.

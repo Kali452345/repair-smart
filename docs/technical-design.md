@@ -120,6 +120,8 @@ F03-04 adds `shop_invitation_branches` with shop-matching composite keys. Front-
 
 F03-05 runs owner-panel tenant requests inside `TenantContext` and adds `BranchManager` plus `/shop/{shopSlug}/branches`. Branch deactivation retains the row and grants but removes operational access; the only active branch cannot be deactivated while the shop is enabled.
 
+F03-06 adds owner branding through `BrandingManager` and a re-encoding `LogoProcessor`. JPEG/PNG/WebP inputs are capped at 2 MiB and 2,048 px, re-encoded to a 256 px WebP derivative no larger than 32 KiB, and served at `/s/{shopSlug}/logo/{digest}` with immutable caching. Originals stay private and temporary; failures preserve existing branding.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

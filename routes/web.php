@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\InvitationController;
+use App\Http\Controllers\PublicLogoController;
 use App\Http\Middleware\ProtectInvitationResponse;
 use App\Models\Shop;
 use Filament\Facades\Filament;
@@ -9,6 +10,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', function () {
     return view('public.home');
 });
+
+Route::get('/s/{shop:slug}/logo/{digest}', PublicLogoController::class)
+    ->where('digest', '[a-f0-9]{64}')
+    ->name('public.logo');
 
 Route::get('/account', function () {
     return view('account.show', [

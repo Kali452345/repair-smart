@@ -860,3 +860,61 @@ A single panel-level tenant transaction makes RLS-protected data available to Fi
 - A Livewire page becomes long-running enough that a request-length transaction is a concern.
 - Branch reactivation needs an explicit grant-reactivation flow.
 - The pilot needs branch deletion, transfer, or archival retention rules.
+
+## ADR-026 - Owner branding with sanitized logo derivatives
+
+### Decision
+
+Use `App\Shops\BrandingManager` for owner branding:
+
+- Update shop name, approved brand color, and an optional logo in one tenant transaction.
+- Increment `shop_settings.revision` and audit `shop.branding.updated` with field names only.
+- Keep the existing logo when no replacement is uploaded.
+- Delete the previous derivative after a successful commit.
+
+Use `App\Shops\LogoProcessor` for logo ingestion:
+
+- Accept JPEG, PNG, and WebP up to 2 MiB and 2,048 px per dimension.
+- Decode the image and re-encode it, stripping metadata and any original file structure.
+- Scale proportionally to at most 256 px, then reduce WebP quality and dimensions until the derivative is at most 32 KiB.
+- Store the source temporarily on the private local disk and always delete it after processing.
+- Write the derivative to the public disk under a content digest path and return the digest.
+- Reject SVG, disguised non-images, corrupt bytes, oversized files, and oversized dimensions.
+- If processing or derivative storage fails, leave the existing shop name, color, logo, revision, and public route unchanged.
+
+Add the owner settings page at `/shop/{tenant}/settings` for name, color, and logo upload.
+
+Serve the derivative at `/s/{shopSlug}/logo/{digest}`:
+
+- Require an enabled shop, a matching stored digest, and an existing derivative.
+- Return `image/webp`, an immutable one-year cache header, an ETag, and `X-Content-Type-Options: nosniff`.
+- Return 404 for suspended shops, mismatched digests, or missing files.
+- No original upload is served publicly.
+
+### Context
+
+F03-06 needs owner branding without allowing unsafe image formats, unbounded files, stored metadata, or public originals. Logos render in public shop and tracking pages, so the public path must be content-versioned and safe to cache. Existing branding must survive a failed upload or storage error.
+
+### Alternatives considered
+
+- Serve the uploaded original. This exposes metadata, unsafe formats, large files, and possibly active content.
+- Accept SVG and sanitize it. SVG is an active document format; decoding and re-encoding raster input is simpler and safer.
+- Use a full image-processing package. GD is already required and sufficient for the pilot's PNG/JPEG/WebP resizing.
+- Store the derivative in PostgreSQL. The filesystem is a better fit for binary content and cache headers.
+- Cache by shop slug only. A digest path makes updates content-versioned and safe to cache immutably.
+- Publish the original to `storage/app/public`. The design keeps originals private and publishes only the derivative.
+- Update the database before storing the derivative. A failed store would leave a broken public logo.
+- Keep old derivatives forever. Deleting the replaced derivative after commit avoids orphan accumulation; failed commits leave the old path intact.
+
+### Why this was selected
+
+GD is already part of the runtime baseline, and re-encoding gives a small, metadata-free raster with a predictable format. The digest path provides safe immutable caching and avoids exposing storage paths. Private temporary storage keeps originals off public paths. The transaction order and cleanup make failures preserve the last known-good branding.
+
+### Revisit when
+
+- F03-07 adds status labels and SMS preferences to the settings revision.
+- A branding change needs multiple derivatives or light/dark variants.
+- Logos need animated WebP, AVIF, or transparent fallbacks beyond current browser support.
+- A CDN or object store replaces the local public disk.
+- Image processing moves to a queue or external service.
+- Owners need logo removal, not only replacement.

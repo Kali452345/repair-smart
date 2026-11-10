@@ -1,11 +1,25 @@
 <x-filament-panels::page>
-    <x-filament::section>
-        <x-slot name="heading">
-            Shop settings
-        </x-slot>
+    <form wire:submit="save" class="space-y-6">
+        {{ $this->form }}
 
-        <p class="text-sm text-gray-500">
-            Branding, branches, status labels, and staff access will appear here.
-        </p>
-    </x-filament::section>
+        <x-filament::button type="submit">
+            Save branding
+        </x-filament::button>
+    </form>
+
+    @php($currentLogo = $this->currentLogoUrl())
+
+    @if ($currentLogo)
+        <x-filament::section>
+            <x-slot name="heading">
+                Current public logo
+            </x-slot>
+
+            <img
+                src="{{ $currentLogo }}"
+                alt="Shop logo"
+                class="h-24 w-24 rounded-lg border border-gray-200 object-contain"
+            >
+        </x-filament::section>
+    @endif
 </x-filament-panels::page>
