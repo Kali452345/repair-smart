@@ -134,6 +134,8 @@ F04-04 adds `CreateRepair`. It runs one tenant transaction, locks the branch row
 
 F04-05 adds the canonical status graph and `ChangeRepairStatus`. It locks the branch and repair, checks the expected version, rejects same/invalid/terminal transitions, increments once, snapshots the target public label, writes the event, and audits in one tenant transaction.
 
+F04-06 adds `RepairLookup` for owner and branch-scoped staff search with capped, limited projections and explicit ambiguous-phone results. Intake validation now requires an actor with branch access and limits front-desk existing-customer selection to customers with history in that branch.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

@@ -1199,3 +1199,53 @@ The graph keeps the launch workflow fixed while owners can edit labels. Branch-t
 - F06 adds collection SMS intent to the accepted transition.
 - Owners need custom transitions or status activation.
 - Repairs need undo/correction flows.
+
+## ADR-033 - Branch-scoped operational lookup
+
+### Decision
+
+Use `App\Repairs\RepairLookup` for staff search:
+
+- Require an authenticated actor, shop, active branch, and lookup term of 2-100 characters.
+- Resolve shop access through `ShopAccessResolver` and require access to the requested branch.
+- Owners can search customers across the shop and repairs in the selected branch.
+- Front desk can search customers only when they have a repair in the requested branch, and repairs only in that branch.
+- Customers return only ID, name, and normalized phone.
+- Repairs return a limited projection with the customer relation and at most 20 rows.
+- Phone terms normalize to E.164; non-phone terms still search names.
+- Ambiguous phone results return every match; the UI must require an explicit selection and never auto-merge.
+- Terms use escaped `ILIKE` matching and bounded input.
+
+Change `IntakeValidator` to require an actor:
+
+- The actor must have access to the requested branch.
+- Front desk can select an existing customer only when that customer has a repair in the requested branch.
+- Owners can select any customer in the shop.
+- Existing device selection remains constrained to the selected customer and shop.
+
+### Context
+
+F04-06 protects operational lookup before the counter API exists. Front-desk staff must not search another branch's repairs or discover customers outside their assigned work, while owners need shop-wide customer visibility. Ambiguous phone numbers are intentionally non-unique, so lookup must present choices rather than merge identities.
+
+### Alternatives considered
+
+- Let all shop staff search all customers. This leaks customer contacts across branch scopes and contradicts the branch-access design.
+- Restrict customers to those with repairs in the branch for owners too. Owners need shop-wide customer visibility.
+- Search only by exact phone/name. Operational lookup needs partial names and local phone formats.
+- Return full customer/repair rows. The counter needs the minimum fields to select a record.
+- Auto-select the first phone match. Shared phones are allowed and merging is forbidden.
+- Put lookup authorization only in controllers. The service is also used by future APIs and tests.
+- Keep existing-customer selection shop-wide for front desk. A restricted staff member could attach a customer known only in another branch.
+
+### Why this was selected
+
+The service centralizes branch authorization and bounded projections, so HTTP and future counter routes share the same rule. Front-desk customer search follows the branch where the customer has history; owners retain shop-wide search. Returning multiple phone matches preserves explicit selection and avoids identity merges.
+
+### Revisit when
+
+- F04-07 adds atomicity and historical-label verification.
+- F05 exposes lookup through the counter JSON API.
+- Front desk needs to find first-time customers from another branch without creating duplicates.
+- Customers need a branch-independent directory or explicit ownership.
+- Search needs ranking, pagination, or full-text indexes.
+- Throttling and query redaction are added at the API boundary.

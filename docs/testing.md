@@ -31,6 +31,7 @@ The application tests run against a dedicated PostgreSQL database, `repair_smart
 - `tests/Feature/IntakeValidationTest.php` covers valid new and existing selections, no-phone intakes, SMS recipient requirements, wrong customer/device pairs, cross-shop customer/branch selection, disjoint shapes, and oversized fields.
 - `tests/Feature/RepairIntakeTest.php` covers atomic new customer/device/repair/event/audit creation, distinct branch references, existing record reuse, no-phone intake, and rollback of new records and the display counter on failure.
 - `tests/Feature/RepairStatusTransitionTest.php` table-tests every allowed transition, invalid pairs, same-status and terminal rejection, stale-version conflict, single version increment, event snapshots, and unchanged state on failure.
+- `tests/Feature/RepairLookupTest.php` covers owner vs branch-scoped staff search, customer/repair projections, ambiguous shared phones, cross-branch denial, existing-customer branch access, capped results, and short-term rejection.
 - The public landing and `/up` have feature coverage in `tests/Feature/ExampleTest.php`.
 
 Create or refresh the test database and run the checks:

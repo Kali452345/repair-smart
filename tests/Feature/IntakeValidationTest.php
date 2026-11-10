@@ -23,7 +23,7 @@ class IntakeValidationTest extends TestCase
         $alpha = $fixtures->shop('alpha');
         $branch = $fixtures->branch('alpha_main');
 
-        $intake = app(IntakeValidator::class)->validate($alpha, $branch, $this->newIntake());
+        $intake = app(IntakeValidator::class)->validate($alpha, $branch, $this->newIntake(), $fixtures->user('alpha_owner'));
 
         $this->assertNull($intake->customer);
         $this->assertSame('New Customer', $intake->customerName);
@@ -46,7 +46,7 @@ class IntakeValidationTest extends TestCase
         $input['customer']['phone'] = null;
         $input['sms_opt_in'] = false;
 
-        $intake = app(IntakeValidator::class)->validate($alpha, $branch, $input);
+        $intake = app(IntakeValidator::class)->validate($alpha, $branch, $input, $fixtures->user('alpha_owner'));
 
         $this->assertNull($intake->customerPhone);
         $this->assertNull($intake->recipientPhone);
@@ -62,14 +62,14 @@ class IntakeValidationTest extends TestCase
         $input['sms_opt_in'] = true;
 
         try {
-            app(IntakeValidator::class)->validate($alpha, $branch, $input);
+            app(IntakeValidator::class)->validate($alpha, $branch, $input, $fixtures->user('alpha_owner'));
             $this->fail('Expected SMS opt-in without a phone to fail.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('sms_opt_in', $exception->errors());
         }
 
         $input['customer']['phone'] = '0240000001';
-        $intake = app(IntakeValidator::class)->validate($alpha, $branch, $input);
+        $intake = app(IntakeValidator::class)->validate($alpha, $branch, $input, $fixtures->user('alpha_owner'));
 
         $this->assertTrue($intake->smsOptIn);
         $this->assertSame('+233240000001', $intake->recipientPhone);
@@ -93,14 +93,14 @@ class IntakeValidationTest extends TestCase
         $input['customer'] = ['id' => $firstCustomer->id];
         $input['device'] = ['id' => $firstDevice->id];
 
-        $intake = app(IntakeValidator::class)->validate($alpha, $branch, $input);
+        $intake = app(IntakeValidator::class)->validate($alpha, $branch, $input, $fixtures->user('alpha_owner'));
         $this->assertTrue($intake->customer->is($firstCustomer));
         $this->assertTrue($intake->device->is($firstDevice));
 
         $input['customer'] = ['id' => $secondCustomer->id];
 
         try {
-            app(IntakeValidator::class)->validate($alpha, $branch, $input);
+            app(IntakeValidator::class)->validate($alpha, $branch, $input, $fixtures->user('alpha_owner'));
             $this->fail('Expected the device/customer mismatch to fail.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('device.id', $exception->errors());
@@ -121,14 +121,14 @@ class IntakeValidationTest extends TestCase
         $input['customer'] = ['id' => $betaCustomer->id];
 
         try {
-            app(IntakeValidator::class)->validate($alpha, $fixtures->branch('alpha_main'), $input);
+            app(IntakeValidator::class)->validate($alpha, $fixtures->branch('alpha_main'), $input, $fixtures->user('alpha_owner'));
             $this->fail('Expected cross-shop customer selection to fail.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('customer.id', $exception->errors());
         }
 
         try {
-            app(IntakeValidator::class)->validate($alpha, $fixtures->branch('beta_main'), $this->newIntake());
+            app(IntakeValidator::class)->validate($alpha, $fixtures->branch('beta_main'), $this->newIntake(), $fixtures->user('alpha_owner'));
             $this->fail('Expected cross-shop branch selection to fail.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('branch', $exception->errors());
@@ -155,7 +155,7 @@ class IntakeValidationTest extends TestCase
             'device.make' => array_replace_recursive($this->newIntake(), ['device' => ['make' => str_repeat('x', 41)]]),
         ] as $field => $payload) {
             try {
-                $validator->validate($alpha, $branch, $payload);
+                $validator->validate($alpha, $branch, $payload, $fixtures->user('alpha_owner'));
                 $this->fail("Expected {$field} validation to fail.");
             } catch (ValidationException $exception) {
                 $this->assertNotEmpty($exception->errors(), "Expected errors for {$field}.");

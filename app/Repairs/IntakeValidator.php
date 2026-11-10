@@ -8,6 +8,8 @@ use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Device;
 use App\Models\Shop;
+use App\Models\User;
+use App\Tenancy\ShopAccessResolver;
 use App\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -16,15 +18,16 @@ final class IntakeValidator
 {
     public function __construct(
         private readonly TenantContext $tenantContext,
+        private readonly ShopAccessResolver $accessResolver,
         private readonly PhoneNormalizer $phoneNormalizer,
     ) {}
 
     /**
      * @param  array<string, mixed>  $input
      */
-    public function validate(Shop $shop, Branch $branch, array $input): ValidatedIntake
+    public function validate(Shop $shop, Branch $branch, array $input, User $actor): ValidatedIntake
     {
-        return $this->tenantContext->run($shop->id, function () use ($shop, $branch, $input): ValidatedIntake {
+        return $this->tenantContext->run($shop->id, function () use ($shop, $branch, $input, $actor): ValidatedIntake {
             $branch = Branch::query()
                 ->where('shop_id', $shop->id)
                 ->whereKey($branch->id)
@@ -34,6 +37,14 @@ final class IntakeValidator
             if (! $branch) {
                 throw ValidationException::withMessages([
                     'branch' => 'Select an active branch in this shop.',
+                ]);
+            }
+
+            $access = $this->accessResolver->forShop($actor, $shop);
+
+            if (! $access || ! $access->canAccessBranch($branch)) {
+                throw ValidationException::withMessages([
+                    'branch' => 'You do not have access to this branch.',
                 ]);
             }
 
@@ -69,10 +80,16 @@ final class IntakeValidator
             $customerPhone = null;
 
             if ($existingCustomerId) {
-                $customer = Customer::query()
-                    ->where('shop_id', $shop->id)
-                    ->whereKey($existingCustomerId)
-                    ->first();
+                $customerQuery = Customer::query()
+                    ->where('shop_id', $shop->id);
+
+                if ($access->isFrontDesk()) {
+                    $customerQuery->whereHas('repairs', fn ($repairs) => $repairs
+                        ->where('shop_id', $shop->id)
+                        ->where('branch_id', $branch->id));
+                }
+
+                $customer = $customerQuery->whereKey($existingCustomerId)->first();
 
                 if (! $customer) {
                     throw ValidationException::withMessages([

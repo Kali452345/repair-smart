@@ -27,7 +27,7 @@ class RepairIntakeTest extends TestCase
         $alpha = $fixtures->shop('alpha');
         $branch = $fixtures->branch('alpha_main');
         $owner = $fixtures->user('alpha_owner');
-        $intake = app(IntakeValidator::class)->validate($alpha, $branch, $this->intakeInput());
+        $intake = app(IntakeValidator::class)->validate($alpha, $branch, $this->intakeInput(), $owner);
 
         $result = app(CreateRepair::class)->handle($intake, $owner);
 
@@ -60,8 +60,8 @@ class RepairIntakeTest extends TestCase
         $action = app(CreateRepair::class);
         $validator = app(IntakeValidator::class);
 
-        $first = $action->handle($validator->validate($alpha, $branch, $this->intakeInput()));
-        $second = $action->handle($validator->validate($alpha, $branch, $this->intakeInput('Second Customer')));
+        $first = $action->handle($validator->validate($alpha, $branch, $this->intakeInput(), $owner));
+        $second = $action->handle($validator->validate($alpha, $branch, $this->intakeInput('Second Customer'), $owner));
 
         $this->assertSame('RS-000001', $first->repair->reference);
         $this->assertSame('RS-000002', $second->repair->reference);
@@ -87,7 +87,7 @@ class RepairIntakeTest extends TestCase
         $input['customer'] = ['id' => $customer->id];
         $input['device'] = ['id' => $device->id];
 
-        $intake = app(IntakeValidator::class)->validate($alpha, $branch, $input);
+        $intake = app(IntakeValidator::class)->validate($alpha, $branch, $input, $owner);
         $result = app(CreateRepair::class)->handle($intake, $owner);
 
         $this->assertTrue($result->customer->is($customer));
@@ -108,11 +108,11 @@ class RepairIntakeTest extends TestCase
         $validator = app(IntakeValidator::class);
         $action = app(CreateRepair::class);
 
-        $first = $action->handle($validator->validate($alpha, $branch, $this->intakeInput()), $owner);
+        $first = $action->handle($validator->validate($alpha, $branch, $this->intakeInput(), $owner), $owner);
 
         try {
             DB::transaction(fn () => $action->handle(
-                $validator->validate($alpha, $branch, $this->intakeInput('Rollback Customer')),
+                $validator->validate($alpha, $branch, $this->intakeInput('Rollback Customer'), $owner),
                 $owner,
                 $first->repair->id,
             ));
@@ -136,13 +136,15 @@ class RepairIntakeTest extends TestCase
         $fixtures = TenantFixtures::create();
         $alpha = $fixtures->shop('alpha');
         $branch = $fixtures->branch('alpha_main');
+        $owner = $fixtures->user('alpha_owner');
 
         $input = $this->intakeInput();
         $input['customer']['phone'] = null;
         $input['sms_opt_in'] = false;
 
         $result = app(CreateRepair::class)->handle(
-            app(IntakeValidator::class)->validate($alpha, $branch, $input),
+            app(IntakeValidator::class)->validate($alpha, $branch, $input, $owner),
+            $owner,
         );
 
         $this->assertFalse($result->repair->sms_opt_in);
