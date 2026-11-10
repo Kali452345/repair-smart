@@ -67,6 +67,10 @@ return [
 
     'timezone' => 'UTC',
 
+    // Customer-facing display timezone for public repair timelines. Timestamps
+    // remain stored and emitted as UTC; this only controls the human label.
+    'shop_timezone' => env('SHOP_TIMEZONE', 'Africa/Accra'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

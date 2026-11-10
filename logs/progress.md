@@ -2634,3 +2634,49 @@ Added the public branded shop entry with the shop name, validated brand color, c
 ### Next AI
 
 Start F06-03. Add `/s/{shopSlug}/t/{token}` that resolves the current token by digest, requires an enabled shop, and renders only public fields: shop branding, current public label, and chronological public event labels/times. Include UTC machine-readable timestamps and local display time. Apply no-store, no-referrer, no-index, bounded throttles, and generic not-found handling for unknown/suspended/revoked tokens. Prove a status change appears on refresh, JavaScript-disabled rendering works, and no customer/private fields appear.
+
+## 2026-11-10 F06-03 Render the public timeline
+
+### Worked on
+
+Added the token-resolved public tracking page with a public-only projection, immutable event history, UTC/local timestamps, privacy headers, and per-shop throttling.
+
+### Changed
+
+- Added `GET /s/{shopSlug}/t/{token}` via `PublicTrackingController`.
+- Resolved current tokens by shop/digest and loaded repair/events inside `TenantContext`.
+- Projected only shop name/brand/logo and public event labels/times.
+- Added `SHOP_TIMEZONE` (default `Africa/Accra`) for display labels; UTC stays in `datetime` attributes.
+- Added `ProtectTrackingResponse` with no-store, no-referrer, no-index, and nosniff headers.
+- Added a 30/min per-IP+shop `public-tracking` named rate limiter.
+- Added `resources/views/public/tracking.blade.php` with server-side rendering, no JavaScript, refresh link, autofocus, and `aria-live`.
+- Added `tests/Feature/PublicTrackingTest.php`.
+- Recorded ADR-044 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=PublicTrackingTest` | 6 tests, 71 assertions passed |
+| `composer test` | 224 tests, 1670 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 45.91 kB, JS 0.00 kB |
+
+### Verification
+
+- The page shows only the shop brand, current public label, and event labels/times; customer name, phone, complaint, and reference are absent.
+- Protective headers are present; no `<script>` tags are emitted.
+- A status change appears on refresh while the earlier label remains in the timeline.
+- UTC `datetime` and `Africa/Accra` display values match the seeded event time.
+- A stored `<script>` public label renders escaped.
+- Unknown, wrong-shop, revoked, rotated, and suspended-shop tokens return 404 without shop data.
+- The 31st request in a minute returns 429.
+
+### Remaining
+
+- F06-04 authorized link sharing is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F06-04. Add the staff tracking-link endpoint at the counter contract path. Require an authorized active branch and repair scope, reveal the current encrypted token only for that authorized response, build the URL from the trusted configured origin, and return no-store/no-referrer headers. Keep the token out of client persistent storage and audit/logs. Prove an authorized actor gets a correct link, while wrong shop/branch, unsigned/unauthenticated requests, and spoofed hosts fail safely.

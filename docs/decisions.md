@@ -1807,3 +1807,50 @@ The controller keeps tenant data under RLS while exposing only public branding. 
 - Multiple logos/light-dark variants are introduced.
 - The entry needs search indexing or a public shop directory.
 - A token-entry form is designed.
+
+## ADR-044 - Public tracking timeline with public-only projection
+
+### Decision
+
+Add `GET /s/{shopSlug}/t/{token}` rendered by `PublicTrackingController`:
+
+- Accept only the 32-character URL-safe token shape.
+- Require an enabled shop and resolve the current token by shop plus digest.
+- Load the repair and its status events inside `TenantContext`, ordered by repair version.
+- Return 404 for unknown shops, suspended shops, unknown/malformed/revoked/rotated tokens, wrong-shop tokens, and repairs without events.
+- Project only shop name, brand color, logo derivative, the latest event's public label and timestamp, and the chronological public event labels/timestamps.
+- Exclude customer name/phone, complaint, device details, reference, status key, actor, internal notes, and audit/SMS data.
+- Emit machine-readable UTC `datetime` attributes and display times in `SHOP_TIMEZONE` (default `Africa/Accra`).
+- Render server-side with the public CSS bundle only, no JavaScript.
+- Add a refresh link with `autofocus`, `aria-live` current status, noindex/nofollow, and local-time labeling.
+- Apply `ProtectTrackingResponse`: `private, no-store`, `Pragma: no-cache`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow`, and `nosniff`.
+- Throttle at 30 requests per minute per IP + shop slug through a named `public-tracking` limiter.
+
+### Context
+
+F06-03 is the customer-facing tracking page. It must work without an account, without JavaScript, and without exposing private repair data. The token is a bearer credential, so the page must not leak it through caches, referrers, indexes, or logs. A later label edit must not rewrite history; the event snapshots written in F04/F05 are the public source of truth.
+
+### Alternatives considered
+
+- Read the current status dictionary for the current label. A later owner edit would rewrite what the customer saw.
+- Return JSON and render client-side. The page must work with JavaScript disabled and stay small.
+- Include the repair reference or status key. The public contract does not need them and they aid enumeration/linkage.
+- Cache the page publicly. Tokens are bearer secrets and status changes must appear on refresh.
+- Long token lifetimes with no rotation. Rotation/revocation arrive in F06-05.
+- Use the default 404 page without a generic message. That is acceptable; the page returns 404 before rendering shop data.
+- Run a broad global rate limit. Per-IP+shop keeps one shop's traffic from exhausting another's budget.
+- Use UTC-only display. Customers need a local label; UTC remains in the machine-readable attribute.
+
+### Why this was selected
+
+The already-snapshotted public event labels give a stable, private-data-free timeline. Resolving the current token by digest keeps plaintext out of storage. One tenant transaction gives a consistent repair/event read while forced RLS applies. Server rendering and same-origin CSS keep the page light and JavaScript-independent. The privacy headers and throttling close the obvious bearer-URL leakage paths.
+
+### Revisit when
+
+- F06-04 adds the staff tracking-link endpoint and F06-05 rotation/revocation.
+- F06-06 expands public privacy/log-scrubbing coverage.
+- Shops need a configurable timezone beyond `SHOP_TIMEZONE`.
+- The timeline needs pagination for very old repairs.
+- Public pages need a refresh interval or service-worker integration.
+- Tracking links need expiry or one-time access.
+- The page needs structured data, maps, or contact actions.

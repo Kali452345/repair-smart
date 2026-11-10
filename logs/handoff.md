@@ -2,22 +2,22 @@
 
 ## Current phase
 
-**Phase 00 through Phase 05 are complete. F06-01 and F06-02 are complete.** Repairs have digest/encrypted tracking tokens, and `/s/{shopSlug}` renders an enabled shop's public brand. **Next task: F06-03 Render the public timeline.**
+**Phase 00 through Phase 05 are complete. F06-01 through F06-03 are complete.** Tokens, the branded shop entry, and the public timeline are in place. **Next task: F06-04 Enable authorized link sharing.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F06-03 in the [phased plan](../docs/phased-implementation-plan.md#f06-03-render-the-public-timeline).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F06-04 in the [phased plan](../docs/phased-implementation-plan.md#f06-04-enable-authorized-link-sharing).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Repair workflow and tracking](../docs/technical-design.md#6-repair-workflow-and-tracking), [ADR-042](../docs/decisions.md#adr-042---tracking-tokens-stored-as-digest-plus-encrypted-recoverable-form), and [ADR-043](../docs/decisions.md#adr-043---branded-public-shop-entry).
-4. Inspect `app/Tracking/`, `resources/views/public/shop.blade.php`, `app/Http/Controllers/PublicShopController.php`, repair/event models, and `tests/Feature/TrackingTokenTest.php`.
+3. Read [Repair workflow and tracking](../docs/technical-design.md#6-repair-workflow-and-tracking), [ADR-042](../docs/decisions.md#adr-042---tracking-tokens-stored-as-digest-plus-encrypted-recoverable-form), [ADR-043](../docs/decisions.md#adr-043---branded-public-shop-entry), and [ADR-044](../docs/decisions.md#adr-044---public-tracking-timeline-with-public-only-projection).
+4. Inspect `app/Tracking/`, `app/Http/Controllers/PublicTrackingController.php`, `routes/counter.php`, `app/Counter/CounterFeed.php`, and `tests/Feature/PublicTrackingTest.php`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F06-02 branded shop entry commit
+- HEAD: F06-03 public timeline commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean at the Phase 04 checkpoint after commit/push.
 
@@ -46,14 +46,15 @@ Added:
 - Per-route rate limits, synthetic 419 coverage, 429 + `Retry-After`, full authenticated flow, lost-response replay, and response-size budgets.
 - Transactional tracking-token issuance with digest lookup, encrypted recovery, one-current-token enforcement, and safe audit/receipt omission.
 - Public branded shop entry with validated color, sanitized logo, same-origin CSS, noindex, and generic not-found handling.
+- Token-resolved public timeline with immutable public labels/times, UTC/local timestamps, privacy headers, no-JS rendering, and per-IP+shop throttling.
 
 Verification:
 
 | Command | Result |
 |---|---|
 | `php artisan test --filter='RepairAtomicityTest\|RepairConcurrencyTest'` | 4 tests, 22 assertions passed |
-| `php artisan test --filter=PublicShopEntryTest` | 3 tests, 23 assertions passed |
-| `composer test` | 218 tests, 1599 assertions passed |
+| `php artisan test --filter=PublicTrackingTest` | 6 tests, 71 assertions passed |
+| `composer test` | 224 tests, 1670 assertions passed |
 | `composer lint` | Passed |
 | `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
 | `php artisan migrate --database=pgsql_migration` | Nothing to migrate |
@@ -69,13 +70,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F06-03 requirements
+## F06-04 requirements
 
-- Add `/s/{shopSlug}/t/{token}` resolving the current token by digest and requiring an enabled shop.
-- Project only public fields: shop branding, current public label, chronological public event labels/times.
-- Include UTC machine-readable timestamps and local display time.
-- Apply no-store, no-referrer, no-index, bounded throttling, and generic 404 for unknown/suspended/revoked tokens.
-- Prove a status change appears on refresh, JavaScript-disabled rendering works, and no customer/private fields appear.
+- Add the staff tracking-link endpoint under the counter contract.
+- Require an authorized active branch and repair scope.
+- Reveal the encrypted current token only in the authorized response.
+- Build the URL from the trusted configured origin; reject spoofed hosts.
+- Apply no-store/no-referrer/sensitive-response headers and keep the token out of logs/audit/client storage.
+- Prove an authorized actor gets a correct link; wrong shop/branch, unsigned/unauthenticated, and spoofed-host requests fail safely.
 
 ## Deferred CI gate
 
@@ -102,7 +104,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F06-03 token-resolved public tracking timeline with public-only fields, UTC/local timestamps, no-store/no-referrer/no-index, and throttling.
+- F06-04 authorized staff tracking-link endpoint with trusted-origin URL generation and sensitive-response headers.
 
 ## Broken or risky areas
 
@@ -148,14 +150,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: added the public branded shop entry with validated color, sanitized logo, same-origin CSS, noindex, and generic not-found handling.
+2026-11-10: added the token-resolved public tracking timeline with public-only event labels/times, UTC/local display, privacy headers, no-JS rendering, and throttling.
 
 ## Last test
 
-- `composer test`: 218 tests, 1599 assertions passed.
+- `composer test`: 224 tests, 1670 assertions passed.
 - `composer lint`: passed.
 - `npm run build`: passed.
-- F06-02 focused suite: 3 tests, 23 assertions passed.
+- F06-03 focused suite: 6 tests, 71 assertions passed.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -166,23 +168,23 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add the token route and resolve current tokens by shop/digest.
-2. Render only public timeline fields with UTC/local times.
-3. Add no-store/no-referrer/no-index, throttling, and generic failures.
-4. Prove refresh visibility, no-JS rendering, and private-field omission.
+1. Add the staff tracking-link route with branch/repair authorization.
+2. Reveal the current token only for the authorized response and build the URL from `app.url`.
+3. Apply sensitive-response headers and keep the token out of logs/audit.
+4. Prove authorized/wrong-scope/spoofed-host behavior.
 5. Run `composer test`, `composer lint`, and `npm run build`; record results.
-6. Continue with F06-04 authorized link sharing.
+6. Continue with F06-05 rotation/revocation.
 
 ## Files most relevant to the next action
 
 - `docs/technical-design.md` section 7
 - `routes/counter.php`
 - `app/Http/Controllers/Counter/`
-- `app/Tracking/TrackingTokenResolver.php`
-- `app/Models/RepairTrackingToken.php`, `Repair.php`, `RepairStatusEvent.php`
-- `resources/views/public/shop.blade.php`
-- `routes/web.php`
-- `tests/Feature/TrackingTokenTest.php`, `PublicShopEntryTest.php`
+- `app/Tracking/TrackingTokenIssuer.php`, `TrackingTokenResolver.php`
+- `app/Models/RepairTrackingToken.php`, `Repair.php`
+- `app/Counter/CounterFeed.php`, `routes/counter.php`
+- `app/Http/Controllers/PublicTrackingController.php`
+- `tests/Feature/PublicTrackingTest.php`, `CounterDetailLookupConfigTest.php`
 - `docs/technical-design.md` section 6
 - `app/Tenancy/ShopAccessResolver.php`, `TenantContext.php`
 - `bootstrap/app.php`
@@ -191,15 +193,16 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `app/Tenancy/TenantContext.php`, `ShopAccessResolver.php`
 - `app/Http/Middleware/AssignRequestId.php`
 - `tests/Support/TenantFixtures.php`
-- `tests/Feature/TrackingTokenTest.php`, `PublicShopEntryTest.php`, `RepairStatusTransitionTest.php`
-- `docs/decisions.md` ADR-032, ADR-042, ADR-043
+- `tests/Feature/PublicTrackingTest.php`, `TrackingTokenTest.php`, `CounterHttpContractTest.php`
+- `docs/decisions.md` ADR-032, ADR-042, ADR-043, ADR-044
 - `docs/fixtures.md`
 - `reports/api/2026-11-10-055d9d0-counter-http-contract.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
-- F06-02 branded shop entry commit
+- F06-03 public timeline commit
+- F06-02 branded shop entry commit (`57a2e63`)
 - F06-01 tracking token commit (`a586eb1`)
 - F05-08 HTTP contract commit (`6e69d07`)
 - F05-07 detail/lookup/config commit (`055d9d0`)

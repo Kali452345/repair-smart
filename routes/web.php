@@ -3,7 +3,9 @@
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\PublicLogoController;
 use App\Http\Controllers\PublicShopController;
+use App\Http\Controllers\PublicTrackingController;
 use App\Http\Middleware\ProtectInvitationResponse;
+use App\Http\Middleware\ProtectTrackingResponse;
 use App\Models\Shop;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Route;
@@ -11,6 +13,12 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', function () {
     return view('public.home');
 });
+
+Route::get('/s/{shopSlug}/t/{token}', PublicTrackingController::class)
+    ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')
+    ->where('token', '[A-Za-z0-9_-]{32}')
+    ->middleware([ProtectTrackingResponse::class, 'throttle:public-tracking'])
+    ->name('public.tracking');
 
 Route::get('/s/{shopSlug}', PublicShopController::class)
     ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')
