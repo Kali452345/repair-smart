@@ -492,7 +492,7 @@ Start F00-06. Assign where version pins, test commands, approval, rollback owner
 
 ### Worked on
 
-Completed F00-06 and closed the Phase 00 gate. Froze the ownership, command, approval, rollback, pilot-feedback, and evidence rules in [docs/verification-and-release.md](../docs/verification-and-release.md), added the initial reporting templates, and confirmed the local prerequisites still pass after the server restart. No Laravel scaffold or application code was added.
+Completed F00-06 and closed the Phase 00 gate. Froze the ownership, command, approval, rollback, pilot-feedback, and evidence rules in [docs/verification-and-release.md](../docs/verification-and-release.md), added the initial reporting templates, and confirmed the local prerequisites still pass after the server restart. The F00-06 checkpoint is commit `363ed45`. No Laravel scaffold or application code was added.
 
 ### Changed
 

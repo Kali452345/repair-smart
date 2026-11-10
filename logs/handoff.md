@@ -15,11 +15,11 @@
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- F00-06 checkpoint: pending commit in this session
+- F00-06 checkpoint: `363ed45` (`Freeze F00-06 verification and release ownership`)
 - F00-05 checkpoint: `995c213` (`Define F00-05 staging fixtures and external inputs`)
 - F00-04 checkpoint: `e1fcdf7` (`Confirm F00-04 launch boundaries and pilot defaults`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: F00-06 documentation updates. No application files exist yet.
+- Working tree: clean after the F00-06 checkpoint and this handoff follow-up. No application files exist yet.
 
 ## Last verification
 
@@ -167,11 +167,11 @@ The host `/tmp` tmpfs quota was exhausted during F00-03. PHP temp directories ar
 - PostgreSQL does not auto-start after reboot on this host; start the cluster manually.
 - The host reports a pending kernel upgrade from `7.0.0-1014-aws` to `7.0.0-1016-aws`. It was not activated during F00-03.
 - The host `/tmp` quota is tight; use the documented home-cache temp paths.
-- The working tree contains uncommitted F00-06 documentation updates; do not discard them.
+- F00-06 documentation is committed; the working tree is clean after the handoff follow-up.
 
 ## Last change
 
-2026-11-10: completed F00-06 and closed the Phase 00 gate. Added `docs/verification-and-release.md`, ADR-010, `reports/` templates, and `logs/pilot-feedback.md`; linked them from testing, toolchain, launch boundaries, README, and AGENTS. Updated progress and this handoff for F01-01.
+2026-11-10: completed F00-06 and closed the Phase 00 gate, committed as `363ed45`. Added `docs/verification-and-release.md`, ADR-010, `reports/` templates, and `logs/pilot-feedback.md`; linked them from testing, toolchain, launch boundaries, README, and AGENTS. Updated progress and this handoff for F01-01.
 
 ## Last test
 
@@ -204,6 +204,7 @@ Confirm the Laravel CLI runs and the Git diff shows the application scaffold alo
 
 ## Checkpoints
 
+- `363ed45` F00-06 verification and release ownership.
 - `995c213` F00-05 staging fixtures and external inputs.
 - `e1fcdf7` F00-04 launch boundaries and pilot defaults.
 - `d2dfb65` F00-03 local development prerequisites.
@@ -212,4 +213,4 @@ Confirm the Laravel CLI runs and the Git diff shows the application scaffold alo
 - `61c2575` detailed planning checkpoint.
 - `c86c6dc` original scaffold checkpoint.
 
-The F00-06 changes are currently uncommitted. Commit them as a focused checkpoint and record the resulting hash here before starting F01-01.
+F00-06 is committed. This handoff update is a documentation-only follow-up; the working tree is clean once it is committed. Start F01-01 from the handoff state above.
