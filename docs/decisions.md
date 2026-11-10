@@ -1419,3 +1419,68 @@ The canonical digest makes replay independent of JSON object key order while pre
 - Commands need a schema version or canonicalization-version column.
 - The counter needs cross-branch operation IDs or a different scope.
 - Result projections need to be queried or indexed beyond JSON storage.
+
+## ADR-037 - Bounded intake commands with atomic receipt responses
+
+### Decision
+
+Add the contract command route:
+
+`POST /api/counter/v1/shops/{shopSlug}/branches/{branchId}/commands`
+
+Use `App\Counter\CounterCommandValidator`:
+
+- Accept only `op_id`, `type`, `repair_id`, `expected_version`, and `data` at the top level.
+- Reject client authority fields (`shop_id`, `branch_id`, `actor_id`, `actor_user_id`, `user_id`) and any unknown top-level field.
+- Require a UUID operation ID and `type` in `intake`/`set_status`.
+- For intake:
+  - Allow only `customer`, `device`, `complaint`, `condition_note`, and `sms_opt_in` in `data`.
+  - Reject unknown customer/device fields and mixed existing/new shapes.
+  - Map the contract's `device.type` and `device.brand` to the domain's `device_type` and `make`.
+  - Reject `expected_version` for intake.
+- For `set_status`, require `repair_id`, a positive expected version, and only `data.status`. The command is validated but returns `501 NOT_IMPLEMENTED` until F05-05.
+
+Use `App\Counter\CounterCommandHandler`:
+
+- Open one outer database transaction and one tenant transaction.
+- Resolve the active branch inside the shop; a missing/inactive/cross-shop branch is a generic 404.
+- Re-check receipt replay before intake validation or repair writes.
+- Run `IntakeValidator` then `CreateRepair` with the optional client repair UUID.
+- Build the minimal receipt `op_id`, `repair_id`, `version`, `reference`, `accepted_at`.
+- Record the canonical receipt in the same transaction and return the stored projection.
+
+Controller behavior:
+
+- Invalid JSON or a non-object body returns `400 INVALID_JSON`.
+- Validation failures return the shared `422 VALIDATION_FAILED` envelope.
+- A changed payload/actor/branch with the same operation ID returns `409 OP_ID_REUSED`.
+- `set_status` returns `501 NOT_IMPLEMENTED` until F05-05.
+- Successful intake and exact replay return HTTP 200 with the same minimal receipt.
+
+### Context
+
+F05-04 is the first command that mutates operational data through the counter API. The handler must combine the Phase 04 validation/atomic intake with the F05-03 receipt boundary, without trusting client authority fields or writing a receipt outside the repair transaction. The API envelope also differs slightly from internal domain field names, so the boundary must normalize shapes before calling `IntakeValidator`.
+
+### Alternatives considered
+
+- Put validation and the transaction in the controller. That duplicates business rules and makes replay/atomicity harder to test.
+- Trust client `shop_id`/`branch_id`. The route and session must determine authority.
+- Accept internal device field names only. The documented command contract uses `type`/`brand`; mapping at the boundary keeps the API stable.
+- Record the receipt before the domain action. A failed intake would leave a false success receipt.
+- Record the receipt after commit. A crash would lose the replay evidence.
+- Use the request body hash directly. F05-03's canonical digest already covers scope, actor, and normalized payload; use it.
+- Implement status commands in the same step. F05-05 owns version conflicts and terminal transitions.
+- Return the full repair object. The counter contract requires a minimal receipt and separate detail/delta pulls.
+
+### Why this was selected
+
+The validator normalizes the external contract before domain code sees it and rejects ambiguous or authority-bearing input. The handler reuses the same intake/action services as policies and tests, so validation, ownership, locking, and audit cannot drift. Resolving the receipt first and recording it last preserves exact replay without creating duplicates, while one transaction keeps a failed attempt from leaving a customer, device, counter, repair, event, receipt, or audit fragment behind.
+
+### Revisit when
+
+- F05-05 wires status commands and conflict envelopes.
+- F05-06 adds change-feed/cursor writes to the same transaction.
+- The client needs a repair lookup/detail route before pulling deltas.
+- Command payloads need attachments or additional intake fields.
+- Rate limiting or per-branch command quotas are introduced.
+- The contract changes device field names or adds a schema version.

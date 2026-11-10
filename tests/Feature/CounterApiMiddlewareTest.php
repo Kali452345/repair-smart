@@ -11,6 +11,8 @@ class CounterApiMiddlewareTest extends TestCase
 {
     use DatabaseTransactions;
 
+    private const COMMAND_URL = '/api/counter/v1/shops/alpha-repairs/branches/0199f0a0-0000-7000-8000-000000000001/commands';
+
     public function test_missing_json_acceptance_returns_documented_json_error(): void
     {
         $fixtures = TenantFixtures::create();
@@ -58,14 +60,14 @@ class CounterApiMiddlewareTest extends TestCase
             ->assertJsonPath('error.code', 'CROSS_ORIGIN_REQUEST');
 
         $this->actingAs($fixtures->user('alpha_owner'))
-            ->postJson('/api/counter/v1/commands', [], [
+            ->postJson(self::COMMAND_URL, [], [
                 'Origin' => 'https://evil.example',
             ])
             ->assertStatus(403)
             ->assertJsonPath('error.code', 'CROSS_ORIGIN_REQUEST');
 
         $this->actingAs($fixtures->user('alpha_owner'))
-            ->postJson('/api/counter/v1/commands', [], [
+            ->postJson(self::COMMAND_URL, [], [
                 'Sec-Fetch-Site' => 'cross-site',
             ])
             ->assertStatus(403)
@@ -77,14 +79,14 @@ class CounterApiMiddlewareTest extends TestCase
         $fixtures = TenantFixtures::create();
 
         $this->actingAs($fixtures->user('alpha_owner'))
-            ->postJson('/api/counter/v1/commands', [])
+            ->postJson(self::COMMAND_URL, [])
             ->assertStatus(403)
             ->assertJsonPath('error.code', 'CROSS_ORIGIN_REQUEST');
 
         $this->actingAs($fixtures->user('alpha_owner'))
             ->call(
                 'POST',
-                '/api/counter/v1/commands',
+                self::COMMAND_URL,
                 [],
                 [],
                 [],
@@ -104,7 +106,7 @@ class CounterApiMiddlewareTest extends TestCase
         $fixtures = TenantFixtures::create();
 
         $this->actingAs($fixtures->user('alpha_owner'))
-            ->postJson('/api/counter/v1/commands', [
+            ->postJson(self::COMMAND_URL, [
                 'padding' => str_repeat('x', 9000),
             ], [
                 'Origin' => $this->origin(),
@@ -127,11 +129,11 @@ class CounterApiMiddlewareTest extends TestCase
             ->assertJsonStructure(['user' => ['id', 'name', 'is_platform_admin'], 'csrf_token', 'shops']);
 
         $this->actingAs($owner)
-            ->postJson('/api/counter/v1/commands', [], [
+            ->postJson(self::COMMAND_URL, [], [
                 'Origin' => $this->origin(),
             ])
-            ->assertStatus(501)
-            ->assertJsonPath('error.code', 'NOT_IMPLEMENTED');
+            ->assertStatus(400)
+            ->assertJsonPath('error.code', 'INVALID_JSON');
     }
 
     public function test_request_id_is_returned_on_success_and_errors(): void

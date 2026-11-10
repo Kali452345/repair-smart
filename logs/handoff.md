@@ -2,22 +2,22 @@
 
 ## Current phase
 
-**Phase 00 through Phase 04 are complete. F05-01 through F05-03 are complete.** The counter API is guarded, session scope is deterministic, and append-only operation receipts provide canonical replay resolution. **Next task: F05-04 Wire intake commands.**
+**Phase 00 through Phase 04 are complete. F05-01 through F05-04 are complete.** The counter API is guarded, session scope is deterministic, append-only receipts provide replay resolution, and intake commands commit repairs and receipts atomically. **Next task: F05-05 Wire versioned status commands.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F05-04 in the [phased plan](../docs/phased-implementation-plan.md#f05-04-wire-intake-commands).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F05-05 in the [phased plan](../docs/phased-implementation-plan.md#f05-05-wire-versioned-status-commands).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [ADR-036](../docs/decisions.md#adr-036---immutable-counter-operation-receipts) and the command envelope, receipt, and transaction rules in the technical design.
-4. Inspect `app/Counter/`, `app/Models/CounterOperation.php`, `app/Repairs/`, `app/Http/Controllers/Counter/`, and `tests/Feature/OperationReceiptTest.php`.
+3. Read [ADR-037](../docs/decisions.md#adr-037---bounded-intake-commands-with-atomic-receipt-responses) and the conflict/command rules in the technical design.
+4. Inspect `app/Counter/CounterCommandHandler.php`, `CounterCommandValidator.php`, `OperationReceipts.php`, `app/Repairs/ChangeRepairStatus.php`, `RepairVersionConflictException.php`, and `tests/Feature/CounterIntakeCommandTest.php`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F05-03 operation receipts commit
+- HEAD: F05-04 intake command commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean at the Phase 04 checkpoint after commit/push.
 
@@ -39,14 +39,15 @@ Added:
 - `/api/counter/v1` session and command routes with the `counter` middleware group, private headers, JSON-only errors, and a temporary `501` command placeholder.
 - Private session scope with owner/front-desk branch resolution, deterministic ordering, CSRF token, and platform separation.
 - Append-only `counter_operations` receipts with canonical shop/branch/actor/type/command digests, exact replay, changed-scope rejection, forced RLS, and immutable model writes.
+- The bounded intake command route with authority-field rejection, contract-shape normalization, atomic repair/receipt writes, and minimal receipt responses.
 
 Verification:
 
 | Command | Result |
 |---|---|
 | `php artisan test --filter='RepairAtomicityTest\|RepairConcurrencyTest'` | 4 tests, 22 assertions passed |
-| `php artisan test --filter=OperationReceiptTest` | 9 tests, 22 assertions passed |
-| `composer test` | 179 tests, 1113 assertions passed |
+| `php artisan test --filter='CounterIntakeCommandTest\|CounterApiMiddlewareTest'` | 16 tests, 112 assertions passed |
+| `composer test` | 189 tests, 1196 assertions passed |
 | `composer lint` | Passed |
 | `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
 | `php artisan migrate --database=pgsql_migration` | Nothing to migrate |
@@ -62,15 +63,15 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F05-04 requirements
+## F05-05 requirements
 
-- Validate the bounded command envelope and route `type=intake` through the shared `IntakeValidator` and `CreateRepair`.
-- Resolve an exact authorized replay before mutable repair/version checks; return the same receipt.
-- Record the receipt and commit the repair, first status event, audit, branch counter, and receipt atomically.
-- Return the minimal receipt: `op_id`, `repair_id`, `version`, `reference`, `accepted_at`.
-- Reject malformed envelopes, unknown mutation fields, client authority fields, invalid input, and oversized bodies with bounded JSON errors.
-- Prove replay with the same operation ID creates only one repair/event/receipt; a failed transaction followed by a corrected new operation ID succeeds.
-- Keep controllers thin and add a command validator/DTO rather than duplicating business rules.
+- Replace the `set_status` placeholder with the shared `ChangeRepairStatus` action.
+- Validate a positive `expected_version`, stable status key, and repair/branch scope.
+- Resolve an exact authorized receipt replay before mutable repair-version checks.
+- Map `RepairVersionConflictException` to `409 VERSION_CONFLICT` with the current version/status.
+- Record the minimal success receipt atomically with the status change.
+- Prove concurrent same-version updates produce one accepted change and one conflict; exact replay returns the original receipt.
+- Keep `op_id` scope shop-wide and reject changed payload/actor/branch reuse.
 
 ## Deferred CI gate
 
@@ -97,7 +98,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F05-04 intake command envelope validation, atomic action wiring, and receipt reuse.
+- F05-05 versioned status commands with conflict envelopes and exact receipt replay.
 
 ## Broken or risky areas
 
@@ -111,7 +112,8 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - Owner-panel requests run inside a request-length tenant transaction. Keep an eye on long-running Livewire pages and future uploads.
 - `CreateRepair` locks the branch row; `ChangeRepairStatus` locks branch then repair. Keep that order for new write paths to avoid deadlocks.
 - `RepairLookup` returns at most 20 rows and requires 2-100 character terms; keep the API aligned.
-- The counter command route is still an explicit `501 NOT_IMPLEMENTED` placeholder until F05-04/F05-05 wire command handling.
+- The `set_status` command is still an explicit `501 NOT_IMPLEMENTED` placeholder until F05-05 wires it.
+- Intake command errors from a database transaction currently map to the generic `500 SERVER_ERROR`; keep the response bounded and retry with a new operation ID after correction.
 - `GET /session` scope is resolved per membership and may perform several tenant transactions; cache or batch only with an explicit design.
 - The session payload is intentionally scope-only; do not add customer/repair data.
 - `counter_operations` is shop-scoped on `(shop_id, op_id)`; a branch change is rejected as `OP_ID_REUSED`, not treated as a new operation.
@@ -134,14 +136,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: added append-only counter operation receipts with forced RLS, canonical digests, exact replay, changed payload/actor/branch rejection, and live-authorization rechecks.
+2026-11-10: wired the bounded intake command route to the shared intake action with receipt-first replay, authority-field rejection, atomic repair/receipt writes, and minimal receipt responses.
 
 ## Last test
 
-- `composer test`: 179 tests, 1113 assertions passed.
+- `composer test`: 189 tests, 1196 assertions passed.
 - `composer lint`: passed.
 - `npm run build`: passed.
-- F05-03 focused suite: 9 tests, 22 assertions passed.
+- F05-04 focused suite: 16 tests, 112 assertions passed.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -152,21 +154,21 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add a bounded command validator/DTO that rejects unknown fields, client authority fields, malformed op IDs, and invalid types.
-2. Resolve an exact authorized replay before domain writes; return the original receipt.
-3. Run intake through `IntakeValidator`/`CreateRepair`, record the minimal receipt, and commit atomically.
-4. Prove one-repair replay, failed-then-corrected operations, and bounded JSON errors.
+1. Replace the `set_status` placeholder with `RepairLookup`/`ChangeRepairStatus` and the shared receipt resolver.
+2. Map version conflicts to `409 VERSION_CONFLICT` with current version/status; keep scope failures generic.
+3. Record the status receipt atomically with the event/audit/version change.
+4. Prove one accepted concurrent change plus one conflict, and exact replay returning the original receipt.
 5. Run `composer test`, `composer lint`, and `npm run build`; record results.
-6. Continue with F05-05 status commands.
+6. Continue with F05-06 bootstrap and deltas.
 
 ## Files most relevant to the next action
 
 - `docs/technical-design.md` section 7
 - `routes/counter.php`
 - `app/Http/Controllers/Counter/`
-- `app/Counter/CommandDigest.php`, `OperationReceipts.php`
+- `app/Counter/CounterCommandHandler.php`, `CounterCommandValidator.php`, `OperationReceipts.php`
 - `app/Models/CounterOperation.php`
-- `app/Repairs/IntakeValidator.php`, `CreateRepair.php`
+- `app/Repairs/IntakeValidator.php`, `CreateRepair.php`, `ChangeRepairStatus.php`, `RepairVersionConflictException.php`
 - `app/Tenancy/ShopAccessResolver.php`, `TenantContext.php`
 - `bootstrap/app.php`
 - `tests/Feature/CounterApiMiddlewareTest.php`
@@ -174,13 +176,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `app/Tenancy/TenantContext.php`, `ShopAccessResolver.php`
 - `app/Http/Middleware/AssignRequestId.php`
 - `tests/Support/TenantFixtures.php`
-- `tests/Feature/OperationReceiptTest.php`, `CounterSessionScopeTest.php`, `CounterApiMiddlewareTest.php`, `IntakeValidationTest.php`, `RepairIntakeTest.php`
-- `docs/decisions.md` ADR-016, ADR-020, ADR-030, ADR-031, ADR-034, ADR-035, ADR-036
+- `tests/Feature/CounterIntakeCommandTest.php`, `OperationReceiptTest.php`, `RepairStatusTransitionTest.php`, `RepairAtomicityTest.php`
+- `docs/decisions.md` ADR-016, ADR-020, ADR-030 through ADR-037
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
-- F05-03 operation receipts commit
+- F05-04 intake command commit
+- F05-03 operation receipts commit (`9c4e360`)
 - F05-02 counter session scope commit (`2eba97c`)
 - F05-01 counter API guard rails commit (`20cd9d5`)
 - `a411a05` Phase 04 atomicity/history/concurrency verification

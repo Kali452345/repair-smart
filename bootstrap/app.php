@@ -1,5 +1,6 @@
 <?php
 
+use App\Counter\OperationIdReusedException;
 use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\CounterResponseHeaders;
 use App\Http\Middleware\EnsureUserIsEnabled;
@@ -17,6 +18,7 @@ use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -70,7 +72,8 @@ return Application::configure(basePath: dirname(__DIR__))
                     'The session token expired. Refresh and try again.',
                     [],
                 ],
-                $exception instanceof AuthorizationException => [
+                $exception instanceof AuthorizationException,
+                $exception instanceof AccessDeniedHttpException => [
                     403,
                     'FORBIDDEN',
                     'You do not have access to this action.',
@@ -81,6 +84,12 @@ return Application::configure(basePath: dirname(__DIR__))
                     'VALIDATION_FAILED',
                     'The request contains invalid input.',
                     $exception->errors(),
+                ],
+                $exception instanceof OperationIdReusedException => [
+                    409,
+                    'OP_ID_REUSED',
+                    'The operation ID was already used by a different command.',
+                    [],
                 ],
                 $exception instanceof ModelNotFoundException,
                 $exception instanceof NotFoundHttpException => [

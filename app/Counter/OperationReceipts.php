@@ -9,6 +9,8 @@ use App\Models\User;
 use App\Tenancy\ShopAccessResolver;
 use App\Tenancy\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -111,17 +113,34 @@ final class OperationReceipts
                 return $existing;
             }
 
-            return CounterOperation::create([
-                'shop_id' => $shop->id,
-                'branch_id' => $activeBranch->id,
-                'op_id' => $opId,
-                'actor_user_id' => $actor->id,
-                'command_type' => $commandType,
-                'command_digest' => $digest,
-                'repair_id' => $repairId,
-                'result' => CommandDigest::canonicalize($result),
-                'accepted_at' => now(),
-            ]);
+            try {
+                return DB::transaction(fn () => CounterOperation::create([
+                    'shop_id' => $shop->id,
+                    'branch_id' => $activeBranch->id,
+                    'op_id' => $opId,
+                    'actor_user_id' => $actor->id,
+                    'command_type' => $commandType,
+                    'command_digest' => $digest,
+                    'repair_id' => $repairId,
+                    'result' => CommandDigest::canonicalize($result),
+                    'accepted_at' => now(),
+                ]));
+            } catch (UniqueConstraintViolationException $exception) {
+                $winner = CounterOperation::query()
+                    ->where('shop_id', $shop->id)
+                    ->where('op_id', $opId)
+                    ->first();
+
+                if (! $winner || $winner->branch_id !== $activeBranch->id || ! hash_equals($winner->command_digest, $digest)) {
+                    if ($winner) {
+                        throw new OperationIdReusedException($winner);
+                    }
+
+                    throw $exception;
+                }
+
+                return $winner;
+            }
         });
     }
 

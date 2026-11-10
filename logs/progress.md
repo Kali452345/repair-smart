@@ -2278,3 +2278,59 @@ Added append-only `counter_operations` receipts with forced shop RLS, a canonica
 ### Next AI
 
 Start F05-04. Wire the bounded command envelope to intake: validate the envelope, route `type=intake` through `IntakeValidator`/`CreateRepair`, record the receipt and commit atomically. Return the minimal receipt (`op_id`, `repair_id`, `version`, `reference`, `accepted_at`). Resolve an exact replay before mutable checks; reuse the same receipt. Prove replay with the same operation ID creates only one repair/event/receipt, and a failed transaction followed by a corrected new operation ID works. Add a command validator/DTO to keep controllers thin and do not accept authority fields from the client.
+
+## 2026-11-10 F05-04 Wire intake commands
+
+### Worked on
+
+Wired the contract command route to the shared intake validator/action with a bounded envelope, receipt-first replay resolution, atomic repair and receipt writes, and the minimal success projection.
+
+### Changed
+
+- Added `POST /api/counter/v1/shops/{shopSlug}/branches/{branchId}/commands`.
+- Added `CounterCommandValidator`:
+  - Rejects authority fields and unknown envelope/data/customer/device fields.
+  - Requires `op_id` UUID and validates `intake`/`set_status` shapes.
+  - Maps contract `device.type`/`device.brand` to `device_type`/`make`.
+  - Requires `repair_id`, expected version, and only `status` for status commands.
+- Added `CounterCommand` DTO with a digest payload excluding the operation key.
+- Added `CounterCommandHandler`:
+  - Opens one outer and tenant transaction.
+  - Resolves the active branch inside the shop.
+  - Resolves an exact receipt replay before intake validation/writes.
+  - Runs `IntakeValidator` then `CreateRepair` with the optional client repair UUID.
+  - Builds and records `op_id`, `repair_id`, `version`, `reference`, `accepted_at` atomically.
+- Replaced the placeholder command route with the contract path.
+- Mapped `OperationIdReusedException` and `AccessDeniedHttpException` to `409 OP_ID_REUSED` / `403 FORBIDDEN`.
+- Hardened `OperationReceipts::record` with a savepoint retry that re-reads a concurrent winning receipt.
+- Added `tests/Feature/CounterIntakeCommandTest.php`; updated the middleware test to expect an invalid-JSON response from the real controller.
+- Recorded ADR-037 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter='CounterIntakeCommandTest\|CounterApiMiddlewareTest'` | 16 tests, 112 assertions passed |
+| `composer test` | 189 tests, 1196 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
+
+### Verification
+
+- A valid intake returns the minimal receipt and creates exactly one customer, device, repair, event, and receipt at `RS-000001`.
+- Exact replay returns the identical receipt and creates no duplicates.
+- A validation failure leaves no repair, customer, or receipt; a corrected new operation succeeds.
+- A forced duplicate repair-ID transaction failure rolls back the second customer, counter increment, repair, event, and receipt; a corrected operation then succeeds with `RS-000002`.
+- Reusing an operation ID with changed data returns `409 OP_ID_REUSED` and preserves the original receipt.
+- Authority fields, unknown envelope/data fields, and malformed JSON fail with `422`/`400` bounded errors.
+- Cross-shop branch IDs return a generic 404; an un-granted branch returns 403.
+- Suspended shops return 404; `set_status` returns the documented placeholder `501`.
+
+### Remaining
+
+- F05-05 versioned status commands is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F05-05. Replace the `set_status` placeholder with the shared `ChangeRepairStatus` action: validate `expected_version`, stable status key, and repair/branch scope, resolve an exact receipt replay before mutable checks, map `RepairVersionConflictException` to `409 VERSION_CONFLICT` with current version/status, and record the minimal receipt atomically. Prove concurrent same-version updates produce one accepted change and one conflict, and exact replay returns the original receipt.

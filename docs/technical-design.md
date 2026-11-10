@@ -142,6 +142,8 @@ F05-02 extends `/session` with enabled shop memberships and authorized active br
 
 F05-03 adds `counter_operations` with forced shop RLS, a shop-scoped operation UUID, canonical command digest, actor, command type, optional repair, deterministic JSON result, and acceptance time. `CommandDigest` sorts associative keys recursively, preserves list order, and includes shop/branch/actor/type. `OperationReceipts` re-checks live branch access, returns exact replays, and throws `OperationIdReusedException` for changed payload/actor/branch reuses. Command routes remain a placeholder until F05-04/F05-05.
 
+F05-04 wires `POST /shops/{shopSlug}/branches/{branchId}/commands` for `type=intake`. `CounterCommandValidator` rejects authority/unknown fields and maps the contract's device `type`/`brand` to internal fields. `CounterCommandHandler` resolves the active branch, checks an exact receipt replay first, runs `IntakeValidator`/`CreateRepair`, and records the minimal receipt in one transaction. Exact replay returns the original receipt; changed scope returns `409 OP_ID_REUSED`; status commands remain `501` until F05-05.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.
