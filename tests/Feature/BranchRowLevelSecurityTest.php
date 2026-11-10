@@ -3,12 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\Branch;
-use App\Models\Shop;
 use App\Tenancy\TenantContext;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\TenantFixtures;
 use Tests\TestCase;
 
 class BranchRowLevelSecurityTest extends TestCase
@@ -49,7 +49,9 @@ class BranchRowLevelSecurityTest extends TestCase
 
     public function test_direct_sql_without_context_sees_no_branches_and_cannot_insert(): void
     {
-        [$alpha, , $alphaBranch] = $this->createDirectory();
+        $fixtures = TenantFixtures::create();
+        $alpha = $fixtures->shop('alpha');
+        $alphaBranch = $fixtures->branch('alpha_main');
 
         $this->assertNull($this->databaseShopId());
         $this->assertSame(0, DB::table('branches')->count());
@@ -74,7 +76,7 @@ class BranchRowLevelSecurityTest extends TestCase
 
     public function test_an_empty_context_setting_also_sees_no_branches(): void
     {
-        $this->createDirectory();
+        TenantFixtures::create();
 
         DB::selectOne("select set_config('app.shop_id', '', true)");
 
@@ -83,7 +85,7 @@ class BranchRowLevelSecurityTest extends TestCase
 
     public function test_an_unknown_shop_context_sees_no_branches(): void
     {
-        $this->createDirectory();
+        TenantFixtures::create();
 
         $this->context->run(Str::uuid7()->toString(), function (): void {
             $this->assertSame(0, DB::table('branches')->count());
@@ -92,10 +94,14 @@ class BranchRowLevelSecurityTest extends TestCase
 
     public function test_context_sees_only_its_own_shop_without_an_explicit_filter(): void
     {
-        [$alpha, $beta, $alphaBranch, $betaBranch] = $this->createDirectory();
+        $fixtures = TenantFixtures::create();
+        $alpha = $fixtures->shop('alpha');
+        $beta = $fixtures->shop('beta');
+        $alphaBranch = $fixtures->branch('alpha_main');
+        $betaBranch = $fixtures->branch('beta_main');
 
         $this->context->run($alpha->id, function () use ($alphaBranch, $betaBranch): void {
-            $this->assertSame(1, Branch::query()->count());
+            $this->assertSame(3, Branch::query()->count());
             $this->assertTrue(Branch::query()->whereKey($alphaBranch->id)->exists());
             $this->assertFalse(Branch::query()->whereKey($betaBranch->id)->exists());
             $this->assertNull(DB::selectOne('select * from branches where id = ?', [$betaBranch->id]));
@@ -110,7 +116,9 @@ class BranchRowLevelSecurityTest extends TestCase
 
     public function test_cross_shop_insert_is_rejected(): void
     {
-        [$alpha, $beta] = $this->createDirectory();
+        $fixtures = TenantFixtures::create();
+        $alpha = $fixtures->shop('alpha');
+        $beta = $fixtures->shop('beta');
 
         $this->context->run($alpha->id, function () use ($beta): void {
             try {
@@ -133,7 +141,11 @@ class BranchRowLevelSecurityTest extends TestCase
 
     public function test_cross_shop_update_is_not_visible_and_cannot_move_a_branch(): void
     {
-        [$alpha, $beta, $alphaBranch, $betaBranch] = $this->createDirectory();
+        $fixtures = TenantFixtures::create();
+        $alpha = $fixtures->shop('alpha');
+        $beta = $fixtures->shop('beta');
+        $alphaBranch = $fixtures->branch('alpha_main');
+        $betaBranch = $fixtures->branch('beta_main');
 
         $this->context->run($alpha->id, function () use ($alphaBranch, $betaBranch): void {
             $this->assertSame(0, DB::table('branches')
@@ -157,33 +169,6 @@ class BranchRowLevelSecurityTest extends TestCase
                 ->where('id', $betaBranch->id)
                 ->value('name'));
         });
-    }
-
-    /**
-     * @return array{Shop, Shop, Branch, Branch}
-     */
-    private function createDirectory(): array
-    {
-        $alpha = Shop::factory()->create(['slug' => 'alpha-repairs']);
-        $beta = Shop::factory()->create(['slug' => 'beta-repairs']);
-
-        $alphaBranch = $this->context->run(
-            $alpha->id,
-            fn () => Branch::factory()->create([
-                'shop_id' => $alpha->id,
-                'name' => 'Alpha Main',
-            ]),
-        );
-
-        $betaBranch = $this->context->run(
-            $beta->id,
-            fn () => Branch::factory()->create([
-                'shop_id' => $beta->id,
-                'name' => 'Beta Main',
-            ]),
-        );
-
-        return [$alpha, $beta, $alphaBranch, $betaBranch];
     }
 
     private function databaseShopId(): ?string

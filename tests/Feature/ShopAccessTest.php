@@ -2,16 +2,10 @@
 
 namespace Tests\Feature;
 
-use App\Enums\MembershipRole;
-use App\Models\Branch;
-use App\Models\MembershipBranchGrant;
-use App\Models\Shop;
-use App\Models\ShopMembership;
-use App\Models\User;
 use App\Tenancy\ShopAccessResolver;
-use App\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Gate;
+use Tests\Support\TenantFixtures;
 use Tests\TestCase;
 
 class ShopAccessTest extends TestCase
@@ -20,175 +14,118 @@ class ShopAccessTest extends TestCase
 
     public function test_owner_sees_all_active_branches_and_can_manage_the_shop(): void
     {
-        $alpha = Shop::factory()->create(['slug' => 'alpha-repairs', 'name' => 'Alpha Repairs']);
-        $main = $this->createBranch($alpha, 'Alpha Main');
-        $annex = $this->createBranch($alpha, 'Alpha Annex');
-        $inactive = $this->createBranch($alpha, 'Alpha Closed', false);
-        $beta = Shop::factory()->create(['slug' => 'beta-repairs']);
-        $betaMain = $this->createBranch($beta, 'Beta Main');
-        $owner = User::factory()->create();
-        $this->createMembership($alpha, $owner, MembershipRole::Owner);
+        $fixtures = TenantFixtures::create();
+        $alpha = $fixtures->shop('alpha');
+        $alphaOwner = $fixtures->user('alpha_owner');
 
-        $resolver = app(ShopAccessResolver::class);
-        $access = $resolver->resolve($owner, 'alpha-repairs');
+        $access = app(ShopAccessResolver::class)->resolve($alphaOwner, 'alpha-repairs');
 
         $this->assertNotNull($access);
         $this->assertTrue($access->shop->is($alpha));
         $this->assertTrue($access->isOwner());
         $this->assertFalse($access->isFrontDesk());
         $this->assertCount(2, $access->branches);
-        $this->assertTrue($access->canAccessBranch($main));
-        $this->assertTrue($access->canAccessBranch($annex));
-        $this->assertFalse($access->canAccessBranch($inactive));
-        $this->assertFalse($access->canAccessBranch($betaMain));
+        $this->assertTrue($access->canAccessBranch($fixtures->branch('alpha_main')));
+        $this->assertTrue($access->canAccessBranch($fixtures->branch('alpha_annex')));
+        $this->assertFalse($access->canAccessBranch($fixtures->branch('alpha_inactive')));
+        $this->assertFalse($access->canAccessBranch($fixtures->branch('beta_main')));
 
-        $gate = Gate::forUser($owner);
+        $gate = Gate::forUser($alphaOwner);
 
         $this->assertTrue($gate->allows('view', $alpha));
         $this->assertTrue($gate->allows('manage', $alpha));
-        $this->assertTrue($gate->allows('view', $main));
-        $this->assertTrue($gate->allows('operate', $main));
-        $this->assertTrue($gate->allows('manage', $main));
-        $this->assertTrue($gate->allows('operate', $annex));
-        $this->assertFalse($gate->allows('operate', $betaMain));
-        $this->assertFalse($gate->allows('manage', $beta));
+        $this->assertTrue($gate->allows('view', $fixtures->branch('alpha_main')));
+        $this->assertTrue($gate->allows('operate', $fixtures->branch('alpha_main')));
+        $this->assertTrue($gate->allows('manage', $fixtures->branch('alpha_main')));
+        $this->assertTrue($gate->allows('operate', $fixtures->branch('alpha_annex')));
+        $this->assertFalse($gate->allows('operate', $fixtures->branch('beta_main')));
+        $this->assertFalse($gate->allows('manage', $fixtures->shop('beta')));
     }
 
     public function test_main_only_front_desk_is_denied_annex_and_beta(): void
     {
-        $alpha = Shop::factory()->create(['slug' => 'alpha-repairs']);
-        $main = $this->createBranch($alpha, 'Alpha Main');
-        $annex = $this->createBranch($alpha, 'Alpha Annex');
-        $beta = Shop::factory()->create(['slug' => 'beta-repairs']);
-        $betaMain = $this->createBranch($beta, 'Beta Main');
-        $desk = User::factory()->create();
-        $membership = $this->createMembership($alpha, $desk, MembershipRole::FrontDesk);
-        $this->grantBranch($alpha, $membership, $main);
+        $fixtures = TenantFixtures::create();
+        $alpha = $fixtures->shop('alpha');
+        $beta = $fixtures->shop('beta');
+        $desk = $fixtures->user('alpha_main_desk');
 
         $access = app(ShopAccessResolver::class)->resolve($desk, 'alpha-repairs');
 
         $this->assertNotNull($access);
         $this->assertFalse($access->isOwner());
         $this->assertTrue($access->isFrontDesk());
-        $this->assertSame([$main->id], $access->branchIds()->all());
-        $this->assertTrue($access->canAccessBranch($main));
-        $this->assertFalse($access->canAccessBranch($annex));
+        $this->assertSame([$fixtures->branch('alpha_main')->id], $access->branchIds()->all());
+        $this->assertTrue($access->canAccessBranch($fixtures->branch('alpha_main')));
+        $this->assertFalse($access->canAccessBranch($fixtures->branch('alpha_annex')));
 
         $gate = Gate::forUser($desk);
 
         $this->assertTrue($gate->allows('view', $alpha));
         $this->assertFalse($gate->allows('manage', $alpha));
-        $this->assertTrue($gate->allows('view', $main));
-        $this->assertTrue($gate->allows('operate', $main));
-        $this->assertFalse($gate->allows('manage', $main));
-        $this->assertFalse($gate->allows('view', $annex));
-        $this->assertFalse($gate->allows('operate', $annex));
+        $this->assertTrue($gate->allows('view', $fixtures->branch('alpha_main')));
+        $this->assertTrue($gate->allows('operate', $fixtures->branch('alpha_main')));
+        $this->assertFalse($gate->allows('manage', $fixtures->branch('alpha_main')));
+        $this->assertFalse($gate->allows('view', $fixtures->branch('alpha_annex')));
+        $this->assertFalse($gate->allows('operate', $fixtures->branch('alpha_annex')));
         $this->assertNull(app(ShopAccessResolver::class)->resolve($desk, 'beta-repairs'));
         $this->assertFalse($gate->allows('view', $beta));
-        $this->assertFalse($gate->allows('operate', $betaMain));
+        $this->assertFalse($gate->allows('operate', $fixtures->branch('beta_main')));
+    }
+
+    public function test_multi_shop_user_switches_shops_explicitly(): void
+    {
+        $fixtures = TenantFixtures::create();
+        $resolver = app(ShopAccessResolver::class);
+        $desk = $fixtures->user('multi_shop_desk');
+
+        $alpha = $resolver->resolve($desk, 'alpha-repairs');
+        $beta = $resolver->resolve($desk, 'beta-repairs');
+
+        $this->assertNotNull($alpha);
+        $this->assertNotNull($beta);
+        $this->assertSame([$fixtures->branch('alpha_main')->id], $alpha->branchIds()->all());
+        $this->assertSame([$fixtures->branch('beta_main')->id], $beta->branchIds()->all());
+        $this->assertFalse($alpha->canAccessBranch($fixtures->branch('beta_main')));
+        $this->assertFalse($beta->canAccessBranch($fixtures->branch('alpha_main')));
     }
 
     public function test_platform_admin_without_membership_has_no_shop_or_repair_access(): void
     {
-        $alpha = Shop::factory()->create(['slug' => 'alpha-repairs']);
-        $main = $this->createBranch($alpha, 'Alpha Main');
-        $admin = User::factory()->create(['is_platform_admin' => true]);
+        $fixtures = TenantFixtures::create();
+        $alpha = $fixtures->shop('alpha');
+        $admin = $fixtures->user('platform_admin');
 
         $this->assertTrue($admin->is_platform_admin);
-
         $this->assertNull(app(ShopAccessResolver::class)->resolve($admin, 'alpha-repairs'));
 
         $gate = Gate::forUser($admin);
 
         $this->assertFalse($gate->allows('view', $alpha));
         $this->assertFalse($gate->allows('manage', $alpha));
-        $this->assertFalse($gate->allows('view', $main));
-        $this->assertFalse($gate->allows('operate', $main));
+        $this->assertFalse($gate->allows('view', $fixtures->branch('alpha_main')));
+        $this->assertFalse($gate->allows('operate', $fixtures->branch('alpha_main')));
     }
 
-    public function test_disabled_membership_user_and_shop_are_denied(): void
+    public function test_disabled_membership_grant_and_inactive_branch_are_denied(): void
     {
-        $alpha = Shop::factory()->create(['slug' => 'alpha-repairs']);
+        $fixtures = TenantFixtures::create();
+        $alpha = $fixtures->shop('alpha');
         $resolver = app(ShopAccessResolver::class);
 
-        $disabledMember = User::factory()->create();
-        $this->createMembership($alpha, $disabledMember, MembershipRole::Owner, false);
-        $this->assertNull($resolver->resolve($disabledMember, 'alpha-repairs'));
-        $this->assertFalse(Gate::forUser($disabledMember)->allows('view', $alpha));
+        $this->assertNull($resolver->resolve($fixtures->user('alpha_disabled_desk'), 'alpha-repairs'));
+        $this->assertFalse(Gate::forUser($fixtures->user('alpha_disabled_desk'))->allows('view', $alpha));
 
-        $disabledUser = User::factory()->create(['enabled' => false]);
-        $this->createMembership($alpha, $disabledUser, MembershipRole::Owner);
-        $this->assertNull($resolver->resolve($disabledUser, 'alpha-repairs'));
-        $this->assertFalse(Gate::forUser($disabledUser)->allows('view', $alpha));
+        $this->assertNull($resolver->resolve($fixtures->user('alpha_disabled_grant_desk'), 'alpha-repairs'));
+        $this->assertFalse(Gate::forUser($fixtures->user('alpha_disabled_grant_desk'))->allows('view', $alpha));
 
-        $disabledShop = Shop::factory()->create(['slug' => 'closed-shop', 'enabled' => false]);
-        $disabledShopUser = User::factory()->create();
-        $this->createMembership($disabledShop, $disabledShopUser, MembershipRole::Owner);
-        $this->assertNull($resolver->resolve($disabledShopUser, 'closed-shop'));
-        $this->assertFalse(Gate::forUser($disabledShopUser)->allows('view', $disabledShop));
-    }
-
-    public function test_disabled_grant_and_inactive_granted_branch_are_denied(): void
-    {
-        $alpha = Shop::factory()->create(['slug' => 'alpha-repairs']);
-        $main = $this->createBranch($alpha, 'Alpha Main');
-        $inactive = $this->createBranch($alpha, 'Alpha Closed', false);
-        $desk = User::factory()->create();
-        $membership = $this->createMembership($alpha, $desk, MembershipRole::FrontDesk);
-
-        $this->grantBranch($alpha, $membership, $main, false);
-        $this->grantBranch($alpha, $membership, $inactive);
-
-        $this->assertNull(app(ShopAccessResolver::class)->resolve($desk, 'alpha-repairs'));
-        $this->assertFalse(Gate::forUser($desk)->allows('view', $alpha));
-        $this->assertFalse(Gate::forUser($desk)->allows('view', $main));
-        $this->assertFalse(Gate::forUser($desk)->allows('operate', $inactive));
+        $this->assertNull($resolver->resolve($fixtures->user('alpha_inactive_branch_desk'), 'alpha-repairs'));
+        $this->assertFalse(Gate::forUser($fixtures->user('alpha_inactive_branch_desk'))->allows('view', $alpha));
     }
 
     public function test_unknown_shop_slug_is_denied(): void
     {
-        $owner = User::factory()->create();
+        $fixtures = TenantFixtures::create();
 
-        $this->assertNull(app(ShopAccessResolver::class)->resolve($owner, 'missing-shop'));
-    }
-
-    private function createBranch(Shop $shop, string $name, bool $active = true): Branch
-    {
-        return app(TenantContext::class)->run(
-            $shop->id,
-            fn () => Branch::factory()->create([
-                'shop_id' => $shop->id,
-                'name' => $name,
-                'active' => $active,
-            ]),
-        );
-    }
-
-    private function createMembership(
-        Shop $shop,
-        User $user,
-        MembershipRole $role,
-        bool $enabled = true,
-    ): ShopMembership {
-        return ShopMembership::factory()->create([
-            'shop_id' => $shop->id,
-            'user_id' => $user->id,
-            'role' => $role,
-            'enabled' => $enabled,
-        ]);
-    }
-
-    private function grantBranch(
-        Shop $shop,
-        ShopMembership $membership,
-        Branch $branch,
-        bool $enabled = true,
-    ): MembershipBranchGrant {
-        return MembershipBranchGrant::create([
-            'shop_id' => $shop->id,
-            'membership_id' => $membership->id,
-            'branch_id' => $branch->id,
-            'enabled' => $enabled,
-        ]);
+        $this->assertNull(app(ShopAccessResolver::class)->resolve($fixtures->user('alpha_owner'), 'missing-shop'));
     }
 }

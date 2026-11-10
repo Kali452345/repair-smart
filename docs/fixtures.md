@@ -110,11 +110,24 @@ Notes:
 | Collection disabled | `beta_owner` | Move a Beta repair to Ready with Beta collection SMS disabled | No collection SMS intent; intake SMS behavior remains separate |
 | Offline scope | `multi_shop_desk` | Switch shops with pending local writes in a later phase | Pending Alpha work stays scoped to Alpha and is not shown in Beta |
 
+## Negative fixtures implemented in F02-06
+
+`tests/Support/TenantFixtures` creates the Alpha/Beta baseline plus these test-only negative cases. It generates a random password for each fixture set; no deterministic fixture password is committed.
+
+| Fixture key | Shape | Expected result |
+|---|---|---|
+| `alpha_disabled_desk` | Enabled user, disabled Alpha front-desk membership, enabled Alpha Main grant | Authentication succeeds, but no shop or branch access |
+| `alpha_disabled_grant_desk` | Enabled user, enabled Alpha front-desk membership, disabled Alpha Annex grant | No shop or branch access |
+| `alpha_inactive_branch_desk` | Enabled user, enabled Alpha front-desk membership, grant to inactive `alpha_inactive` | No shop or branch access |
+| `alpha_inactive` | Alpha Archived branch with `active = false` | Excluded from owner and front-desk branch sets |
+
+The multi-shop fixture has separate enabled front-desk memberships and single-branch grants in Alpha and Beta. It never carries a branch from one shop into the other.
+
 ## Fixture extensions for later phases
 
 These are intentionally not part of the initial baseline and must be added by the named phase:
 
-- F02-06: disabled membership helper, disabled branch-grant helper, disabled branch fixture, and cross-shop negative cases.
+- F02-06 is complete for the negative membership, grant, and branch cases above. Cross-shop database rejection remains covered by the directory tests.
 - F03: invitation fixtures, expired/used/revoked invitations, and staff revocation.
 - F04: additional repairs, status-history rows, conflicting versions, and branch display-number concurrency data.
 - F05: operation receipts, lost-response replay, cursor pages beyond 50 items, and expired cursors.

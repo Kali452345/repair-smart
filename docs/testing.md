@@ -16,6 +16,7 @@ The application tests run against a dedicated PostgreSQL database, `repair_smart
 - `tests/Feature/ShopAccessTest.php` covers owner and front-desk directory resolution, branch-scoped policies, disabled membership, user, shop, grant, and branch cases, and platform-admin denial without membership.
 - `tests/Feature/AuthenticationTest.php` covers sign-in, session regeneration, throttling, logout invalidation, disabled-user session cleanup, same-origin intended redirects, registration denial, password-reset mail, and password reset with a token.
 - `tests/Feature/PlatformAdminCommandTest.php` covers the prompted and generated first-admin bootstrap, the existing-admin guard, and duplicate-email refusal.
+- `tests/Support/TenantFixtures.php` builds the Alpha/Beta baseline and negative cases with a random per-run password. `tests/Feature/TenantFixtureTest.php` applies that set to HTTP sign-in, shop policies, and direct RLS checks.
 - The public landing and `/up` have feature coverage in `tests/Feature/ExampleTest.php`.
 
 Create or refresh the test database and run the checks:
