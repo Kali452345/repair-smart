@@ -1341,3 +1341,53 @@ Integrated Fortify 1.42.0 session authentication with sign-in, logout, password 
 ### Next AI
 
 Start F02-06. Build reusable fixture helpers for Alpha and Beta shops, Alpha Main and Annex, Beta Main, the platform admin, both owners, the Alpha Main-only desk, the multi-shop desk, and the disabled Alpha desk. Add disabled branch-grant and disabled-branch cases. Use explicit `TenantContext` for every branch write because branches are RLS-protected. Apply the helpers to HTTP and database isolation tests. Tests must not depend on execution order or prior tenant state; keep each test inside its own transaction.
+
+## 2026-11-10 F02-06 Add scope and permission fixtures
+
+### Worked on
+
+Extracted a reusable Alpha/Beta tenant fixture set and applied it to HTTP authentication, policy, and direct RLS tests. The set includes owners, front-desk users, a multi-shop user, disabled membership, disabled grant, and inactive branch cases.
+
+### Changed
+
+- Added `tests/Support/TenantFixtures` and `tests/Support/TenantFixtureSet`.
+- Added `tests/Feature/TenantFixtureTest.php`.
+- Fixture keys follow `docs/fixtures.md`:
+  - Shops: `alpha`, `beta`.
+  - Branches: `alpha_main`, `alpha_annex`, `alpha_inactive`, `beta_main`.
+  - Users: `platform_admin`, `alpha_owner`, `beta_owner`, `alpha_main_desk`, `multi_shop_desk`, `alpha_disabled_desk`, `alpha_disabled_grant_desk`, `alpha_inactive_branch_desk`.
+  - Matching memberships and grants.
+- All fixture users share a random password generated per fixture set; no deterministic fixture password is committed.
+- Branch fixture writes run through `TenantContext`, so forced RLS applies during setup.
+- Refactored `ShopAccessTest` and `BranchRowLevelSecurityTest` to use the shared fixtures.
+- Added an HTTP sign-in test that uses fixture users and then checks the same shop policy scope.
+- Documented the negative fixtures and test helper in `docs/fixtures.md` and `docs/testing.md`.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `composer test` | 48 tests, 291 assertions passed |
+| `composer lint` | Passed |
+
+### Verification
+
+- The fixture set creates two shops, four branches, eight users, eight memberships, and six grants.
+- Alpha RLS context sees all three Alpha branches, including the inactive one; Beta sees one.
+- The owner resolves two active Alpha branches; the inactive branch is excluded.
+- Alpha Main-only desk resolves one branch; Annex and Beta are denied.
+- Multi-shop desk resolves Alpha Main in Alpha and Beta Main in Beta without carrying branches across.
+- Disabled membership, disabled grant, and inactive-branch grant all resolve to no shop access.
+- Platform admin without membership remains denied.
+- HTTP sign-in with fixture users reaches `/account`, and the authenticated user gets the same branch-scoped policy decisions.
+- Fixture-created branches are invisible without tenant context.
+- Every fixture test creates its own data inside the test transaction; no test depends on execution order or prior tenant state.
+
+### Remaining
+
+- F02-07 baseline audit and redaction is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F02-07. Add an `audit_events` table and a safe audit writer for privileged actions and request IDs. Store action, actor, target type and ID, safe changed field names or summaries, request ID, and server time; never store raw phone numbers, tokens, complaint text, passwords, or provider secrets. Add request-ID middleware and log/exception redaction that is testable. Prove a synthetic denied action and a successful administrative change produce useful diagnostics without sensitive values. Run the restricted SQL, scoped HTTP, and session tests before closing the phase gate.
