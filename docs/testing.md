@@ -2,7 +2,7 @@
 
 The [phased implementation plan](phased-implementation-plan.md) adds task-level checks, phase gates and handoff requirements. Use these acceptance checks to review the combined release. The day-one scope, pilot defaults, and owner inputs are in [Launch boundaries](launch-boundaries.md). Use the synthetic identities in [Staging fixtures](fixtures.md) for tenant and branch checks.
 
-The canonical command registry and evidence ownership are frozen in [Verification and release ownership](verification-and-release.md). Record verified command results in `logs/progress.md` and link detailed browser, bandwidth, and recovery evidence from `reports/`.
+The canonical command registry and evidence ownership are frozen in [Verification and release ownership](verification-and-release.md). Record verified command results in `logs/progress.md` and link detailed browser, bandwidth, and recovery evidence from `reports/`. The same sequence is implemented in [.github/workflows/ci.yml](../.github/workflows/ci.yml); GitHub Actions is currently blocked by an account billing issue.
 
 ## Test runner baseline (F01-05)
 

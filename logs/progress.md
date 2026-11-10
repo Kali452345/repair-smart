@@ -950,3 +950,86 @@ Completed F01-05 only. Configured PHPUnit to use an isolated PostgreSQL test dat
 ### Next AI
 
 Start F01-06. Add GitHub Actions for locked Composer/npm installs, PostgreSQL service or setup with the same migrator/runtime roles, test database creation, migrations, `composer test`, `npm run build`, and `composer lint`. Keep CI credentials synthetic, cache by `composer.lock`/`package-lock.json`, and verify a deliberately failing check. Do not start the application domain work until F01-07 closes the phase gate.
+
+## 2026-11-10 F01-06 Add continuous integration
+
+### Worked on
+
+Implemented the GitHub Actions workflow and ran the complete CI-equivalent sequence locally. GitHub Actions itself is **blocked before job creation** by the repository owner's GitHub billing issue; every run, including bare probe workflows, ends in `startup_failure` with zero jobs. F01-06 remains open pending CI execution.
+
+### Changed
+
+- Added `.github/workflows/ci.yml` with two jobs:
+  - PHP tests and formatting: PostgreSQL 18.6 service, exact PHP/Composer setup, Composer cache keyed by `composer.lock`, isolated test database with the migrator/runtime roles, `composer test`, and `composer lint`.
+  - Frontend production build: exact Node/npm setup, npm cache, `npm ci`, `npm run build`, and public-build artifact upload.
+- Pinned all actions to reviewed commit SHAs.
+- Added synthetic CI-only database and application credentials.
+- Added the completed workflow details to `docs/toolchain.md`.
+- Recorded the GitHub Actions startup/billing blocker and the exposed GitHub CLI token in `logs/errors.md`.
+- Updated `README.md`, `AGENTS.md`, `logs/progress.md`, and `logs/handoff.md`.
+- Removed the temporary diagnostic workflows from the repository and remote.
+
+### CI implementation
+
+- Workflow: `.github/workflows/ci.yml`.
+- Runner: `ubuntu-24.04`.
+- PHP: 8.4.27 via `shivammathur/setup-php` 2.40.0 with required extensions and Composer 2.11.2 checksum pin.
+- Node: 24.22.2 via `actions/setup-node` v7.1.0 with npm cache; npm 11.19.1.
+- PostgreSQL: `postgres:18.6` service with synthetic `ci_admin` credentials.
+- Database setup: `scripts/setup-test-database.sh` creates `repair_smart_test`, the same migrator/runtime roles, migrations, and runtime grants.
+- Caches: Composer by `composer.lock`; npm by `package-lock.json`.
+- Artifacts: `public/build` uploaded for 7 days.
+- Action pins: checkout v7.0.1, setup-php 2.40.0, setup-node v7.1.0, cache v6.1.0, upload-artifact v7.0.2.
+
+### CI execution result
+
+GitHub Actions runs were created for the workflow and manual dispatch, but each returned:
+
+```text
+conclusion: startup_failure
+jobs: total_count 0
+```
+
+- No job logs exist because startup failed before jobs were created.
+- A minimal `workflow_dispatch` probe on `ubuntu-24.04` failed identically.
+- A bare probe with quoted `"on"`, no permissions block, and `ubuntu-latest` failed identically.
+- `actionlint` v1.7.12 passes the real workflow.
+- Repository Actions are enabled, all actions are allowed, and GitHub's Actions status is operational.
+- The repository owner has a GitHub billing issue, which is the current external blocker.
+
+### Local CI-equivalent evidence
+
+The full sequence passed locally:
+
+| Step | Result |
+|---|---|
+| `composer validate --strict` | Valid |
+| `composer install` | Exit 0 |
+| `composer check-platform-reqs` | Passed |
+| `./scripts/setup-test-database.sh` | Created/refreshed test DB, roles, migrations, grants |
+| `composer test` | 4 tests, 9 assertions passed |
+| `composer lint` | Passed |
+| `npm ci` | 96 packages installed |
+| `npm run build` | Passed; public CSS 20.78 kB, JS 0.00 kB, manifest emitted |
+| Intentional failing PHPUnit probe | Exit 1; temporary probe removed |
+
+Full local log: `/home/ubuntu/.cache/opencode/f01-06-local-ci-equivalent.log`.
+
+### Verification
+
+- The workflow is syntactically valid and action pins resolve.
+- The local equivalent of both CI jobs passes.
+- A deliberately failing test is detected with exit 1.
+- No CI job evidence exists until the billing/Actions blocker is cleared.
+- Temporary probe workflows were removed; only `.github/workflows/ci.yml` remains.
+
+### Remaining
+
+- **Blocked:** owner must resolve the GitHub Actions billing issue or enable Actions.
+- After billing is restored, re-run `.github/workflows/ci.yml` from `main`, inspect both jobs and the artifact, and verify a deliberately failing check in a disposable branch.
+- Do not start F01-07 or declare the Phase 01 gate complete until CI is green.
+- If billing looks correct but startup still fails, open a GitHub Support ticket.
+
+### Next AI
+
+Do not continue to F01-07 yet. Confirm with the owner that the GitHub Actions billing issue is resolved, then re-run the workflow and inspect the PHP and frontend jobs. Keep the local equivalent evidence in the handoff until real CI passes.

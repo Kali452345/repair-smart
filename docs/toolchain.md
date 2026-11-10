@@ -186,66 +186,31 @@ Laravel Herd for Windows bundles PHP, Composer, Node/nvm, and can manage Postgre
 
 ## Installation method: CI Linux
 
-The CI baseline is GitHub Actions on `ubuntu-24.04`. The exact tools are installed by the actions, not inherited from the runner image. F01-06 owns the workflow file; this is the intended shape.
+The implemented workflow is [.github/workflows/ci.yml](../.github/workflows/ci.yml). It runs on `ubuntu-24.04` with reviewed action commit pins:
 
-```yaml
-name: checks
-on: [push, pull_request]
+- `actions/checkout` v7.0.1
+- `shivammathur/setup-php` 2.40.0
+- `actions/setup-node` v7.1.0
+- `actions/cache` v6.1.0
+- `actions/upload-artifact` v7.0.2
 
-jobs:
-  checks:
-    runs-on: ubuntu-24.04
+The `php` job:
 
-    services:
-      postgres:
-        image: postgres:18.6
-        env:
-          POSTGRES_DB: repair_smart_test
-          POSTGRES_USER: repair_smart
-          POSTGRES_PASSWORD: synthetic-test-only
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U repair_smart -d repair_smart_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+- Starts the `postgres:18.6` service with synthetic CI-only credentials.
+- Installs PHP 8.4.27 with the required extensions and Composer 2.11.2.
+- Caches Composer downloads with `composer.lock` in the key.
+- Runs `composer validate --strict`, `composer install`, and `composer check-platform-reqs`.
+- Creates the isolated `repair_smart_test` database with the same migrator/runtime roles via `scripts/setup-test-database.sh`.
+- Runs `composer test` and `composer lint`.
 
-    steps:
-      - uses: actions/checkout@v7.0.1
+The `frontend` job:
 
-      - uses: shivammathur/setup-php@2.40.0
-        with:
-          php-version: '8.4.27'
-          extensions: curl, gd, intl, mbstring, pdo_pgsql, pgsql, xml, zip
-          tools: composer:2.11.2@sha256:dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028
-          coverage: none
+- Installs Node 24.22.2 and npm 11.19.1.
+- Caches npm using `package-lock.json`.
+- Runs `npm ci` and `npm run build`.
+- Uploads `public/build` as a short-retention artifact.
 
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version: '24.22.2'
-          cache: npm
-
-      - name: Verify toolchain versions
-        run: |
-          php -v
-          php -m
-          composer --version
-          node --version
-          npm --version
-
-      - name: Verify PostgreSQL service
-        run: |
-          php -r '$pdo = new PDO("pgsql:host=127.0.0.1;port=5432;dbname=repair_smart_test", "repair_smart", "synthetic-test-only"); $version = $pdo->query("show server_version")->fetchColumn(); echo "PostgreSQL {$version}\n"; if (!str_starts_with($version, "18.6")) { exit(1); }'
-```
-
-Notes:
-
-- `ubuntu-24.04` is selected for a stable GitHub-hosted runner. The setup actions, not the runner image, provide the pinned PHP and Node versions. `ubuntu-26.04` is also listed by `setup-php` 2.40.0 and can replace it after F01-06 verifies runner availability.
-- The PostgreSQL service credentials are synthetic CI-only values. F01-03 still creates separate migration and runtime roles; do not treat the service-container superuser as the application role.
-- The PostgreSQL server is pinned by the `postgres:18.6` service image and checked through `pdo_pgsql`. The runner's `psql` client version is not part of the application runtime; install `postgresql-client-18` from PGDG only if an exact client version is needed for operational checks.
-- Pin the actions to reviewed commit digests when the workflow is added in F01-06. Exact tag pins are recorded here so an update is deliberate.
-- Cache keys must include `composer.lock` and `package-lock.json` once those files exist.
+Current blocker (2026-11-10): GitHub Actions creates runs but every workflow, including a bare probe, ends in `startup_failure` with zero jobs before a runner is assigned. Actions are enabled for the repository, the GitHub Actions status page is operational, and `actionlint` accepts the workflow. The repository owner reports a GitHub billing issue. No CI job evidence is available until billing/Actions is restored. Local equivalents of both jobs pass. See [logs/errors.md](../logs/errors.md).
 
 ## Patch update watch
 

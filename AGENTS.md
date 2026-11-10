@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 is complete and the gate is closed. F01-01 through F01-05 are complete; Phase 01 continues with F01-06 continuous integration. See [logs/handoff.md](logs/handoff.md) for the exact current state.
+Phase 00 is complete and the gate is closed. F01-01 through F01-05 are complete. F01-06 CI is implemented but **blocked by a GitHub Actions billing issue** before any job starts. See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -318,19 +318,22 @@ Phase 00 is complete and the gate is closed. F01-01 through F01-05 are complete;
 - Separate migrator and runtime PostgreSQL roles are configured; runtime DML works and schema creation/alteration is denied.
 - The public landing, public Tailwind/Vite bundle, and `/up` liveness route load from the compiled build; no third-party font assets are used.
 - PHPUnit runs against the isolated `repair_smart_test` PostgreSQL database, Pint passes, and a database-down run fails instead of falling back to SQLite.
+- `.github/workflows/ci.yml` implements the PHP/PostgreSQL and frontend jobs with pinned actions and synthetic credentials; the full sequence passes locally.
 
 ### In Progress
 
-- F01-06 adds GitHub Actions for locked installs, PostgreSQL provisioning, migrations, application tests, build, and formatting, with synthetic CI credentials and dependency caching.
+- F01-06: owner must resolve the GitHub Actions billing blocker, then re-run `.github/workflows/ci.yml`, inspect both jobs and the artifact, and verify a deliberately failing check before F01-07.
 
 ### Not Yet Implemented
 
-- Shop onboarding, offline counter, live tracking, SMS delivery, and the application-specific domain features.
+- F01-07 clean checkout verification, shop onboarding, offline counter, live tracking, SMS delivery, and the application-specific domain features.
 
 ### Known Risks
 
+- GitHub Actions cannot start any workflow due to the account billing issue; CI evidence is unavailable until it is resolved.
+- The GitHub CLI token lacks the `workflow` scope and was exposed during troubleshooting; refresh/revoke it.
 - External API, framework, package, or platform behavior may change over time.
-- Windows and CI toolchain paths are documented but unverified in this environment.
+- Windows tooling is documented but unverified.
 - PHP 8.4 leaves active support on 2026-12-31; Node 24 is Maintenance LTS. Revisit before those support windows become a constraint.
 - Owner policy and external inputs remain open for SMS consent/retention, production hosting, SMS sender approval, incident ownership, and pilot participants. See [docs/launch-boundaries.md](docs/launch-boundaries.md) and [docs/external-inputs.md](docs/external-inputs.md).
 - The host `/tmp` quota is tight; use the home-cache temp paths in [docs/local-development.md](docs/local-development.md).

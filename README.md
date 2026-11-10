@@ -2,7 +2,7 @@
 
 Repair Smart helps electronics repair shops register devices, update repair status, and let customers follow progress through a web link and SMS. The counter app is designed for intermittent connectivity and small data transfers.
 
-The Laravel 13 application scaffold, repeatable local environment, two-role PostgreSQL connection, public Vite landing, and PostgreSQL test runner are in place. Follow [the handoff](logs/handoff.md) for the current task; the next implementation step is F01-06 in the phased plan. Local setup commands are in [Local development](docs/local-development.md).
+The Laravel 13 application scaffold, repeatable local environment, two-role PostgreSQL connection, public Vite landing, and PostgreSQL test runner are in place. The CI workflow is committed but GitHub Actions is currently blocked by the account billing issue. Follow [the handoff](logs/handoff.md) for the current task and blocker. Local setup commands are in [Local development](docs/local-development.md).
 
 - [Project brief and launch scope](PROJECT_BRIEF.md)
 - [Launch boundaries and pilot defaults](docs/launch-boundaries.md)
