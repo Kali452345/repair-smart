@@ -1447,3 +1447,65 @@ Added durable audit events for privileged actions, bounded request IDs for web r
 ### Next AI
 
 Start F03-01. Verify the current Filament 5 version and Laravel 13 installation steps against official documentation before installing. Create distinct platform and shop panels with separate routes, shared Laravel authentication, and panel access checks: platform admins only for the platform panel, enabled shop memberships for shop panels. Keep the counter bundle separate from Filament assets. Prove a platform admin can open platform settings, an owner can open only authorized shop panels, and direct wrong-panel URLs are denied.
+
+## 2026-11-10 F03-01 Install and isolate Filament panels
+
+### Worked on
+
+Installed Filament 5.11.2 and replaced the generated admin panel with separate platform and shop panels. Both panels use the existing Fortify session authentication, and the shop panel is tenant-aware and owner-only.
+
+### Changed
+
+- Installed `filament/filament` v5.11.2 with its panel, Livewire, and asset dependencies.
+- Removed the generated `/admin` panel.
+- Added `PlatformPanelProvider` at `/platform` and `ShopPanelProvider` at `/shop/{tenant:slug}`.
+- Added `PlatformSettings` and `ShopSettings` placeholder pages.
+- Added `EnsureShopPanelAccess` and registered it as persistent tenant middleware.
+- Added `AssignRequestId` and `EnsureUserIsEnabled` to both panel middleware stacks.
+- Made Filament authenticated and tenant middleware persistent for Livewire requests.
+- Implemented `FilamentUser` and `HasTenants` on `User`:
+  - Platform panel requires `is_platform_admin`.
+  - Shop panel requires at least one enabled owner membership.
+  - Tenants are enabled shops with an enabled owner membership.
+  - `canAccessTenant()` requires an owner access object.
+- Implemented `HasName` on `Shop` for the tenant menu.
+- Added `/shop/{shop:slug}/admin` as an authenticated redirect to the canonical Filament tenant URL `/shop/{shopSlug}`.
+- Updated the account page with platform and owner-shop panel links.
+- Kept Filament CSS, JavaScript, and fonts under their own ignored public paths; the public and counter Vite entries are unchanged.
+- Added ADR-021 and updated the architecture, local development, security, technical design, testing, toolchain, and README docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `composer require filament/filament:^5.11` | Installed Filament 5.11.2 |
+| `php artisan filament:install --panels` | Published Filament assets and generated the initial panel |
+| `composer test` | 65 tests, 384 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 43.89 kB, JS 0.00 kB |
+| `composer validate --strict` | Valid |
+| `composer audit` | No security advisories |
+| `php artisan config:cache` then `config:clear` | Passed |
+| `php artisan route:list` | Platform and shop panel routes registered; no Filament login/registration routes |
+
+### Verification
+
+- Platform admin opens `/platform` and `/platform/settings`.
+- Alpha owner opens `/shop/alpha-repairs` and the shop settings page.
+- Alpha owner cannot open Beta, and Beta owner cannot open Alpha.
+- Alpha owner cannot open the platform panel.
+- Platform admin without membership cannot open the shop panel.
+- Alpha Main-only front desk cannot open either administration panel.
+- Guests are redirected to the shared `/login`.
+- The account page links platform admins to platform settings and owners to their authorized shop panels; front desk sees no shop administration link.
+- `/shop/{slug}/admin` redirects to `/shop/{slug}`.
+- Filament assets are separate from the public/counter Vite bundles.
+
+### Remaining
+
+- F03-02 atomic shop provisioning is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F03-02. Add the platform-only provisioning action/page that creates the shop directory row, initial settings, first branch, and default status labels in one transaction. Validate the immutable slug and bind branch writes to the new shop with `TenantContext`. Add platform-only suspend and reactivate actions that retain all data. Audit provisioning and activation changes with `AuditLogger` inside the same transaction. Prove Alpha and Beta provision independently, a duplicate slug cannot create a partial shop, a forced rollback leaves nothing behind, and a suspended shop rejects new staff actions until reactivated.
