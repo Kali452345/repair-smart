@@ -1012,3 +1012,47 @@ The library is the maintained PHP port of Google's phone metadata and validates 
 - Devices need serial/IMEI fields or a separate customer-device history.
 - F04-03 adds intake validation and needs a request-level phone rule.
 - RLS policies need a customer-level grant beyond shop scope.
+
+## ADR-029 - Repairs, branch display numbers, and immutable status events
+
+### Decision
+
+Add tenant-owned `repairs` and `repair_status_events`:
+
+- Branches gain `next_display_number` (default 1) and `change_cursor` (default 0) for later allocation and delta work.
+- `repairs` stores shop, branch, customer, device, per-branch display number, status key, version, complaint/condition bounds, SMS preference, and recipient snapshot.
+- Display numbers are positive and unique per branch; the public/staff reference is derived as `RS-000001`.
+- A repair's branch, customer, device, and status use shop-matching composite foreign keys.
+- The device reference is `(shop_id, customer_id, device_id)`, so a device must belong to the selected customer.
+- Versions are positive integers and start at 1.
+- `repair_status_events` stores shop, branch, repair, repair version, from/to status, public label snapshot, actor, and server time. `(repair_id, repair_version)` is unique.
+- Both tables have forced shop RLS using the transaction-local `app.shop_id` policy.
+- A migration backfills missing default statuses for existing shops by setting the tenant context per shop and using `insertOrIgnore`.
+
+### Context
+
+F04-02 establishes the repair history shape before intake and transition actions exist. Status keys must resolve inside the same shop, devices must remain attached to the selected customer, and public labels must not be rewritten when an owner later edits a label. RLS must fail closed for repair data just like branches and settings.
+
+### Alternatives considered
+
+- Store a display reference string only. A per-branch integer is easier to allocate atomically and format consistently.
+- Reference statuses by a global sequence ID. Shop-scoped stable keys are the design contract and remain readable in events.
+- Trust application checks for device ownership. The composite `(shop, customer, device)` key makes mismatches a database error.
+- Put public labels only on the status dictionary. Historical events must retain the label that was public at acceptance.
+- Use mutable status-event rows. Events are history and should not be rewritten.
+- Skip RLS until the counter API exists. Repair data is the most sensitive tenant data and should fail closed now.
+- Seed statuses from application code on every boot. A one-time migration plus provisioning handles existing/new shops predictably.
+
+### Why this was selected
+
+The schema makes tenant and ownership boundaries structural, not conventional. Per-branch display numbers and branch counters prepare F04-04 without a second migration. Immutable events with label snapshots preserve the public timeline. RLS and composite keys extend the Phase 02 boundary to the repair domain.
+
+### Revisit when
+
+- F04-03 adds intake validation and forms.
+- F04-04 allocates display numbers under branch locks and needs concurrency tests.
+- F04-05 implements the transition graph and event writes.
+- F04-06 adds restricted lookup and branch-scoped search.
+- Owners need custom status transition editing or event correction.
+- Branch display references need a different format or prefix.
+- Repair retention/deletion rules are defined.

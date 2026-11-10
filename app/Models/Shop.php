@@ -64,6 +64,16 @@ class Shop extends Model implements HasName
         return $this->hasMany(Device::class);
     }
 
+    public function repairs(): HasMany
+    {
+        return $this->hasMany(Repair::class);
+    }
+
+    public function repairStatusEvents(): HasMany
+    {
+        return $this->hasMany(RepairStatusEvent::class);
+    }
+
     public function getFilamentName(): string
     {
         return $this->name;

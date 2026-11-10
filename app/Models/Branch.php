@@ -25,6 +25,8 @@ class Branch extends Model
     {
         return [
             'active' => 'boolean',
+            'next_display_number' => 'integer',
+            'change_cursor' => 'integer',
         ];
     }
 
@@ -36,5 +38,15 @@ class Branch extends Model
     public function membershipGrants(): HasMany
     {
         return $this->hasMany(MembershipBranchGrant::class);
+    }
+
+    public function repairs(): HasMany
+    {
+        return $this->hasMany(Repair::class);
+    }
+
+    public function statusEvents(): HasMany
+    {
+        return $this->hasMany(RepairStatusEvent::class);
     }
 }

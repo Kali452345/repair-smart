@@ -27,6 +27,7 @@ The application tests run against a dedicated PostgreSQL database, `repair_smart
 - `tests/Feature/BrandingTest.php` covers name/color revisions, PNG/JPEG/WebP derivatives, public digest serving, wrong-shop/wrong-digest/suspended denial, old-derivative cleanup, SVG/disguised/corrupt/oversized rejection, storage-failure preservation, and the owner settings page/action.
 - `tests/Feature/WorkflowSettingsTest.php` covers label/SMS updates, revision and audit, Alpha/Beta isolation, stable-key/full-dictionary validation, escaped script text, and the owner workflow page/save action.
 - `tests/Feature/CustomerDeviceTest.php` covers Ghana E.164 normalization, invalid phone rejection, shared phone values, device ownership/lock state, cross-shop device rejection, tenant RLS, and the database E.164 check.
+- `tests/Feature/RepairSchemaTest.php` covers display references and branch counters, duplicate branch display numbers, duplicate event versions, cross-shop repair references, device/customer ownership, and repair/event RLS.
 - The public landing and `/up` have feature coverage in `tests/Feature/ExampleTest.php`.
 
 Create or refresh the test database and run the checks:
