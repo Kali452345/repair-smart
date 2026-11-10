@@ -41,3 +41,17 @@ Thumbs.db
 /storage/*.key
 /database/*.sqlite*
 .phpunit.result.cache
+
+# Laravel skeleton additions
+.phpactor.json
+/.codex
+/.cursor/
+/.nova
+/.phpunit.cache
+/.zed
+/auth.json
+/public/fonts-manifest.dev.json
+/storage/pail
+_ide_helper.php
+Homestead.json
+Homestead.yaml

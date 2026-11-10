@@ -18,8 +18,8 @@ This document records the exact supported versions, sources, and installation me
 | PHP | 8.4.27 | Installed and verified 2026-11-10 |
 | PHP extensions | `ctype`, `curl`, `dom`, `fileinfo`, `filter`, `gd`, `hash`, `intl`, `mbstring`, `openssl`, `pdo_pgsql`, `pgsql`, `session`, `tokenizer`, `xml`, `xmlwriter`, `zip` | Verified 2026-11-10 |
 | Composer | 2.11.2 | Installed and verified 2026-11-10 |
-| Laravel framework | 13.40.0 | Dry-run resolution OK 2026-11-10; final lockfile pending F01-02 |
-| Laravel skeleton | 13.11.0 | Scaffold reference for F01-01 |
+| Laravel framework | 13.42.0 | Scaffolded and locked 2026-11-10; F01-02 verifies environment |
+| Laravel skeleton | 13.11.0 | Applied at F01-01 |
 | Filament | 5.11.2 | Dry-run resolution OK 2026-11-10; final lockfile pending F01-02 |
 | Node.js | 24.22.2 | Installed and verified 2026-11-10 |
 | npm | 11.19.1 | Installed with Node 24.22.2 and verified |
@@ -33,10 +33,14 @@ Exact framework, Filament, and npm package patches will be enforced by the commi
 
 TypeScript, Vitest, and Playwright are intentionally not pinned in F00-02. F07-01 establishes them with the counter entry and records their exact versions then.
 
+### Patch update log
+
+- **2026-11-10:** F01-01 generated the official `laravel/laravel` 13.11.0 skeleton. Its `laravel/framework: ^13.17` constraint resolved to **v13.42.0**, replacing the F00-02 pin of v13.40.0. This is a same-minor patch update; the skeleton lockfile and Composer install completed successfully. F01-02 still owns the final environment configuration and lockfile verification.
+
 ## Compatibility evidence
 
-- Laravel 13 supports PHP 8.3 through 8.5 and was released on 2026-03-17. PHP 8.4.27 is in the supported range. Laravel 13.40.0 requires `php ^8.3` and `composer-runtime-api ^2.2`; Composer 2.11.2 satisfies the runtime API constraint.
-- Filament 5.11.2 requires `php ^8.2`, `ext-intl`, and Illuminate `^11.28|^12.0|^13.0`. Laravel 13.40.0 satisfies the Illuminate constraint, and `intl` is in the required extension set.
+- Laravel 13 supports PHP 8.3 through 8.5 and was released on 2026-03-17. PHP 8.4.27 is in the supported range. Laravel 13.42.0 requires `php ^8.3` and `composer-runtime-api ^2.2`; Composer 2.11.2 satisfies the runtime API constraint.
+- Filament 5.11.2 requires `php ^8.2`, `ext-intl`, and Illuminate `^11.28|^12.0|^13.0`. Laravel 13.42.0 satisfies the Illuminate constraint, and `intl` is in the required extension set.
 - Filament 5 documentation requires Tailwind CSS 4.1 or newer. Tailwind CSS 4.3.5 satisfies that requirement.
 - Vite 8.3.7 declares Node engines `^20.19.0 || >=22.12.0`. Node 24.22.2 satisfies that range. `laravel-vite-plugin` 3.2.1 declares the same Node range and peer-depends on `vite ^8.0.0`. `@tailwindcss/vite` 4.3.5 peer-supports Vite 5.2 through 8.
 - Laravel supports PostgreSQL 10.0 and newer. PostgreSQL 18.6 is supported by PostgreSQL until 2030-11-14.
@@ -59,7 +63,7 @@ TypeScript, Vitest, and Playwright are intentionally not pinned in F00-02. F07-0
 | `pg_isready -h 127.0.0.1 -p 5432` | `accepting connections` |
 | Local database connection | `repair_smart_local` / `repair_smart_local` / `18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)` |
 | PHP PDO connection | Succeeded against the local PostgreSQL 18.6 database |
-| Composer resolution dry run | Exit 0; locked `laravel/framework` v13.40.0 and `filament/filament` v5.11.2 |
+| Composer install from scaffold lockfile | Exit 0; installed `laravel/framework` v13.42.0; platform checks passed |
 | npm resolution check | Exit 0; locked Vite 8.3.7, `laravel-vite-plugin` 3.2.1, Tailwind CSS 4.3.5, `@tailwindcss/vite` 4.3.5 |
 
 The extension assertion used:
@@ -252,7 +256,7 @@ All sources were accessed on **2026-11-10**.
 | [Laravel 13 release notes and support policy](https://laravel.com/framework/docs/releases) | Laravel 13 PHP range, support dates, release date |
 | [Laravel 13 installation](https://laravel.com/framework/docs/installation) | Local install guidance, Herd Windows and PHP/Composer/Node roles |
 | [Laravel 13 database support](https://laravel.com/framework/docs/database#introduction) | PostgreSQL 10.0+ support statement |
-| [laravel/framework v13.40.0](https://github.com/laravel/framework/releases/tag/v13.40.0) | Framework patch and release date |
+| [laravel/framework v13.42.0](https://github.com/laravel/framework/releases/tag/v13.42.0) | Framework patch and release date |
 | [laravel/laravel v13.11.0](https://github.com/laravel/laravel/releases/tag/v13.11.0) | Skeleton patch, release date |
 | [laravel/laravel 13.x composer.json](https://github.com/laravel/laravel/blob/13.x/composer.json) | PHP and framework constraints, default Vite/Tailwind ranges |
 | [Filament 5 installation](https://filamentphp.com/docs/5.x/introduction/installation) | PHP, Laravel, and Tailwind minimums |

@@ -599,3 +599,69 @@ The Phase 00 gate is closed. Staging and launch external inputs remain pending a
 ### Next AI
 
 Start F01-01. Generate the official Laravel 13 skeleton into a temporary directory, review its tree, then merge the application files into the existing repository without overwriting `AGENTS.md`, `CLAUDE.md`, `PROJECT_BRIEF.md`, the docs, logs, Git history, or ignore rules. Keep the Phase 00 gate evidence intact and follow the F01 phase checks.
+
+## 2026-11-10 F01-01 Scaffold Laravel safely
+
+### Worked on
+
+Completed F01-01 only. Generated the official Laravel 13 skeleton into a temporary directory, reviewed its tree, merged the application files, and preserved the existing project docs, logs, Git history, and ignore rules. The Laravel CLI runs and Composer platform requirements pass.
+
+### Changed
+
+- Added the Laravel 13 application scaffold: `app/`, `bootstrap/`, `config/`, `database/`, `public/`, `resources/`, `routes/`, `storage/`, `tests/`, `artisan`, `composer.json`, `composer.lock`, `package.json`, `phpunit.xml`, and `vite.config.js`.
+- Added `.editorconfig`, `.env.example`, `.gitattributes`, and `.npmrc` from the official skeleton.
+- Merged the skeleton's Laravel-specific ignore rules into the existing `.gitignore` without removing the project rules.
+- Preserved `AGENTS.md`, `CLAUDE.md`, `PROJECT_BRIEF.md`, `README.md`, `docs/`, `logs/`, and Git history. The skeleton's own `AGENTS.md`, `CLAUDE.md`, and `README.md` were intentionally not copied.
+- Updated `docs/toolchain.md` and ADR-007 with the Laravel v13.42.0 patch update.
+- Updated `README.md`, `AGENTS.md`, `docs/local-development.md`, `docs/launch-boundaries.md`, `docs/verification-and-release.md`, `logs/progress.md`, and `logs/handoff.md` for the scaffold checkpoint and F01-02 next task.
+- Installed Composer dependencies from the scaffold lockfile and verified the Laravel CLI.
+
+### Scaffold resolution
+
+- Official skeleton: `laravel/laravel` v13.11.0.
+- Resolved framework: `laravel/framework` **v13.42.0**.
+- The F00-02 pin was v13.40.0. The new patch is a same-minor update released 2026-11-10; the scaffold lockfile and Composer install succeeded. The patch update is recorded in `docs/toolchain.md` and ADR-007.
+- `composer.lock` was copied from the temporary scaffold and is part of the application baseline.
+- No `.env` file or SQLite database was created in the repository. Environment and PostgreSQL configuration remain F01-02 work.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `composer create-project laravel/laravel:13.11.0 <temp> --prefer-dist --no-scripts` | Exit 0; 110 packages installed in the temporary scaffold |
+| `composer show laravel/framework` in the temp scaffold | `v13.42.0`, released 2026-11-10 |
+| `php artisan --version` in the temp scaffold | `Laravel Framework 13.42.0` |
+| `rsync` merge from the temporary scaffold | Application files copied; skeleton `AGENTS.md`, `CLAUDE.md`, `README.md`, `.env`, and `vendor` excluded |
+| `composer install --no-interaction --prefer-dist` in the repository | Exit 0; package discovery completed |
+| `php artisan --version` in the repository | `Laravel Framework 13.42.0` |
+| `php artisan route:list --except-vendor` | One route: `GET|HEAD /` |
+| `composer check-platform-reqs` | All platform requirements successful on PHP 8.4.27 |
+| `composer validate --strict` | `./composer.json is valid` |
+| `git diff -- README.md AGENTS.md CLAUDE.md PROJECT_BRIEF.md docs logs` | No starter docs, logs, or agent instructions overwritten by the merge |
+
+### Verification
+
+- The Laravel CLI runs from the repository.
+- The scaffold includes the official Blade/Tailwind/Vite stack and no second frontend framework.
+- `vendor/` is ignored by Git; no `.env` or SQLite database was added.
+- Existing project files and Git history remain intact.
+- The `.gitignore` retains the existing dependency, build, environment, editor, and Laravel runtime rules and adds the skeleton's missing Laravel/editor rules.
+- No application tests were run yet; F01-05 establishes the PostgreSQL test runner.
+
+### Scaffold defaults to replace in later tasks
+
+- F01-02 replaces the skeleton SQLite `.env.example` and `phpunit.xml` database settings with PostgreSQL configuration and generates the environment/lockfile baseline.
+- F01-03 creates separate migration and runtime PostgreSQL roles.
+- F01-04 replaces the default Laravel welcome page with the minimal public landing and must remove the skeleton's Bunny font plugin and third-party font directive so public assets remain local-only.
+- F01-05 establishes PHPUnit and Pint against PostgreSQL.
+- F01-06 adds CI.
+
+### Remaining
+
+- **F01-02 Configure repeatable environments** is next.
+- F01-02 must add safe PostgreSQL, app URL, queue, mail, and private storage environment values; pin the PHP platform; generate/verify the Composer and npm lockfiles; and document application key generation.
+- No app-specific feature code has been added.
+
+### Next AI
+
+Start F01-02. Read the current environment scaffold and `docs/toolchain.md`. Configure `.env.example` for PostgreSQL and local services, set the Composer platform PHP baseline, generate and inspect the npm lockfile, and document the local setup and key generation. Do not start the tenant/database role split until F01-03.

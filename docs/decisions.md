@@ -57,6 +57,8 @@ Use the [technical design](technical-design.md) for launch contracts and the [ph
 
 Pin the Phase 00 toolchain to PHP 8.4.27, Composer 2.11.2, Laravel framework 13.40.0 with the 13.11.0 skeleton, Filament 5.11.2, Node.js 24.22.2 with npm 11.19.1, PostgreSQL 18.6, Vite 8.3.7, `laravel-vite-plugin` 3.2.1, Tailwind CSS 4.3.5, and `@tailwindcss/vite` 4.3.5. Exact framework and npm patches will be enforced through the committed lockfiles at F01-02.
 
+Patch update 2026-11-10: F01-01 generated the official skeleton and resolved Laravel framework v13.42.0 instead of v13.40.0. This is a same-minor patch update; the scaffold lockfile and Composer install completed successfully. See the patch update log in [Toolchain baseline](toolchain.md#patch-update-log).
+
 Use Ubuntu 26.04 as the canonical local verification host and Ubuntu 24.04 GitHub Actions for CI, with the setup actions installing the exact pins. Document the Windows 11 installation path for the owner, but do not treat it as verified until the owner runs the same checks on a Windows host.
 
 The exact matrix, sources, installation commands, and unresolved runtime checks are recorded in [Toolchain baseline](toolchain.md).

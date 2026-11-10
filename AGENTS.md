@@ -305,22 +305,22 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 Project setup decisions are complete and the gate is closed. F00-01 through F00-06 are complete; Phase 01 starts at F01-01 Scaffold Laravel safely. See [logs/handoff.md](logs/handoff.md) for the exact current state.
+Phase 00 is complete and the gate is closed. F01-01 is complete; Phase 01 continues with F01-02 Configure repeatable environments. See [logs/handoff.md](logs/handoff.md) for the exact current state.
 
 ### Working Features
 
 - Project memory structure and AI operating instructions exist.
 - The launch brief, technical design, phased plan, decisions, launch boundaries, fixture inventory, external-input register, verification ownership, reporting templates, pinned toolchain baseline, and local development setup exist.
 - PHP 8.4.27, Composer 2.11.2, Node 24.22.2/npm 11.19.1, and PostgreSQL 18.6 are installed and verified locally.
-- No Laravel scaffold exists yet.
+- The Laravel 13.42.0 scaffold is installed and the Laravel CLI runs.
 
 ### In Progress
 
-- F01-01 scaffolds the official Laravel skeleton into a temporary directory, reviews its tree, and merges application files without overwriting the starter docs, Git history, or ignore rules.
+- F01-02 configures repeatable PostgreSQL, queue, mail, storage, and application-key environments and generates/checks the Composer and npm lockfiles.
 
 ### Not Yet Implemented
 
-- Laravel application, shop onboarding, offline counter, live tracking, and SMS delivery.
+- Shop onboarding, offline counter, live tracking, SMS delivery, and the application-specific domain features.
 
 ### Known Risks
 
