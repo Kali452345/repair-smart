@@ -2121,3 +2121,59 @@ Added historical-label, failed-history rollback, end-to-end server cycle, cross-
 ### Next AI
 
 Start F05-01. Read the counter API contract in the technical design and the Phase 05 tasks. Add session-backed JSON routes for lookup, intake, and status change with request hashing/replay protection and explicit conflict responses. Reuse `IntakeValidator`, `CreateRepair`, `ChangeRepairStatus`, and `RepairLookup`; do not duplicate business rules in controllers. Map `RepairVersionConflictException` to a 409 body with the current version/status. Prove same-origin session auth, actor branch checks, idempotent replay, version conflicts, and redacted request logging.
+
+## 2026-11-10 F05-01 Register session-backed JSON routes
+
+### Worked on
+
+Registered the versioned counter JSON route group behind session auth, CSRF, same-origin verification, explicit JSON media types, request IDs, private no-store headers, and an 8 KiB command-body limit. Added the documented JSON error envelope and a minimal private session identity route.
+
+### Changed
+
+- Added `routes/counter.php` under `/api/counter/v1` with names `counter.session` and `counter.commands`.
+- Added the `counter` middleware group:
+  - `AssignRequestId`
+  - `CounterResponseHeaders`
+  - `ForceCounterJson`
+  - `VerifyCounterOrigin`
+  - `web` (session and CSRF)
+  - `auth`
+- Updated `AssignRequestId` to reuse an existing request attribute so the counter and web groups share one ID.
+- Added `CounterResponseHeaders` for `private, no-store`, `Pragma: no-cache`, and `nosniff`.
+- Added `ForceCounterJson` requiring JSON acceptance, JSON content type on unsafe methods, and a maximum 8 KiB body.
+- Added `VerifyCounterOrigin` comparing `Origin`/`Referer` to the trusted `app.url` origin, rejecting cross-site/same-site `Sec-Fetch-Site`, and requiring an origin on unsafe methods.
+- Added `CounterApiError` and counter exception rendering for `401 UNAUTHENTICATED`, `419 CSRF_EXPIRED`, `403 FORBIDDEN`, `422 VALIDATION_FAILED`, `404 NOT_FOUND`, `429 RATE_LIMITED`, and generic server failures.
+- Added `CounterSessionController` returning only the authenticated user ID and current CSRF token.
+- Added `CounterCommandController` as an explicit `501 NOT_IMPLEMENTED` placeholder until F05-03 through F05-05 add receipts and command handling.
+- Added `tests/Feature/CounterApiMiddlewareTest.php`.
+- Recorded ADR-034 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan route:list` | `GET /api/counter/v1/session` and `POST /api/counter/v1/commands` registered |
+| `php artisan test --filter=CounterApiMiddlewareTest` | 7 tests, 38 assertions passed |
+| `composer test` | 164 tests, 1048 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
+| `php artisan config:cache` then `config:clear` | Passed |
+
+### Verification
+
+- Missing JSON acceptance returns `406 NOT_ACCEPTABLE` with the documented error envelope and private headers.
+- Anonymous and flushed/expired sessions return `401 UNAUTHENTICATED`.
+- Cross-site `Origin` and `Sec-Fetch-Site` values return `403 CROSS_ORIGIN_REQUEST`.
+- Unsafe requests without an origin/referer are rejected; non-JSON content types return `415`.
+- A 9,000-byte command body returns `413 PAYLOAD_TOO_LARGE`.
+- Authenticated same-origin `GET /session` returns the user ID and CSRF token; a same-origin command reaches the placeholder controller and returns `501 NOT_IMPLEMENTED`.
+- `X-Request-ID` is preserved on success and middleware errors; counter responses carry `private, no-store`, `Pragma: no-cache`, and `nosniff`.
+
+### Remaining
+
+- F05-02 session and scope discovery is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F05-02. Extend `GET /session` to return the authenticated user identity, current CSRF token, and authorized active shops/branches. Use `ShopAccessResolver` so Main-only users see only Main, multi-shop users see both memberships, and platform-admin status adds no shop access. Keep the payload private and deterministic for branch selection. Update `CounterApiMiddlewareTest` or add a focused session/scope test. Do not add receipts or command handling yet.

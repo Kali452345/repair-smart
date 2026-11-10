@@ -15,7 +15,8 @@ class AssignRequestId
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $requestId = $this->requestId($request);
+        $existing = $request->attributes->get('request_id');
+        $requestId = is_string($existing) ? $existing : $this->requestId($request);
 
         $request->attributes->set('request_id', $requestId);
         Context::add('request_id', $requestId);

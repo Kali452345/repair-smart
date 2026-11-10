@@ -1249,3 +1249,57 @@ The service centralizes branch authorization and bounded projections, so HTTP an
 - Customers need a branch-independent directory or explicit ownership.
 - Search needs ranking, pagination, or full-text indexes.
 - Throttling and query redaction are added at the API boundary.
+
+## ADR-034 - Guarded versioned counter API route group
+
+### Decision
+
+Register the counter API only under `/api/counter/v1` through the `counter` middleware group:
+
+```php
+AssignRequestId,
+CounterResponseHeaders,
+ForceCounterJson,
+VerifyCounterOrigin,
+'web',
+'auth'
+```
+
+- `AssignRequestId` reuses an existing request attribute so the counter group and the web group share one ID; it returns the ID in the response and shares it through the scoped log context.
+- `CounterResponseHeaders` sets `Cache-Control: private, no-store`, `Pragma: no-cache`, and `X-Content-Type-Options: nosniff` on every controller response. Exception responses for counter paths receive the same private headers from the exception responder.
+- `ForceCounterJson` requires an `application/json` or `application/*+json` `Accept` header, requires a JSON `Content-Type` on unsafe methods, and rejects command bodies over 8 KiB with `413 PAYLOAD_TOO_LARGE`.
+- `VerifyCounterOrigin` compares `Origin`, then `Referer`, against the trusted `app.url` origin. It rejects `Sec-Fetch-Site: cross-site` and `same-site`, and requires an origin or referer on unsafe methods.
+- `web` supplies the session and CSRF middleware. `auth` requires an authenticated staff session.
+- Counter exception responses use the documented envelope `{ "error": { "code", "message", "fields" }, "request_id" }` for authentication, CSRF, authorization, validation, not-found, throttling, and generic failures.
+
+F05-01 registers only the private session identity route and a command placeholder that returns `501 NOT_IMPLEMENTED`. F05-02 adds shop/branch scope discovery, and F05-03 through F05-05 add receipts and command handling. The session route returns only the authenticated user ID and current CSRF token; no tenant data is exposed yet.
+
+### Context
+
+The offline counter will replay queued commands and must never receive browser HTML, cached authenticated data, or an ambiguous cross-site success. F05-01 establishes those transport rules before operational payloads exist. The contract requires CSRF-protected session auth, explicit JSON acceptance, same-origin requests, private no-store responses, request IDs, bounded bodies, and a stable error envelope. The command endpoint has no receipt logic yet, so it must fail explicitly rather than accept data it cannot process safely.
+
+### Alternatives considered
+
+- Put counter routes in `routes/web.php` with the normal web group. This mixes HTML and JSON behavior and makes cache/auth mistakes easier.
+- Use token authentication instead of the session. The offline counter explicitly uses the staff session and CSRF contract.
+- Skip the same-origin check and rely on CSRF only. CSRF protects unsafe requests but does not enforce the counter's trusted-origin policy or support readable cross-site failures.
+- Accept any `Accept` header and rely on Laravel negotiation. The counter needs deterministic JSON failures even for malformed clients.
+- Apply `no-store` only in controllers. Middleware and exception paths can bypass it.
+- Allow large command bodies and validate later. An unbounded body wastes memory before validation and violates the 8 KiB contract.
+- Implement receipts and commands now. F05-03 through F05-05 own the receipt table, canonical digest, replay semantics, and domain wiring.
+- Return tenant scope from `/session` immediately. F05-02 owns the scope authorization and deterministic branch selection.
+
+### Why this was selected
+
+The middleware group makes transport safety a single boundary that later endpoints inherit. Request IDs are unified across the counter and web groups, error responses are bounded JSON with no stack traces, and the placeholder command route prevents accidental acceptance before idempotent receipts exist. The minimal session route proves the full middleware chain with real authorization without pre-empting F05-02's scope contract.
+
+### Revisit when
+
+- F05-02 adds authorized shop/branch discovery and may extend the session payload.
+- F05-03 adds operation receipts and command digests.
+- F05-04/F05-05 replace the command placeholder and add conflict envelopes.
+- F05-06 adds cursors, a change feed, and bootstrap snapshots.
+- F05-07 adds detail/lookup/config routes and query-string redaction.
+- F05-08 exercises the full HTTP contract including lost responses.
+- The counter runs on a different trusted origin or reverse proxy and needs an explicit allowed-origin list.
+- Command bodies need a different limit or streaming upload.

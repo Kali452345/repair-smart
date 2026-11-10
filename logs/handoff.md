@@ -2,22 +2,22 @@
 
 ## Current phase
 
-**Phase 00 through Phase 04 are complete.** Phase 04 closed with a full server-side intake/transition/lookup cycle, historical label snapshots, rollback consistency, and branch-lock serialization. **Next task: F05-01 Register session-backed JSON routes.**
+**Phase 00 through Phase 04 are complete. F05-01 is complete.** The `/api/counter/v1` group is registered behind session/CSRF auth, explicit JSON, same-origin verification, request IDs, private no-store responses, and an 8 KiB body limit. **Next task: F05-02 Add session and scope discovery.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F05-01 in the [phased plan](../docs/phased-implementation-plan.md#f05-01-register-session-backed-json-routes).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F05-02 in the [phased plan](../docs/phased-implementation-plan.md#f05-02-add-session-and-scope-discovery).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [ADR-033](../docs/decisions.md#adr-033---branch-scoped-operational-lookup) and the Phase 04 gate in [Verification and release ownership](../docs/verification-and-release.md#phase-04-gate).
-4. Inspect `app/Repairs/`, `app/Tenancy/`, `config/session.php`, `bootstrap/app.php`, and `routes/web.php` before adding API routes.
+3. Read [ADR-034](../docs/decisions.md#adr-034---guarded-versioned-counter-api-route-group) and the Phase 04 gate in [Verification and release ownership](../docs/verification-and-release.md#phase-04-gate).
+4. Inspect `routes/counter.php`, `app/Http/Controllers/Counter/`, `app/Tenancy/ShopAccessResolver.php`, `bootstrap/app.php`, and `tests/Feature/CounterApiMiddlewareTest.php`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `f4bc4e5` (`Add branch-scoped repair and customer lookup`) plus the F04-07 tests/logging commit after it
+- HEAD: `a411a05` (`Verify repair atomicity, history, and branch locking`) plus the F05-01 commit after it
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean at the Phase 04 checkpoint after commit/push.
 
@@ -36,13 +36,15 @@ Added:
 - `RepairStatusTransitions` and `ChangeRepairStatus` with branch/repair locks, expected-version conflict, single increment, label snapshot, event, and audit.
 - `RepairLookup` with owner/owner-branch customer search, capped repair projections, normalized phone search, and cross-scope denial.
 - `RepairAtomicityTest` and `RepairConcurrencyTest` for history snapshots, failed writes, end-to-end scope, and branch-lock serialization.
+- `/api/counter/v1` session and command routes with the `counter` middleware group, private headers, JSON-only errors, and a temporary `501` command placeholder.
 
 Verification:
 
 | Command | Result |
 |---|---|
 | `php artisan test --filter='RepairAtomicityTest\|RepairConcurrencyTest'` | 4 tests, 22 assertions passed |
-| `composer test` | 157 tests, 1010 assertions passed |
+| `php artisan test --filter=CounterApiMiddlewareTest` | 7 tests, 38 assertions passed |
+| `composer test` | 164 tests, 1048 assertions passed |
 | `composer lint` | Passed |
 | `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
 | `php artisan migrate --database=pgsql_migration` | Nothing to migrate |
@@ -58,16 +60,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F05-01 requirements
+## F05-02 requirements
 
-- Add a versioned counter route group behind web auth and CSRF.
-- Enforce JSON media types, same-origin requests, request body limits, request IDs, and private `no-store` responses.
-- Prove anonymous, expired-session, cross-site, and malformed requests fail with documented JSON.
-- Prove valid same-origin requests reach authorized controllers.
-- Keep controllers thin; reuse `IntakeValidator`, `CreateRepair`, `ChangeRepairStatus`, and `RepairLookup`.
-- Do not build counters/offline storage yet; F05-02 through F05-08 extend this API.
-
-Read the counter API contract first for exact paths, envelopes, headers, and error codes. Do not duplicate business rules in controllers or trust browser-supplied shop/branch IDs as proof of access.
+- Extend `GET /session` to return the authenticated user identity, current CSRF token, and authorized active shops/branches.
+- Use `ShopAccessResolver`; do not duplicate membership or branch-grant checks.
+- Main-only front desk must see only Main; the multi-shop desk must see both shops; a platform admin without membership must see no shop access.
+- Keep the response private and deterministic for branch selection.
+- Add or extend a focused session/scope test.
+- Do not add receipts, deltas, or command handling yet.
 
 ## Deferred CI gate
 
@@ -89,10 +89,11 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - Filament platform/shop panels, provisioning/lifecycle, owner invitations, staff grants, branch lifecycle, branding/logos, and workflow/SMS settings.
 - Independent two-shop onboarding verification.
 - Customers/devices, Ghana E.164 normalization, repairs, immutable events, validated atomic intake, versioned transitions, branch-scoped lookup, and Phase 04 verification.
+- The `/api/counter/v1` route group with session/CSRF auth, JSON/origin/body guards, request IDs, private no-store headers, bounded errors, and a minimal session route.
 
 ## In progress
 
-- F05-01 session-backed counter JSON routes.
+- F05-02 private session and authorized shop/branch scope discovery.
 
 ## Broken or risky areas
 
@@ -100,12 +101,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - The GitHub CLI OAuth token was printed during troubleshooting and lacks the `workflow` scope. Refresh or revoke it before further privileged use. Temporary deploy keys were used for workflow-file pushes and removed.
 - `audit_events` is not RLS-protected yet because it includes platform events with no shop and a platform context is not implemented. Scope audit reads explicitly when adding platform views.
 - Log redaction is key/pattern based. Do not place free-form customer names, complaint text, or other PII in log messages or audit summaries. The counter API must not log search terms or request bodies.
-- Request ID middleware is on the web group and panel middleware, but not yet on any API group. F05-01 should add it there.
+- Request ID middleware is now shared by the web/panel middleware and the `/api/counter/v1` group. Future route groups must add it explicitly.
 - The directory tables (`shops`, `shop_memberships`, `membership_branch_grants`, `shop_invitations`, `shop_invitation_branches`) are intentionally outside RLS. Access must use explicit user, shop, active-state, and grant predicates.
 - Repairs/events/customers/devices/settings/statuses/branches have forced RLS; all reads/writes need `TenantContext`.
 - Owner-panel requests run inside a request-length tenant transaction. Keep an eye on long-running Livewire pages and future uploads.
 - `CreateRepair` locks the branch row; `ChangeRepairStatus` locks branch then repair. Keep that order for new write paths to avoid deadlocks.
 - `RepairLookup` returns at most 20 rows and requires 2-100 character terms; keep the API aligned.
+- The counter command route is an explicit `501 NOT_IMPLEMENTED` placeholder until F05-03 through F05-05 add receipts and command handling.
+- Counter exception responses use the shared error envelope; keep new domain errors mapped to bounded JSON.
 - Front-desk customer search is limited to customers with history in the requested branch; existing-customer selection has the same rule.
 - Branch grants to deactivated branches remain rows but are ignored by access resolution; do not delete them.
 - Public logo files are content-digested and cached immutably. Replacing a logo deletes the old derivative after commit.
@@ -123,14 +126,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: completed Phase 04 with customers/devices, Ghana phone normalization, repairs and immutable events, atomic intake, versioned transitions, branch-scoped lookup, and atomicity/history/concurrency tests.
+2026-11-10: registered the guarded `/api/counter/v1` route group with JSON/same-origin/body-limit/request-ID/private-cache middleware, bounded error envelopes, a minimal session route, and a command placeholder.
 
 ## Last test
 
-- `composer test`: 157 tests, 1010 assertions passed.
+- `composer test`: 164 tests, 1048 assertions passed.
 - `composer lint`: passed.
 - `npm run build`: passed.
-- F04-07 focused suite: 4 tests, 22 assertions passed.
+- F05-01 focused suite: 7 tests, 38 assertions passed.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -141,29 +144,33 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Read the counter API contract and register the versioned route group with auth, CSRF, JSON, same-origin, body-limit, request-ID, and no-store middleware.
-2. Add tests for anonymous, expired, cross-site, malformed, and valid same-origin requests.
-3. Reuse the Phase 04 services; map `RepairVersionConflictException` and validation failures to documented JSON later in F05.
+1. Extend the private session payload with authorized active shops and branches using `ShopAccessResolver`.
+2. Prove Main-only, multi-shop, and platform-admin-no-membership scope.
+3. Keep the response private and deterministic; do not add tenant data beyond the authorized scope.
 4. Run `composer test`, `composer lint`, and `npm run build`; record results.
-5. Continue with F05-02 session/scope discovery.
+5. Continue with F05-03 immutable operation receipts.
 
 ## Files most relevant to the next action
 
 - `docs/technical-design.md` section 7
+- `routes/counter.php`
+- `app/Http/Controllers/Counter/CounterSessionController.php`
+- `app/Tenancy/ShopAccessResolver.php`, `ShopAccess.php`
 - `bootstrap/app.php`
-- `routes/web.php`
-- `config/session.php`
+- `tests/Feature/CounterApiMiddlewareTest.php`
 - `app/Repairs/IntakeValidator.php`, `CreateRepair.php`, `ChangeRepairStatus.php`, `RepairLookup.php`
 - `app/Tenancy/TenantContext.php`, `ShopAccessResolver.php`
 - `app/Http/Middleware/AssignRequestId.php`
 - `tests/Support/TenantFixtures.php`
-- `tests/Feature/RepairLookupTest.php`, `RepairIntakeTest.php`, `RepairStatusTransitionTest.php`
-- `docs/decisions.md` ADR-016, ADR-020, ADR-031, ADR-032, ADR-033
+- `tests/Feature/CounterApiMiddlewareTest.php`, `ShopAccessTest.php`, `TenantFixtureTest.php`
+- `docs/decisions.md` ADR-016, ADR-018, ADR-020, ADR-034
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
-- Phase 04 commit chain: `762350d`, `ca1a8b0`, `52a8cba`, `69504a6`, `fa89e44`, `f4bc4e5`, plus F04-07 tests/logging
+- F05-01 counter API guard rails commit (after `a411a05`)
+- `a411a05` Phase 04 atomicity/history/concurrency verification
+- Phase 04 commit chain: `762350d`, `ca1a8b0`, `52a8cba`, `69504a6`, `fa89e44`, `f4bc4e5`
 - `bb59b69` Phase 03 onboarding evidence and gate
 - `e0494f8` Phase 03 independent onboarding verification
 - `4de898e` F03-07 owner workflow labels and SMS preference

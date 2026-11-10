@@ -136,6 +136,8 @@ F04-05 adds the canonical status graph and `ChangeRepairStatus`. It locks the br
 
 F04-06 adds `RepairLookup` for owner and branch-scoped staff search with capped, limited projections and explicit ambiguous-phone results. Intake validation now requires an actor with branch access and limits front-desk existing-customer selection to customers with history in that branch.
 
+F05-01 registers `/api/counter/v1` behind the `counter` middleware group: request ID, private no-store headers, explicit JSON acceptance, 8 KiB command limit, same-origin verification, web session/CSRF, and auth. Counter exceptions use the bounded JSON error envelope. Only `/session` (identity and CSRF token) and a `501` command placeholder exist at this checkpoint; F05-02 onward adds scope, receipts, commands, deltas, and detail routes.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

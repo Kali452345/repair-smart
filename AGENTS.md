@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 04 are complete. Phase 04 delivered tenant customers/devices, Ghana E.164 phone normalization, repairs with per-branch display numbers, immutable status events, validated atomic intake, version-checked transitions, branch-scoped lookup, and atomicity/history/concurrency verification. Phase 05 starts at F05-01 session-backed counter JSON routes. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 04 are complete. F05-01 is complete: the `/api/counter/v1` route group is behind session/CSRF auth, explicit JSON, same-origin, request-ID, private no-store, and 8 KiB body guards. Phase 05 continues at F05-02 session and scope discovery. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -337,14 +337,15 @@ Phase 00 through Phase 04 are complete. Phase 04 delivered tenant customers/devi
 - Intake validation and `CreateRepair` enforce actor branch access, explicit new/existing selection, SMS recipient rules, and branch-locked atomic persistence.
 - `ChangeRepairStatus` implements the canonical transition graph with version conflicts, branch/repair locks, label snapshots, and audit.
 - `RepairLookup` provides owner/owner-branch customer search and capped repair projections; all cross-scope paths are denied. Phase 04 gate passes.
+- `/api/counter/v1` is a versioned JSON boundary with request IDs, private no-store responses, explicit JSON acceptance, same-origin checks, an 8 KiB body cap, session/CSRF auth, and bounded error envelopes.
 
 ### In Progress
 
-- F05-01: session-backed counter JSON routes for lookup, intake, and status change with replay protection and conflict responses.
+- F05-02: private session and authorized shop/branch scope discovery.
 
 ### Not Yet Implemented
 
-- Counter API/receipts, offline counter, live tracking, SMS delivery, and production launch gates.
+- Counter command receipts, deltas/detail routes, offline counter, live tracking, SMS delivery, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks
