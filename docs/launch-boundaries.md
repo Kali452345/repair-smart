@@ -138,7 +138,7 @@ Measurement separates encoded application bodies from HTTP headers, TLS, initial
 
 ## Owner inputs before production
 
-These are the real policy, commercial, and operational inputs that cannot be derived from the repository. Build work continues on the documented defaults; each input must be resolved before its dependent gate.
+These are the real policy, commercial, and operational inputs that cannot be derived from the repository. Build work continues on the documented defaults; each input must be resolved before its dependent gate. The operational register with IDs, environments, storage references, and evidence is [External inputs](external-inputs.md).
 
 | Input | Type | Current default | Needed by |
 |---|---|---|---|
@@ -182,6 +182,6 @@ The owner does not need to approve the internal engineering budgets and protocol
 
 ## Next boundary work
 
-- F00-05 defines the fictional Alpha/Beta fixture identities and the remaining external input inventory.
+- F00-05 is complete: [Staging fixtures](fixtures.md) defines the Alpha/Beta identities and negative scenarios, and [External inputs](external-inputs.md) tracks the real launch inputs.
 - F00-06 freezes verification and release ownership.
 - Any owner change to the above scope updates this document and [docs/decisions.md](decisions.md) before implementation.

@@ -2,29 +2,36 @@
 
 ## Current phase
 
-Phase 00 Project setup decisions. **F00-01 through F00-04 are complete.** The next task is **F00-05 Define staging inputs and fixture identities**. Planning and local prerequisites are complete; application scaffolding starts at F01-01 after the Phase 00 gate closes with F00-06.
+Phase 00 Project setup decisions. **F00-01 through F00-05 are complete.** The next task is **F00-06 Freeze verification and release ownership**. The Phase 00 gate closes after F00-06; application scaffolding starts at F01-01.
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and task F00-05 in the [phased plan](../docs/phased-implementation-plan.md#f00-05-define-staging-inputs-and-fixture-identities).
-2. Read [Launch boundaries](../docs/launch-boundaries.md), the [Data model](../docs/technical-design.md#5-data-model-and-constraints) section, and [ADR-005](../docs/decisions.md#adr-005-pilot).
-3. F00-05 is a fixture and external-input planning task. Use only fictional shops, users, customers, devices, and secrets.
-4. Do not scaffold Laravel or add application code yet. F00-06 closes the Phase 00 gate before F01-01.
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and task F00-06 in the [phased plan](../docs/phased-implementation-plan.md#f00-06-freeze-verification-and-release-ownership).
+2. Read [Staging fixtures](../docs/fixtures.md), [External inputs](../docs/external-inputs.md), [Launch boundaries](../docs/launch-boundaries.md), and [Launch acceptance checks](../docs/testing.md).
+3. F00-06 is an ownership and verification-planning task. Freeze where commands, pins, approvals, rollback ownership, pilot feedback, and evidence artifacts are recorded.
+4. Do not scaffold Laravel or add application code in F00-06. F01-01 starts the scaffold after the Phase 00 gate.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
 - F00-04 checkpoint: `e1fcdf7` (`Confirm F00-04 launch boundaries and pilot defaults`)
-- F00-03 checkpoint: `d2dfb65` (`Prepare F00-03 local development prerequisites`)
+- F00-05 checkpoint: pending commit in this session
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: clean after the F00-04 checkpoint and this handoff follow-up. No application files exist yet.
+- Working tree: F00-05 documentation updates. No application files exist yet.
 
 ## Last verification
 
-F00-04 scope reconciliation completed on 2026-11-10. The brief, technical design, phased plan, testing checks, architecture summary, and decisions now agree on the launch/deferred split and pilot defaults. Local Markdown links resolve and `git diff --check` passes. No application build or automated test exists before the scaffold.
+F00-05 fixture and input planning completed on 2026-11-10:
 
-F00-03 local prerequisite verification remains valid:
+- Fixture inventory covers success, branch denial, tenant denial, and shop switching.
+- Additional negative scenarios cover disabled membership, cross-shop references, public-token isolation, logo isolation, invitation boundaries, SMS consent/suppression, and offline scope.
+- All fixture emails use `.test`; all fixture phone numbers are synthetic and not delivery targets.
+- No `.env` file or production credentials exist in the repository.
+- Local database credentials remain outside the repository with mode `600`.
+- Local Markdown links and anchors resolve, and `git diff --check` passes.
+
+F00-03 local toolchain verification remains valid:
 
 - PHP 8.4.27 with all required extensions and `pdo_pgsql`
 - Composer 2.11.2, `composer diagnose` exit 0
@@ -33,6 +40,40 @@ F00-03 local prerequisite verification remains valid:
 - Local database `repair_smart_local` reachable over TCP with `psql` and PHP PDO
 - Composer dry-run resolved Laravel 13.40.0 with Filament 5.11.2
 - npm resolution succeeded for Vite 8.3.7, `laravel-vite-plugin` 3.2.1, Tailwind CSS 4.3.5, and `@tailwindcss/vite` 4.3.5
+
+## Fixture inventory
+
+- Shops: Alpha Repairs (`alpha-repairs`) and Beta Repairs (`beta-repairs`).
+- Alpha branches: Alpha Main (`alpha-main`) and Alpha Annex (`alpha-annex`), both active.
+- Beta branch: Beta Main (`beta-main`), required for tenant and multi-shop checks.
+- Platform Admin: platform privilege with no shop membership.
+- Alpha Owner: owner of Alpha, implicit Main and Annex access.
+- Beta Owner: owner of Beta, implicit Beta Main access.
+- Alpha Main Desk: front desk with a Main-only grant; denied Annex and Beta.
+- Multi-Shop Desk: front-desk memberships in Alpha and Beta; explicit shop switching; denied Alpha Annex.
+- Disabled Alpha Desk: disabled Alpha membership for negative tests.
+- Customers: Alpha Main customer with phone, Alpha Annex customer with the same phone and no SMS, Alpha walk-in customer without a phone, and a Beta customer.
+- Repairs: one Received repair each in Alpha Main, Alpha Annex, and Beta Main. References and tokens are generated at seed/runtime.
+
+Full matrix and scenario coverage: [docs/fixtures.md](../docs/fixtures.md).
+
+## External inputs still open
+
+These do not block F00-06 but must be resolved before their named gates:
+
+- Production and staging domains, DNS, TLS.
+- Production and staging hosting.
+- Transactional email provider and credentials.
+- SMS provider account, credentials, approved sender ID, and test handset.
+- Pilot shop/branch, users, physical devices, OS, and browser versions.
+- Production encryption key and backup storage ownership.
+- Backup retention/RPO and restore approval.
+- Monitoring, incident, rollback, and alert ownership.
+- Customer consent, opt-out, lawful basis, and retention/deletion approval.
+- Production access and secret-store ownership.
+- Manual intake continuity sign-off.
+
+Full register with IDs, environments, status, and evidence: [docs/external-inputs.md](../docs/external-inputs.md).
 
 ## Launch boundary summary
 
@@ -44,24 +85,7 @@ F00-03 local prerequisite verification remains valid:
 - Budgets: at most 200 KB initial core shell assets, zero unchanged warm asset bytes, at most 10 KB encoded request plus response bodies for a typical text operation; branch bootstrap up to 100 repairs, 50 changes per page, 20 lookup results, 150 unpinned summaries, and 8 KiB command bodies.
 - Pilot: one live ProFix Tech branch with owner and front-desk users; two shops and two branches mandatory in staging; technician login deferred to F13-05.
 
-The full record and owner-input table are in [docs/launch-boundaries.md](../docs/launch-boundaries.md).
-
-## Owner inputs still open
-
-These do not block F00-05/F00-06 but must be resolved before their dependent production gates:
-
-- Production domain and hosting.
-- SMS provider, approved sender, credentials, and test recipients.
-- Transactional email provider and credentials.
-- Pilot branch, users, devices, OS, and browser versions.
-- SMS consent wording, opt-out handling, lawful basis, and contact-data retention/deletion.
-- Audit, token, outbox, log, and backup retention; RPO and restore retention.
-- Acceptance of the 24-hour offline lease, managed-device requirement, screen lock, and lost-device procedure.
-- Collection SMS default and owner-facing toggle.
-- Incident escalation, rollback, backup/restore, and alert ownership.
-- Shop activation/suspension process and production access owners.
-- Manual intake continuity procedure.
-- Any request to pull a deferred feature into launch.
+Full record and owner-input summary: [docs/launch-boundaries.md](../docs/launch-boundaries.md).
 
 ## Local environment
 
@@ -112,18 +136,18 @@ The host `/tmp` tmpfs quota was exhausted during F00-03. PHP temp directories ar
 
 ## Working features
 
-- Project memory, launch brief, technical design, phased plan, decisions, launch boundaries, toolchain baseline, and local development documentation exist.
+- Project memory, launch brief, technical design, phased plan, decisions, launch boundaries, fixture inventory, external-input register, toolchain baseline, and local development documentation exist.
 - PHP, Composer, Node/npm, and PostgreSQL 18.6 are installed and verified locally.
 - A disposable PostgreSQL database is running with synthetic local credentials.
 - No Laravel application, schema, counter UI, tracking page, SMS adapter, or PWA exists yet.
 
 ## In progress
 
-- F00-05: define fictional Alpha and Beta shops, Alpha Main and Annex branches, platform admin, owners, a Main-only front-desk user, a user with memberships in both shops, and safe fake customer/device data. Track external staging and launch inputs.
+- F00-06: freeze where version pins, test commands, approval, rollback ownership, pilot feedback, and the initial browser/bandwidth/recovery reporting artifacts are recorded.
 
 ## Broken or risky areas
 
-- Owner policy and external inputs remain open. See the owner-input table in [docs/launch-boundaries.md](../docs/launch-boundaries.md).
+- External inputs remain open. See [docs/external-inputs.md](../docs/external-inputs.md).
 - The local database uses one temporary owner role. F01-03 must create separate migration and runtime roles with least-privilege grants.
 - Composer and npm resolution are proven with temporary manifests, not the application lockfiles. F01-02 must generate, inspect, and commit the real lockfiles.
 - No Vite production build has run; F01-04/F07-01 own that check.
@@ -133,34 +157,43 @@ The host `/tmp` tmpfs quota was exhausted during F00-03. PHP temp directories ar
 - PostgreSQL does not auto-start after reboot on this host; start the cluster manually.
 - The host reports a pending kernel upgrade from `7.0.0-1014-aws` to `7.0.0-1016-aws`. It was not activated during F00-03.
 - The host `/tmp` quota is tight; use the documented home-cache temp paths.
-- F00-04 documentation is committed; the working tree is clean after the handoff follow-up.
+- The working tree contains uncommitted F00-05 documentation updates; do not discard them.
 
 ## Last change
 
-2026-11-10: completed F00-04 and committed it as `e1fcdf7`. Added `docs/launch-boundaries.md`, ADR-009, the collection-SMS and pilot clarifications, the 200 KB/24-hour architecture alignment, and links from the brief, plan, testing, technical design, README, and AGENTS. Updated progress and this handoff for F00-05.
+2026-11-10: completed F00-05. Added `docs/fixtures.md` and `docs/external-inputs.md`, linked them from the launch boundary, testing, security, local development, plan, README, and AGENTS, and updated progress and this handoff for F00-06.
 
 ## Last test
 
-F00-04 documentation checks: local Markdown link check and `git diff --check`. No application build or automated test applies before the Laravel scaffold.
+F00-05 documentation checks: fixture email and phone scans, repository `.env` scan, local credential permission check, local Markdown link and anchor checks, and `git diff --check`. No application build or test applies before the Laravel scaffold.
 
 ## Known blockers
 
-- None for F00-05; it is a fixture and external-input planning task.
-- Owner policy and external inputs remain pending for later production gates.
-- Windows verification and CI verification remain pending.
+- None for F00-06; it is a verification-ownership and reporting-planning task.
+- External inputs remain pending for staging and launch gates.
 
 ## Recommended next task
 
-**F00-05 Define staging inputs and fixture identities.** Plan fictional Alpha and Beta shops; Alpha Main and Annex branches; a platform administrator; Alpha and Beta owners; a Main-only front-desk user; and one user with memberships in both shops. Choose safe fake customer and device data. Track production domain, SMS sender and provider credentials, transactional email, pilot users, and real devices as launch inputs. Cover success, branch denial, tenant denial, multi-shop switching, disabled membership, and disabled branch in the fixture inventory. Use only fixture secrets locally.
+**F00-06 Freeze verification and release ownership.** Decide and document:
 
-## Files most relevant to F00-05
+- The canonical location for version pins and lockfiles.
+- The canonical commands for PHP, TypeScript, unit, browser, build, formatting, isolation, and smoke checks.
+- The phase-gate evidence format and where browser, bandwidth, replay, recovery, and restore reports are stored.
+- Who approves a release, who owns rollback, and who owns pilot feedback triage.
+- Which external inputs can block staging or launch, and where their status lives.
 
+Confirm the handoff names F00-01 through F00-06 completion and the exact next task, and that the Phase 00 gate can close.
+
+## Files most relevant to F00-06
+
+- `docs/testing.md`
+- `docs/toolchain.md`
+- `docs/local-development.md`
 - `docs/launch-boundaries.md`
-- `docs/phased-implementation-plan.md` (F00-05 and the Phase 00 gate)
-- `docs/technical-design.md` (section 5 data model; sections 3-4 access)
-- `docs/decisions.md` (ADR-005 and ADR-009)
-- `docs/security.md` (tenant and branch boundaries)
-- `docs/testing.md` (tenant and branch checks)
+- `docs/external-inputs.md`
+- `docs/fixtures.md`
+- `docs/phased-implementation-plan.md` (F00-06 and the Phase 00 gate)
+- `docs/decisions.md`
 - `logs/progress.md` and `logs/handoff.md`
 
 ## Checkpoints
@@ -172,4 +205,4 @@ F00-04 documentation checks: local Markdown link check and `git diff --check`. N
 - `61c2575` detailed planning checkpoint.
 - `c86c6dc` original scaffold checkpoint.
 
-F00-04 is committed. This handoff update is a documentation-only follow-up; the working tree is clean once it is committed. Start F00-05 from the handoff state above.
+The F00-05 changes are currently uncommitted. Commit them as a focused checkpoint and record the resulting hash here before starting F00-06.

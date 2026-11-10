@@ -395,3 +395,95 @@ These do not block F00-05 or F00-06. Each input must be resolved before its depe
 ### Next AI
 
 Start F00-05. Define the fictional Alpha and Beta shops, Alpha Main and Annex branches, platform admin, owners, a Main-only front-desk user, and one user with memberships in both shops. Choose safe fake customer and device data, and track domain, SMS sender, provider credentials, transactional email, pilot users, and real devices as launch inputs. Keep the launch boundary in `docs/launch-boundaries.md` unchanged unless the owner approves a scope change.
+
+## 2026-11-10 F00-05 Define staging inputs and fixture identities
+
+### Worked on
+
+Completed F00-05 only. Defined the fictional Alpha/Beta fixture matrix, the negative authorization scenarios, and the register of real external launch inputs. No Laravel scaffold or application code was added.
+
+### Changed
+
+- Added `docs/fixtures.md` with shop, branch, user, membership, grant, customer, device, repair, and scenario fixtures.
+- Added `docs/external-inputs.md` with the real domain, hosting, SMS, email, pilot-user, device, backup, monitoring, and policy inputs.
+- Linked the fixture inventory and external-input register from the launch boundary, testing checks, security guidance, local development, plan, README, and AGENTS.
+- Updated `logs/progress.md` and `logs/handoff.md` for the F00-05 checkpoint and F00-06 next task.
+
+### Fixture inventory
+
+- Shops: Alpha Repairs (`alpha-repairs`) and Beta Repairs (`beta-repairs`).
+- Alpha branches: Alpha Main (`alpha-main`) and Alpha Annex (`alpha-annex`), both active.
+- Beta branch: Beta Main (`beta-main`), added because tenant and multi-shop tests need a Beta branch.
+- Users:
+  - Platform Admin: platform privilege with no shop membership.
+  - Alpha Owner: owner of Alpha, implicit access to Main and Annex.
+  - Beta Owner: owner of Beta, implicit access to Beta Main.
+  - Alpha Main Desk: front desk at Alpha with a Main-only grant.
+  - Multi-Shop Desk: front-desk memberships in Alpha and Beta, with Main and Beta Main grants.
+  - Disabled Alpha Desk: disabled Alpha membership for negative tests.
+- Customers/devices:
+  - Alpha customer one in Main with a phone and SMS opt-in.
+  - Alpha customer two in Annex sharing the same phone number, with SMS disabled.
+  - Alpha walk-in customer with no phone.
+  - Beta customer in Beta Main.
+- Repairs: one Received repair for each of Alpha Main, Alpha Annex, and Beta Main; references and tracking tokens are generated at seed/runtime, not committed.
+- Scenario coverage: owner and branch success, Main-only branch denial, Beta/Alpha tenant denial, multi-shop switching, cross-shop references, disabled membership, public token isolation, logo isolation, invitation boundaries, SMS consent and suppression, collection SMS once-only behavior, and offline scope switching.
+- Later fixture extensions are assigned to F02-06, F03, F04, F05, F06, F08, F09, and F10.
+
+### External input register
+
+`docs/external-inputs.md` tracks these pending inputs with IDs, environment, needed-by phase, owner, storage reference, status, and evidence:
+
+- Production and staging domains, DNS, TLS.
+- Production and staging hosting.
+- Transactional email provider, domain, and credentials.
+- SMS provider account, credentials, approved sender ID, and test handset.
+- Pilot shop/branch, users, physical devices, OS, and browser versions.
+- Production encryption key and backup storage ownership.
+- Backup retention/RPO and restore approval.
+- Monitoring, incident, and rollback ownership.
+- Customer consent, opt-out, lawful basis, and retention/deletion approval.
+- Production access/secret-store ownership.
+- Manual intake continuity sign-off.
+
+### Safety and secret handling
+
+- All fixture email addresses use the reserved `.test` domain.
+- All fixture phone numbers are format-valid synthetic values and are marked never to dial or use for delivery.
+- No real customer data, device passcodes, IMEIs, serial numbers, addresses, payment data, or photos are used.
+- No fixture password, invitation token, tracking token, or provider credential is committed.
+- Local fixture passwords are to be generated locally or supplied by the test process; staging uses invitations or a secret-managed bootstrap.
+- Local SMS uses the fake provider. Staging SMS uses only an approved test handset.
+- The existing local database password remains outside the repository in `/home/ubuntu/.config/repair-smart/local-db.env` with mode `600`.
+- No `.env` file exists in the repository.
+- The external-input register records references and status only, never secret values.
+
+### Commands and results
+
+| Check | Result |
+|---|---|
+| Fixture email scan | All fixture emails use `example.test`; no real inbox domains found |
+| Fixture phone scan | Only `+233200000001`, `+233200000002`, and the design example `+233240000000` are present; all are synthetic examples |
+| Repository `.env` scan | No `.env` file in the repository |
+| Local credentials check | Database credentials remain outside the repo with mode `600` |
+| Local Markdown link check | No missing local links |
+| Local anchor check | No missing Markdown anchors |
+| `git diff --check` | Exit 0 |
+
+### Verification
+
+- The inventory explicitly covers success, branch denial, tenant denial, and shop switching.
+- The disabled-membership, cross-shop reference, public-token, logo, invitation, SMS, and offline-scope scenarios are also named for later implementation.
+- The external-input register covers the inputs named by F00-05 and separates local fixtures from real staging/production inputs.
+- No application build or automated test applies yet because the Laravel scaffold does not exist.
+
+### Remaining
+
+- **F00-06 Freeze verification and release ownership** is next.
+- F02-06 implements the reusable fixture factories and the disabled-membership, disabled-branch, and cross-scope tests.
+- Real external inputs remain pending and must be resolved before their named gates.
+- The Phase 00 gate remains open until F00-06 completes.
+
+### Next AI
+
+Start F00-06. Assign where version pins, test commands, approval, rollback ownership, and pilot feedback will be recorded. Choose the initial reporting artifacts for browser tests, bandwidth measurements, and recovery evidence. Confirm the handoff names the next task and the external inputs that can block staging or launch. Do not scaffold Laravel in F00-06.

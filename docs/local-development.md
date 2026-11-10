@@ -210,6 +210,10 @@ F00-03 verified the pinned framework/package set with the installed tools, witho
 - npm resolved `vite` 8.3.7, `laravel-vite-plugin` 3.2.1, `tailwindcss` 4.3.5, and `@tailwindcss/vite` 4.3.5 with Node 24.22.2 and npm 11.19.1 (`npm install --package-lock-only` exited 0 in a temporary directory).
 - These were toolchain checks, not the application lockfiles. F01-02 creates and commits the real `composer.lock` and `package-lock.json`.
 
+## Fixture identities
+
+Use the synthetic Alpha/Beta shops, branches, users, customers, devices, and repairs in [Staging fixtures](fixtures.md). Fixture passwords are generated locally or supplied by the test process; they are never committed. Local SMS uses the fake provider, so synthetic phone numbers are never delivery targets. Real launch inputs are tracked separately in [External inputs](external-inputs.md).
+
 ## Local host notes
 
 - The host reports a pending kernel upgrade from `7.0.0-1014-aws` to `7.0.0-1016-aws`. The new kernel was not activated during F00-03. This is unrelated to the application runtime.

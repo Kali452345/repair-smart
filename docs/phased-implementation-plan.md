@@ -91,7 +91,7 @@ Replace `F00-01` with the next unfinished ID. When batching related tasks, name 
 
 **Build** Plan fictional Alpha and Beta shops, Alpha branches Main and Annex, platform admin, owners, a Main-only front-desk user and one user with memberships in both shops. Choose safe fake customer/device data. Track domain, SMS sender, provider credentials, transactional email, pilot users and real devices as launch inputs.
 
-**Prove** Fixture inventory covers success, branch denial, tenant denial and shop switching. Only fixture secrets are used locally.
+**Prove** Fixture inventory covers success, branch denial, tenant denial and shop switching. Only fixture secrets are used locally. The inventory is in [Staging fixtures](fixtures.md); real launch inputs are in [External inputs](external-inputs.md).
 
 ### F00-06 Freeze verification and release ownership
 

@@ -110,6 +110,8 @@ docs/
   toolchain.md
   local-development.md
   launch-boundaries.md
+  fixtures.md
+  external-inputs.md
   phased-implementation-plan.md
   decisions.md
   security.md
@@ -296,18 +298,18 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 Project setup decisions. F00-01 through F00-04 are complete; F00-05 defines staging inputs and fixture identities. See [logs/handoff.md](logs/handoff.md) for the exact current state.
+Phase 00 Project setup decisions. F00-01 through F00-05 are complete; F00-06 freezes verification and release ownership. See [logs/handoff.md](logs/handoff.md) for the exact current state.
 
 ### Working Features
 
 - Project memory structure and AI operating instructions exist.
-- The launch brief, technical design, phased plan, decisions, launch boundaries, pinned toolchain baseline, and local development setup exist.
+- The launch brief, technical design, phased plan, decisions, launch boundaries, fixture inventory, external-input register, pinned toolchain baseline, and local development setup exist.
 - PHP 8.4.27, Composer 2.11.2, Node 24.22.2/npm 11.19.1, and PostgreSQL 18.6 are installed and verified locally.
 - No Laravel scaffold exists yet.
 
 ### In Progress
 
-- F00-05 defines the fictional Alpha and Beta shops, Alpha Main and Annex branches, platform/owner/front-desk identities, and safe fixture data. F00-06 then freezes verification and release ownership.
+- F00-06 freezes verification commands, version pins, approval and rollback ownership, pilot feedback, and the reporting artifacts for browser, bandwidth, and recovery evidence.
 
 ### Not Yet Implemented
 
@@ -319,7 +321,7 @@ Phase 00 Project setup decisions. F00-01 through F00-04 are complete; F00-05 def
 - The local PostgreSQL database currently uses one temporary owner role; F01-03 must replace it with separate migration and runtime roles.
 - Windows and CI toolchain paths are documented but unverified in this environment.
 - PHP 8.4 leaves active support on 2026-12-31; Node 24 is Maintenance LTS. Revisit before those support windows become a constraint.
-- Owner policy inputs remain open for SMS consent/retention, production hosting, SMS sender approval, incident ownership, and pilot participants. See [docs/launch-boundaries.md](docs/launch-boundaries.md).
+- Owner policy and external inputs remain open for SMS consent/retention, production hosting, SMS sender approval, incident ownership, and pilot participants. See [docs/launch-boundaries.md](docs/launch-boundaries.md) and [docs/external-inputs.md](docs/external-inputs.md).
 - The host `/tmp` quota is tight; use the home-cache temp paths in [docs/local-development.md](docs/local-development.md).
 - Missing verification commands can cause agents to assume success without evidence.
 - Sparse handoff notes can make future sessions repeat work.
