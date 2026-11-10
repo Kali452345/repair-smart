@@ -235,7 +235,7 @@ Start F00-03. Install the pinned tools using `docs/toolchain.md`, create a dispo
 
 ### Worked on
 
-Completed F00-03 only. Committed the F00-01/F00-02 documentation checkpoint first (`fa6f436`), then installed and verified the pinned local toolchain, created a disposable PostgreSQL database, and proved both `psql` and PHP PDO connectivity. No Laravel scaffold or application code was added.
+Completed F00-03 only. Committed the F00-01/F00-02 documentation checkpoint first (`fa6f436`), then installed and verified the pinned local toolchain, created a disposable PostgreSQL database, and proved both `psql` and PHP PDO connectivity. The F00-03 checkpoint is commit `d2dfb65`. No Laravel scaffold or application code was added.
 
 ### Changed
 

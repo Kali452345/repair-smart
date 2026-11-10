@@ -15,9 +15,9 @@ Phase 00 Project setup decisions. **F00-01, F00-02, and F00-03 are complete.** T
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `fa6f436` (`Record F00-01 baseline and F00-02 toolchain pins`)
+- F00-03 checkpoint: `d2dfb65` (`Prepare F00-03 local development prerequisites`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: uncommitted F00-03 documentation updates. No application files exist yet.
+- Working tree: clean after the F00-03 checkpoint and this handoff follow-up. No application files exist yet.
 
 ## Last verification
 
@@ -106,7 +106,7 @@ The host `/tmp` tmpfs quota was exhausted during installation. PHP temp director
 
 ## Last change
 
-2026-11-10: completed F00-03. Installed the pinned local toolchain, created and verified the disposable PostgreSQL database, proved psql and PHP PDO connectivity, and validated Composer/npm constraints. Added `docs/local-development.md`, ADR-008, the `/tmp` quota error record, and updated the toolchain status, README, AGENTS, progress, and handoff.
+2026-11-10: completed F00-03 and committed it as `d2dfb65`. Installed the pinned local toolchain, created and verified the disposable PostgreSQL database, proved psql and PHP PDO connectivity, and validated Composer/npm constraints. Added `docs/local-development.md`, ADR-008, the `/tmp` quota error record, and updated the toolchain status, README, AGENTS, progress, and handoff.
 
 ## Last test
 
@@ -133,9 +133,10 @@ F00-03 commands and results are recorded in [logs/progress.md](progress.md): `ph
 
 ## Checkpoints
 
+- `d2dfb65` F00-03 local development prerequisites checkpoint.
 - `fa6f436` F00-01/F00-02 documentation and toolchain-pin checkpoint.
 - `7746662` planning HEAD before F00-01/F00-02.
 - `61c2575` detailed planning checkpoint.
 - `c86c6dc` original scaffold checkpoint.
 
-The F00-03 changes are currently uncommitted. Commit them as a focused checkpoint and record the resulting hash here before starting F00-04.
+The F00-03 checkpoint is committed. This handoff update is a documentation-only follow-up; the working tree is clean once it is committed. Start F00-04 from the handoff state above.
