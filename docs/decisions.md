@@ -750,3 +750,59 @@ The digest-only design keeps the bearer token out of durable server state. The r
 - The pilot needs a shorter expiry or one-active-invitation-per-email rule.
 - Audit access needs a platform context or RLS.
 - New-user invitation acceptance should sign the user in automatically instead of redirecting to login.
+
+## ADR-024 - Owner-managed front-desk grants with last-owner protection
+
+### Decision
+
+Extend invitations with `shop_invitation_branches`:
+
+- Each row carries shop, invitation, and branch IDs.
+- Composite foreign keys `(shop_id, invitation_id)` and `(shop_id, branch_id)` reject cross-shop links in PostgreSQL.
+- Front-desk invitations require at least one active branch; owner invitations reject branch grants.
+- Issuance validates every branch inside `TenantContext` and stores the grant list with the invitation.
+- Redemption re-checks that every invited branch is still active, then creates or enables `membership_branch_grants` in the same transaction that consumes the invitation.
+
+Add `App\Shops\StaffManager`:
+
+- `inviteFrontDesk()` issues a front-desk invitation with selected active branches.
+- `syncGrants()` treats the submitted branch list as the enabled set: selected branches are enabled or created, unselected existing grants are disabled rather than deleted.
+- `setMembershipEnabled()` deactivates/reactivates a membership and refuses to disable the last active owner.
+- `setGrantEnabled()` toggles one grant and refuses to enable a grant whose branch is inactive.
+- All writes audit safe field names (`branch_grants`, `enabled`) and never include member or customer values.
+
+Add owner-panel staff management:
+
+- `/shop/{tenant}/shop-memberships` lists only the current shop's memberships, with name, email, role, enabled state, and active grant count.
+- `/shop/{tenant}/invite-staff` issues front-desk invitations with a branch multi-select and shows the copy-once URL.
+- Owners can manage branch grants, deactivate/reactivate memberships, and see last-owner protection errors.
+- The resource query is explicitly scoped to the current Filament tenant; the panel already denies front desk.
+- The platform panel still issues owner invitations; the shop panel issues front-desk invitations.
+
+### Context
+
+Front-desk staff need branch-scoped access, owners need to manage it without platform help, and the shop must never lose its last owner. Invitation links already handle account creation; this task adds the branch-grant payload and the owner controls. Grant revocation must take effect on the next authorization check, not only after a new login.
+
+### Alternatives considered
+
+- Store branch IDs as free-form JSON. This cannot enforce shop-matching references and makes malformed values easier.
+- Create grants only when the membership is first created. Re-inviting or changing staff would not update access.
+- Delete revoked grants. This loses the history of which branch was authorized and when.
+- Disable staff by deleting the membership. This removes history and complicates audit.
+- Enforce last-owner only by hiding the UI action. A crafted Livewire request could still disable the owner.
+- Give front desk the owner panel with narrower pages. The counter is the front-desk surface; panel isolation is simpler and safer.
+- Let the platform panel manage every shop's staff. Owners should manage their own shop; platform operators should not gain routine tenant data access.
+
+### Why this was selected
+
+Composite keys make cross-shop grants a database invariant. The same transaction creates the grants and consumes the invitation, so a failed redemption cannot leave partial access. `StaffManager` centralizes the last-owner and active-branch rules for both the UI and future actions. Enabled/disabled grants preserve history and make revocation immediate because `ShopAccessResolver` reads only enabled grants. The owner panel stays tenant-scoped and separate from platform provisioning.
+
+### Revisit when
+
+- F03-05 deactivates a branch and must disable or reject its grants.
+- F03-06 changes branding or status labels in the owner panel.
+- F04 adds counter session/bootstrap endpoints that need the same grant checks.
+- Owners need role changes, multiple owners, ownership transfer, or last-owner recovery.
+- Invitations need resend, revoke, or a pending-invitation list.
+- Staff need per-grant schedules or audit views.
+- Grant history needs an explicit effective-date or revocation-reason column.

@@ -242,6 +242,7 @@ The command prompts for a password twice. To generate one instead, pass `--gener
 - `GET /platform` is the platform administration panel. Only users with `is_platform_admin` can open it.
 - `GET /platform/shops` is the platform shop directory. Provisioning creates the shop, initial settings, first branch, and default statuses atomically. Suspend and reactivate actions keep all shop data.
 - `GET /platform/invite-owner` issues a one-time owner invitation and shows the copy-once URL. The invited user opens `/invite/{token}`, previews the shop, and accepts; existing users sign in with the invited email, while new users set a password on the invitation page.
+- `/shop/{shopSlug}/shop-memberships` lists the owner's staff and branch grants. `/shop/{shopSlug}/invite-staff` issues a front-desk invitation with selected active branches and shows the copy-once URL. Owners can deactivate memberships or branch grants; the last active owner cannot be deactivated.
 - `GET /shop/{shopSlug}` is the owner shop panel. Only an enabled owner membership can open a shop; front desk uses the counter instead.
 - Both panels share the Fortify `/login` session. They do not expose separate Filament login or registration pages.
 - `GET /shop/{shopSlug}/admin` redirects to the canonical `/shop/{shopSlug}` panel URL.

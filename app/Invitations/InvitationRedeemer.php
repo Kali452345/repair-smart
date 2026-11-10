@@ -3,9 +3,12 @@
 namespace App\Invitations;
 
 use App\Audit\AuditLogger;
+use App\Models\Branch;
+use App\Models\MembershipBranchGrant;
 use App\Models\ShopInvitation;
 use App\Models\ShopMembership;
 use App\Models\User;
+use App\Tenancy\TenantContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -18,6 +21,7 @@ final class InvitationRedeemer
 {
     public function __construct(
         private readonly AuditLogger $auditLogger,
+        private readonly TenantContext $tenantContext,
     ) {}
 
     public function redeem(
@@ -101,10 +105,50 @@ final class InvitationRedeemer
                 ],
             );
 
+            $branchIds = $invitation->branches()->pluck('branch_id')->all();
+
+            if ($branchIds !== []) {
+                $activeBranchIds = $this->tenantContext->run(
+                    $shop->id,
+                    fn () => Branch::query()
+                        ->whereIn('id', $branchIds)
+                        ->where('active', true)
+                        ->pluck('id')
+                        ->all(),
+                );
+
+                if (count($activeBranchIds) !== count($branchIds)) {
+                    throw ValidationException::withMessages([
+                        'branch_ids' => 'One or more invited branches are no longer active. Ask the owner for a new invitation.',
+                    ]);
+                }
+
+                foreach ($activeBranchIds as $branchId) {
+                    MembershipBranchGrant::updateOrCreate(
+                        [
+                            'shop_id' => $shop->id,
+                            'membership_id' => $membership->id,
+                            'branch_id' => $branchId,
+                        ],
+                        ['enabled' => true],
+                    );
+                }
+            } elseif ($invitation->role->value === 'front_desk') {
+                throw ValidationException::withMessages([
+                    'branch_ids' => 'This front-desk invitation has no branch grants.',
+                ]);
+            }
+
             $invitation->forceFill([
                 'used_at' => now(),
                 'accepted_by_user_id' => $user->id,
             ])->save();
+
+            $changedFields = ['used_at', 'accepted_by_user_id', 'membership'];
+
+            if ($branchIds !== []) {
+                $changedFields[] = 'membership_grants';
+            }
 
             $this->auditLogger->record(
                 action: 'invitation.redeemed',
@@ -112,7 +156,7 @@ final class InvitationRedeemer
                 actor: $user,
                 targetType: 'invitation',
                 targetId: $invitation->id,
-                changedFields: ['used_at', 'accepted_by_user_id', 'membership'],
+                changedFields: $changedFields,
                 summary: 'Redeemed a shop invitation.',
             );
 

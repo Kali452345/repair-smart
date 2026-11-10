@@ -34,6 +34,7 @@ class ShopPanelProvider extends PanelProvider
                 'primary' => Color::Teal,
             ])
             ->tenant(Shop::class, slugAttribute: 'slug')
+            ->discoverResources(in: app_path('Filament/Shop/Resources'), for: 'App\Filament\Shop\Resources')
             ->discoverPages(in: app_path('Filament/Shop/Pages'), for: 'App\Filament\Shop\Pages')
             ->pages([
                 Dashboard::class,

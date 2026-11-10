@@ -4,9 +4,12 @@ namespace App\Invitations;
 
 use App\Audit\AuditLogger;
 use App\Enums\MembershipRole;
+use App\Models\Branch;
 use App\Models\Shop;
 use App\Models\ShopInvitation;
+use App\Models\ShopInvitationBranch;
 use App\Models\User;
+use App\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -16,6 +19,7 @@ final class InvitationIssuer
 {
     public function __construct(
         private readonly AuditLogger $auditLogger,
+        private readonly TenantContext $tenantContext,
     ) {}
 
     public function issue(
@@ -23,6 +27,7 @@ final class InvitationIssuer
         MembershipRole $role,
         string $email,
         ?User $creator = null,
+        array $branchIds = [],
     ): IssuedInvitation {
         if (! $shop->enabled) {
             throw ValidationException::withMessages([
@@ -37,9 +42,43 @@ final class InvitationIssuer
             ['email' => ['required', 'email:rfc', 'max:255']],
         )->validate();
 
+        $branchIds = array_values(array_unique(array_filter(
+            $branchIds,
+            fn (mixed $branchId): bool => is_string($branchId),
+        )));
+
+        if ($role === MembershipRole::Owner && $branchIds !== []) {
+            throw ValidationException::withMessages([
+                'branch_ids' => 'Owner invitations do not take branch grants.',
+            ]);
+        }
+
+        if ($role === MembershipRole::FrontDesk && $branchIds === []) {
+            throw ValidationException::withMessages([
+                'branch_ids' => 'Select at least one active branch for front-desk access.',
+            ]);
+        }
+
+        if ($branchIds !== []) {
+            $validBranchIds = $this->tenantContext->run(
+                $shop->id,
+                fn () => Branch::query()
+                    ->whereIn('id', $branchIds)
+                    ->where('active', true)
+                    ->pluck('id')
+                    ->all(),
+            );
+
+            if (count($validBranchIds) !== count($branchIds)) {
+                throw ValidationException::withMessages([
+                    'branch_ids' => 'One or more selected branches are not active in this shop.',
+                ]);
+            }
+        }
+
         $token = InvitationTokens::generate();
 
-        $invitation = DB::transaction(function () use ($shop, $role, $email, $creator, $token): ShopInvitation {
+        $invitation = DB::transaction(function () use ($shop, $role, $email, $creator, $token, $branchIds): ShopInvitation {
             $invitation = ShopInvitation::create([
                 'shop_id' => $shop->id,
                 'role' => $role,
@@ -49,14 +88,30 @@ final class InvitationIssuer
                 'created_by_user_id' => $creator?->id,
             ]);
 
+            foreach ($branchIds as $branchId) {
+                ShopInvitationBranch::create([
+                    'shop_id' => $shop->id,
+                    'invitation_id' => $invitation->id,
+                    'branch_id' => $branchId,
+                ]);
+            }
+
+            $changedFields = ['role', 'email', 'expires_at'];
+
+            if ($branchIds !== []) {
+                $changedFields[] = 'branch_grants';
+            }
+
             $this->auditLogger->record(
                 action: 'invitation.issued',
                 shop: $shop,
                 actor: $creator,
                 targetType: 'invitation',
                 targetId: $invitation->id,
-                changedFields: ['role', 'email', 'expires_at'],
-                summary: 'Issued a shop invitation.',
+                changedFields: $changedFields,
+                summary: $role === MembershipRole::Owner
+                    ? 'Issued a shop owner invitation.'
+                    : 'Issued a front-desk invitation.',
             );
 
             return $invitation;
