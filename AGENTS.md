@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 02 are complete. F03-01 (Filament panels) and F03-02 (atomic shop provisioning and lifecycle) are complete. Phase 03 continues at F03-03 owner invitations. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 02 are complete. F03-01 (Filament panels), F03-02 (provisioning/lifecycle), and F03-03 (owner invitations) are complete. Phase 03 continues at F03-04 staff and branch-grant management. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -329,14 +329,15 @@ Phase 00 through Phase 02 are complete. F03-01 (Filament panels) and F03-02 (ato
 - Audit events, request IDs, and log/exception redaction cover the Phase 02 security baseline; the Phase 02 gate passes.
 - Filament 5.11.2 platform (`/platform`) and owner shop (`/shop/{slug}`) panels share Fortify auth, isolate platform and tenant access, and keep Filament assets out of the public/counter bundles.
 - Platform `/platform/shops` provisions shops atomically with settings, a first branch, default statuses, and audit; suspend/reactivate retains all data. `shop_settings` and `repair_statuses` have forced shop RLS.
+- One-time owner invitations use SHA-256 token digests, 48-hour expiry, copy-once platform URLs, email-bound redemption, row locking, no-store/no-referrer responses, and safe audit events.
 
 ### In Progress
 
-- F03-03: one-time owner invitations with token digests, preview/redeem routes, identity binding, expiry, revocation, and audit.
+- F03-04: owner-managed front-desk invitations, branch grants, membership/grant deactivation, and last-owner protection.
 
 ### Not Yet Implemented
 
-- Staff and branch-grant management, owner settings pages, offline counter, live tracking, and SMS delivery.
+- Owner branding/settings pages, branch lifecycle management, offline counter, live tracking, and SMS delivery.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

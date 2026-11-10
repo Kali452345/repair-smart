@@ -1566,3 +1566,56 @@ Added atomic platform shop provisioning, initial shop settings, the first branch
 ### Next AI
 
 Start F03-03. Add the `shop_invitations` schema with a high-entropy token digest, expiry, target email, role, authorized branch grants, creator, and used/revoked timestamps. Implement GET preview and POST redemption. GET must not consume the token. Redemption must bind the normalized target email, require or create the matching user identity, lock the invitation transactionally, reject expired/revoked/wrong-identity/concurrent second use, and reject suspended shops. Present the token URL copy-once to the authorized platform/owner operator. Never store or log the raw token; audit safe invitation metadata without the token. Prove valid one-time use, expired, wrong identity, revoked, concurrent second redemption, and GET leaving the token usable.
+
+## 2026-11-10 F03-03 Create and redeem owner invitations
+
+### Worked on
+
+Added digest-only, one-time owner invitations with copy-once platform URLs, a public preview, existing-user login binding, new-account creation through the invitation, and row-locked redemption.
+
+### Changed
+
+- Added `shop_invitations` with shop, role, normalized target email, SHA-256 token digest, 48-hour expiry, used/revoked timestamps, creator, and accepted user.
+- Added `InvitationTokens` (32 random bytes, base64url, SHA-256 digest), `IssuedInvitation`, and `RedeemedInvitation`.
+- Added `InvitationIssuer` with email validation, 48-hour expiry, copy-once URL, revocation, and audit events.
+- Added `InvitationRedeemer` with row locking, active/shop checks, existing-user identity binding, new-user account creation, owner membership upsert, invitation consumption, and audit.
+- Added `InvitationController` with preview, sign-in handoff, and redemption.
+- Added `/invite/{token}` preview, `/invite/{token}` redemption, and `/invite/{token}/login` routes with IP throttles.
+- Added no-store and no-referrer headers to invitation responses.
+- Added the `Invite owner` platform page at `/platform/invite-owner` with a copy-once URL display.
+- Added invitation Blade views and audit events without token/email values.
+- Added ADR-023 and updated the architecture, local development, security, technical design, testing, and README docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `./scripts/setup-test-database.sh` | Fresh test database; invitation migration applied |
+| `composer test` | 77 tests, 509 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 44.57 kB, JS 0.00 kB |
+| `php artisan migrate --database=pgsql_migration` | Invitation migration applied locally |
+| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
+| `php artisan route:list` | Invite preview/redeem/login and platform invite-owner routes present |
+
+### Verification
+
+- Issued invitation stores only the token digest, normalizes the email, and expires after 48 hours.
+- GET preview leaves the invitation unused.
+- New-owner redemption creates an enabled, verified user, an enabled owner membership, consumes the invitation once, and redirects to login.
+- The new owner can open the shop panel.
+- Existing-user redemption requires login as the invited email; the login handoff preserves the invitation URL as the same-origin intended path.
+- Wrong authenticated identity, unauthenticated existing-user redemption, expiry, revocation, and suspended-shop cases fail without consuming the invitation.
+- A second redemption returns 404.
+- Invitation responses set no-store and no-referrer headers.
+- The platform Invite owner page shows the copy-once URL, and the database stores only the digest.
+- Audit rows record issue/redeem/revoke without raw tokens or email values.
+
+### Remaining
+
+- F03-04 staff and branch-grant management is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F03-04. Extend invitations with shop-scoped branch-grant storage for front-desk staff. Add owner-panel staff management: invite front desk with branch grants, deactivate/reactivate memberships and individual grants, and prevent removing or demoting the last active owner. Validate every grant against the current shop and active branch. Create and revoke grants atomically with audit events. Prove a Main-only grant lets staff open Main, a revocation removes access immediately, and crafted cross-shop grants fail. Establish `TenantContext` before branch reads and keep directory queries explicitly shop-scoped.
