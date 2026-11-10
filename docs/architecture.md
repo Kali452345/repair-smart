@@ -14,7 +14,7 @@ Public views live under `resources/views/public` and use the Vite entries `resou
 
 ## Shop and branch isolation
 
-A shop is the tenant. Derive the current shop from a verified membership for staff requests and use the shop slug and an unguessable token for public tracking. Each shop has its own logo, colors, status labels, branches, and staff memberships. Use shop-scoped foreign keys on tenant relations where appropriate, scoped queries, authorization policies, and PostgreSQL row-level security for tenant tables. The runtime database role has no row-security bypass privileges. Apply tenant context within a database transaction and verify it cannot leak across requests or queue jobs. Branch and job assignment checks remain part of Laravel authorization.
+A shop is the tenant. Derive the current shop from a verified membership for staff requests and use the shop slug and an unguessable token for public tracking. Each shop has its own logo, colors, status labels, branches, and staff memberships. Business records use application-generated UUIDv7 keys. Tenant references carry the shop ID, and shop-matching composite foreign keys reject a branch or membership from another shop in PostgreSQL before application validation runs. Use scoped queries, authorization policies, and PostgreSQL row-level security for tenant tables. The runtime database role has no row-security bypass privileges. Apply tenant context within a database transaction and verify it cannot leak across requests or queue jobs. Branch and job assignment checks remain part of Laravel authorization.
 
 Private files and cache keys carry tenant scope. Queue payloads carry verified shop context. Separate platform shop provisioning from routine access to shop customer records.
 

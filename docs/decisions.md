@@ -337,3 +337,43 @@ The owner explicitly accepted the deferral. Local evidence independently proves 
 - A self-hosted or alternative CI runner is adopted.
 - Any Phase 02 work depends on behavior that only CI can verify.
 - The owner changes the release gate or the acceptable evidence.
+
+## ADR-015 - UUID tenant keys with shop-matching composite references
+
+### Decision
+
+Use application-generated UUIDv7 values for shops, branches, shop memberships, and membership branch grants. Laravel's `HasUuids` generates them. Framework user IDs keep the Laravel bigint key.
+
+Every tenant-owned reference carries `shop_id`, and child references use composite foreign keys that include it:
+
+- `shop_memberships` is unique on `(shop_id, user_id)` and exposes `(shop_id, id)`.
+- `branches` exposes `(shop_id, id)`.
+- `membership_branch_grants` references `shop_memberships (shop_id, id)` and `branches (shop_id, id)` through two foreign keys that both use its own `shop_id`.
+
+Active branch names are unique per shop using a partial unique index on `(shop_id, lower(name)) WHERE active`. Inactive branch names remain available for history and do not block a later active branch with the same name.
+
+Users receive `is_platform_admin` and `enabled` flags. The platform flag is deliberately excluded from mass assignment; privileged bootstrap code must set it explicitly.
+
+### Context
+
+F02-01 establishes the directory used before tenant context exists. Later phases add repairs, status events, tracking access, audit records, and branch-scoped grants. The database must reject a cross-shop branch or membership link even if application validation is bypassed, and public or offline clients must not receive guessable sequence identifiers.
+
+### Alternatives considered
+
+- Use bigint primary keys for all business records. This is simpler and compact but exposes sequential identifiers and makes cross-device UUIDs harder to reconcile.
+- Use UUIDs but enforce shop matching only in application code. This is easier to compose but lets a bug or direct SQL create cross-shop grants.
+- Add a separate `shop_id` only on grants and check it with a trigger. This duplicates the same rule in procedural code and is easier to miss.
+- Make branch names unique across all branches including inactive ones. This preserves a simple unique constraint but prevents reusing a name after a branch is retired.
+- Use case-sensitive branch name uniqueness. This would allow two active branches that differ only by case, which is confusing to staff.
+
+### Why this was selected
+
+UUIDv7 keeps identifiers non-sequential while remaining index-friendly. The composite foreign keys make shop matching a database invariant, not a convention. The partial branch-name index matches the staff-visible rule while retaining inactive history. Keeping the platform flag out of fillable attributes reduces the chance of privilege escalation through request mass assignment.
+
+### Revisit when
+
+- Row-level security or table partitioning requires a different key or reference shape.
+- Branch names need an immutable slug separate from the display name.
+- Offline synchronization needs a different client identifier format.
+- The platform administrator flag becomes a richer role model rather than a single flag.
+- A database migration requires dropping and recreating the composite keys at scale.
