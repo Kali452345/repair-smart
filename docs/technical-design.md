@@ -168,6 +168,8 @@ F07-01 adds the dedicated `resources/counter` Vite entry: strict TypeScript, nat
 
 F07-02 adds `CounterController` startup/selection. It loads `/session` and the selected branch bootstrap, renders loading/unauth/no-membership/ready/error states, keeps the active shop/branch in a persistent header, clears stale bootstrap data on switches, and stores only the selected scope per user in `sessionStorage`. Sign-out POSTs `/logout`, clears scope, and returns to the sign-in state. Vitest covers the state machine; Chrome evidence verifies multi-shop/branch switching and sign-out.
 
+F07-03 renders the scoped repair queue from bootstrap `recent`: reference, device summary, staff label, version, and update time. Local search/status filtering hides rows without a server call; empty-branch and filtered-empty states have distinct copy. New intake and job links are explicit placeholders for F07-04/F07-05. Queue data stays in memory; only the selected scope is persisted.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

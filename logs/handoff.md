@@ -2,22 +2,22 @@
 
 ## Current phase
 
-**Phase 00 through Phase 06 are complete. F07-01 and F07-02 are complete.** The counter has a strict-TypeScript entry, public shell, and scoped startup/selection with shop/branch switching and sign-out. **Next task: F07-03 Build the repair queue.**
+**Phase 00 through Phase 06 are complete. F07-01 through F07-03 are complete.** The counter has a strict-TypeScript shell, scoped startup/selection, and a filtered repair queue. **Next task: F07-04 Build the intake form.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F07-03 in the [phased plan](../docs/phased-implementation-plan.md#f07-03-build-the-repair-queue).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F07-04 in the [phased plan](../docs/phased-implementation-plan.md#f07-04-build-the-intake-form).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Counter screens and states](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-049](../docs/decisions.md#adr-049---scoped-counter-startup-and-selection), and the bootstrap projection in `CounterFeed`.
-4. Inspect `resources/counter/views/app.ts`, `types.ts`, `state.ts`, `app.ts`, `tests/js/startup.test.ts`, `tests/e2e/`, and `reports/counter/2026-11-10-c09d3de-scoped-startup.md`.
+3. Read [Counter screens and states](../docs/technical-design.md#8-counter-ui-and-offline-persistence), the command envelope in section 7, [ADR-037](../docs/decisions.md#adr-037---bounded-intake-commands-with-atomic-receipt-responses), and [ADR-050](../docs/decisions.md#adr-050---counter-repair-queue-with-local-filtering).
+4. Inspect `resources/counter/views/queue.ts`, `app.ts`, `api.ts`, `types.ts`, `tests/js/startup.test.ts`, `app/Http/Controllers/Counter/CounterCommandController.php`, and the intake command tests.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F07-02 scoped startup commit
+- HEAD: F07-03 repair queue commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean at the Phase 04 checkpoint after commit/push.
 
@@ -53,6 +53,7 @@ Added:
 - Staff-to-guest Chrome handoff at 360 px: staff login -> intake -> tracking link -> two status refreshes, with no private fields in the guest DOM.
 - A public data-free `/counter` shell with strict TypeScript, a separate CSS bundle, Vitest/Playwright checks, and no Filament references.
 - Scoped startup with session/bootstrap, persistent shop/branch header, selection, retry, no-membership, and sign-out; Chrome evidence at 360x800.
+- A scoped repair queue with staff labels, local search/status filtering, distinct empty states, and placeholder intake/detail actions; Chrome evidence at 360x800.
 
 Verification:
 
@@ -62,7 +63,7 @@ Verification:
 | Public privacy focused suite | All passed |
 | `composer test` | 235 tests, 1830 assertions passed |
 | Guest Chrome handoff | 360x800 screenshots and DOM before/after two status changes |
-| Counter front-end checks | typecheck, 11 Vitest, 1 Playwright, build passed |
+| Counter front-end checks | typecheck, 14 Vitest, 1 Playwright, build passed |
 | `composer lint` | Passed |
 | `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
 | `php artisan migrate --database=pgsql_migration` | Nothing to migrate |
@@ -78,13 +79,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F07-03 requirements
+## F07-04 requirements
 
-- Add the repair queue using the bootstrap working set.
-- Show compact rows/cards, status filter, local search affordance, distinct empty-branch and empty-filter copy, a New intake action placeholder, and detail links.
-- Keep all data scoped to the active shop/branch.
-- Prove at 360 px with touch and keyboard, and cover both empty states with unit/e2e or Chrome evidence.
-- Do not add intake/detail forms yet; F07-04/F07-05 own them.
+- Add the intake form view with labeled Customer, Device, Fault, and SMS sections.
+- Support new customer/device and authorized existing selection.
+- Show inline field errors, focus the first invalid field, and prevent duplicate submits.
+- Post through the counter command envelope and handle receipts/errors.
+- Prove one authorized online intake, a phone-less save with SMS disabled, and oversized/missing input handling.
+- Keep the pending command/draft in memory only; offline persistence starts later.
 
 ## Deferred CI gate
 
@@ -111,7 +113,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F07-03 repair queue rows, status filter, local search affordance, empty states, New intake action, and detail links.
+- F07-04 intake form sections, new/existing selection, inline errors, first-invalid focus, duplicate-submit protection, and command integration.
 
 ## Broken or risky areas
 
@@ -157,14 +159,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: added scoped counter startup, shop/branch selection, persistent header, switching/sign-out, and state evidence.
+2026-11-10: added the scoped repair queue with staff labels, local filtering, distinct empty states, and placeholder actions.
 
 ## Last test
 
 - `composer test`: 236 tests, 1837 assertions passed.
 - `composer lint`: passed.
-- `npm run typecheck`, `test:unit` (11), `test:e2e` (1), and `build`: passed.
-- Chrome 360x800 evidence: multi-shop/branch switching and sign-out.
+- `npm run typecheck`, `test:unit` (14), `test:e2e` (1), and `build`: passed.
+- Chrome 360x800 evidence: queue, filtered-empty, and empty-branch states.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -175,21 +177,22 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add the queue view from the bootstrap working set with status filter and local search affordance.
-2. Add empty-branch and empty-filter states, New intake placeholder, and detail links.
-3. Verify at 360 px with touch/keyboard.
-4. Record results and continue with F07-04 intake form.
+1. Add the intake form view and form state.
+2. Wire new/existing selection, inline errors, first-invalid focus, and duplicate-submit protection.
+3. Post the command envelope and handle receipt/conflict errors.
+4. Verify online intake, phone-less SMS-off, and oversized/missing input behavior.
+5. Record results and continue with F07-05 detail/status UI.
 
 ## Files most relevant to the next action
 
 - `docs/technical-design.md` section 7
 - `routes/counter.php`
 - `app/Http/Controllers/Counter/`
-- `resources/counter/views/app.ts`, `app.ts`, `types.ts`, `state.ts`, `api.ts`
-- `resources/views/counter/shell.blade.php`
-- `app/Counter/CounterFeed.php`
-- `tests/js/startup.test.ts`, `tests/js/shell.test.ts`, `tests/e2e/`
-- `docs/technical-design.md` section 8; `reports/counter/2026-11-10-c09d3de-scoped-startup.md`
+- `resources/counter/views/queue.ts`, `app.ts`, `types.ts`, `state.ts`, `api.ts`
+- `app/Http/Controllers/Counter/CounterCommandController.php`
+- `app/Counter/CounterCommandValidator.php`, `CounterCommandHandler.php`
+- `tests/js/startup.test.ts`, `tests/e2e/`, `tests/Feature/CounterIntakeCommandTest.php`
+- `docs/technical-design.md` sections 7-8; `reports/counter/2026-11-10-73cfef1-repair-queue.md`
 - `app/Tenancy/ShopAccessResolver.php`, `TenantContext.php`
 - `bootstrap/app.php`
 - `tests/Feature/CounterApiMiddlewareTest.php`
@@ -197,15 +200,16 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `app/Tenancy/TenantContext.php`, `ShopAccessResolver.php`
 - `app/Http/Middleware/AssignRequestId.php`
 - `tests/Support/TenantFixtures.php`
-- `tests/Feature/CounterShellTest.php`, `CounterHttpContractTest.php`
-- `docs/decisions.md` ADR-034, ADR-035, ADR-041, ADR-048, ADR-049
+- `tests/Feature/CounterIntakeCommandTest.php`, `CounterShellTest.php`, `CounterHttpContractTest.php`
+- `docs/decisions.md` ADR-034, ADR-035, ADR-037, ADR-041, ADR-048, ADR-049, ADR-050
 - `docs/verification-and-release.md`
-- `reports/counter/2026-11-10-c09d3de-scoped-startup.md`
+- `reports/counter/2026-11-10-73cfef1-repair-queue.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
-- F07-02 scoped startup commit
+- F07-03 repair queue commit
+- F07-02 scoped startup commit (`73cfef1`)
 - F07-01 counter entry commit (`c09d3de`)
 - F06-07 handoff evidence commit (`2a818e6`)
 - F06-06 public privacy commit (`dca14e1`)

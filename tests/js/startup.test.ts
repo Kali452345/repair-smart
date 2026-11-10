@@ -3,7 +3,31 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CounterController } from '../../resources/counter/app';
 import { CounterApiError, type CounterApiPort } from '../../resources/counter/api';
-import type { CounterBootstrap, CounterSession } from '../../resources/counter/types';
+import type { CounterBootstrap, CounterSession, RepairStatusChoice, RepairSummary } from '../../resources/counter/types';
+
+const statuses: RepairStatusChoice[] = [
+    { key: 'received', staff_label: 'Received', public_label: 'Received', sort_order: 10 },
+    { key: 'diagnosing', staff_label: 'Under Diagnosis', public_label: 'Under Diagnosis', sort_order: 20 },
+];
+
+const recent: RepairSummary[] = [
+    {
+        repair_id: 'repair-1',
+        reference: 'RS-000001',
+        device_summary: 'Example Demo 1',
+        status: 'received',
+        version: 1,
+        updated_at: '2026-11-10T12:00:00+00:00',
+    },
+    {
+        repair_id: 'repair-2',
+        reference: 'RS-000002',
+        device_summary: 'Example Demo 2',
+        status: 'diagnosing',
+        version: 2,
+        updated_at: '2026-11-10T12:05:00+00:00',
+    },
+];
 
 const session: CounterSession = {
     user: { id: 7, name: 'Multi Shop Desk', is_platform_admin: false },
@@ -63,7 +87,8 @@ function bootstrapFor(shopSlug: string, branchId: string): CounterBootstrap {
         branch: { id: branch.id, name: branch.name },
         settings_revision: 1,
         cursor: '2',
-        recent: [{}, {}],
+        recent,
+        statuses,
         server_time: '2026-11-10T12:00:00+00:00',
         lease_expires_at: '2026-11-11T12:00:00+00:00',
     };
@@ -110,7 +135,7 @@ describe('counter startup', () => {
         expect(state.bootstrap?.branch.name).toBe('Alpha Main');
         expect(root.querySelector('[data-counter-scope]')?.textContent).toContain('Alpha Repairs');
         expect(root.querySelector('[data-counter-scope]')?.textContent).toContain('Alpha Main');
-        expect(root.textContent).toContain('Counter ready');
+        expect(root.textContent).toContain('Repair queue');
         expect(root.querySelectorAll('[data-counter-shop] option')).toHaveLength(2);
         expect(root.querySelectorAll('[data-counter-branch] option')).toHaveLength(2);
     });
@@ -203,7 +228,7 @@ describe('counter startup', () => {
         await controller.retry();
 
         expect(controller.getState().status).toBe('ready');
-        expect(root.textContent).toContain('Counter ready');
+        expect(root.textContent).toContain('Repair queue');
     });
 
     it('signs out, clears the stored scope, and returns to sign-in', async () => {
@@ -238,6 +263,7 @@ describe('counter startup', () => {
             settings_revision: 1,
             cursor: '0',
             recent: [],
+            statuses,
             server_time: '2026-11-10T12:00:00+00:00',
             lease_expires_at: '2026-11-11T12:00:00+00:00',
         });
@@ -248,6 +274,77 @@ describe('counter startup', () => {
         expect(controller.getState().status).toBe('ready');
         expect(root.querySelector('script')).toBeNull();
         expect(root.textContent).toContain('<script>alert(1)</script>');
+    });
+
+    it('filters the queue by search and status without losing the branch scope', async () => {
+        const { controller, root } = makeController();
+        await controller.start();
+
+        const search = root.querySelector<HTMLInputElement>('[data-counter-search]');
+        const filter = root.querySelector<HTMLSelectElement>('[data-counter-filter]');
+        const emptyFilter = root.querySelector<HTMLElement>('[data-empty-filter]');
+
+        expect(search).not.toBeNull();
+        expect(filter).not.toBeNull();
+        expect(root.querySelectorAll('[data-queue-row]')).toHaveLength(2);
+        expect(emptyFilter?.hidden).toBe(true);
+
+        search!.value = 'Demo 2';
+        search!.dispatchEvent(new Event('input'));
+
+        expect(Array.from(root.querySelectorAll<HTMLElement>('[data-queue-row]')).filter((row) => !row.hidden)).toHaveLength(1);
+        expect(root.textContent).toContain('RS-000002');
+
+        search!.value = 'no-such-job';
+        search!.dispatchEvent(new Event('input'));
+
+        expect(Array.from(root.querySelectorAll<HTMLElement>('[data-queue-row]')).filter((row) => !row.hidden)).toHaveLength(0);
+        expect(emptyFilter?.hidden).toBe(false);
+        expect(root.textContent).toContain('No repairs match this search or status filter.');
+
+        filter!.value = 'diagnosing';
+        filter!.dispatchEvent(new Event('change'));
+        search!.value = '';
+        search!.dispatchEvent(new Event('input'));
+
+        const visible = Array.from(root.querySelectorAll<HTMLElement>('[data-queue-row]')).filter((row) => !row.hidden);
+        expect(visible).toHaveLength(1);
+        expect(visible[0].textContent).toContain('RS-000002');
+
+        root.querySelector<HTMLButtonElement>('[data-counter-clear-filters]')
+            ?.click();
+
+        expect(root.querySelectorAll<HTMLElement>('[data-queue-row]').length).toBe(2);
+        expect(root.querySelectorAll<HTMLElement>('[data-queue-row]')[0].hidden).toBe(false);
+        expect(controller.getState().queueStatus).toBe('all');
+    });
+
+    it('shows a distinct empty-branch state and placeholder actions', async () => {
+        const api = new FakeApi();
+        api.bootstrapImpl = async (shopSlug, branchId) => ({
+            ...bootstrapFor(shopSlug, branchId),
+            recent: [],
+        });
+        const { controller, root } = makeController(api);
+
+        await controller.start();
+
+        expect(root.textContent).toContain('No repairs in this branch yet.');
+        expect(root.textContent).not.toContain('No repairs match this search or status filter.');
+
+        root.querySelector<HTMLButtonElement>('[data-counter-new-intake]')
+            ?.click();
+
+        expect(root.textContent).toContain('The intake form arrives in F07-04.');
+    });
+
+    it('shows a placeholder when a job link is selected', async () => {
+        const { controller, root } = makeController();
+        await controller.start();
+
+        root.querySelector<HTMLAnchorElement>('[data-counter-job]')?.click();
+
+        expect(root.textContent).toContain('The job detail view arrives in F07-05.');
     });
 
     it('reacts to shop selector changes', async () => {

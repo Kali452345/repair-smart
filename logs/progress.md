@@ -2964,3 +2964,56 @@ The beta screenshot had no Alpha Main text in the counter body; sign-out showed 
 ### Next AI
 
 Start F07-03. Add the repair queue view using the bootstrap working set: compact rows/cards, status filter, local search affordance, distinct empty-branch and empty-filter copy, a New intake action placeholder, and links to a detail view (F07-05). Keep all data scoped to the active shop/branch. Prove at 360px with touch and keyboard, and cover the two empty states with unit/e2e or Chrome evidence.
+
+## 2026-11-10 F07-03 Build the repair queue
+
+### Worked on
+
+Added the scoped repair queue with bootstrap rows, staff status labels, local search/status filtering, visible count, distinct empty states, and placeholder New intake/detail actions.
+
+### Changed
+
+- Added `views/queue.ts` with `renderQueue()`, `matchesQueue()`, status labels, compact rows, filters, empty states, and escaped values.
+- Moved shop/branch selectors into the queue container.
+- Extended `CounterState` with queue search/status/notice and reset them on scope changes.
+- Added controller filter/search/clear/notice/placeholder-link handling.
+- Added queue/empty-state tests to `tests/js/startup.test.ts`.
+- Added `reports/counter/2026-11-10-73cfef1-repair-queue.md`.
+- Recorded ADR-050 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 14 tests passed |
+| `npm run test:e2e` | 1 Playwright test passed |
+| `npm run build` | Passed; counter CSS 23.20 kB, counter JS 16.96 kB |
+| `composer test` | 236 tests, 1837 assertions passed |
+| `composer lint` | Passed |
+
+### Chrome evidence
+
+- Queue: `/home/ubuntu/.cache/opencode/f07-03-queue-360.png`
+- Filtered empty: `/home/ubuntu/.cache/opencode/f07-03-filtered-empty-360.png`
+- Empty branch: `/home/ubuntu/.cache/opencode/f07-03-empty-branch-360.png`
+
+Three jobs rendered; search and status filters reduced to one; a missing term showed the filtered-empty copy; Queue Annex showed the empty-branch copy; clearing filters restored three rows. Local DB was reset after evidence.
+
+### Verification
+
+- Queue rows show reference, device, staff status, version, and update time.
+- Local search/status filtering does not call the server.
+- Empty branch and filtered-empty states have distinct copy.
+- New intake and job links show placeholders without pretending the flows exist.
+- Scope switches reset queue search/filter/notice.
+- 360 px layout uses full-width cards and 44 px controls.
+
+### Remaining
+
+- F07-04 intake form is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F07-04. Add the intake form view with labeled Customer, Device, Fault, and SMS sections; support new customer/device and authorized existing selection; inline field errors; focus the first invalid field; disable duplicate submits; post through the counter command envelope and handle receipts/errors. Prove one authorized online intake, phone-less save with SMS disabled, and oversized/missing inputs.

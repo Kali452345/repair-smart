@@ -23,12 +23,29 @@ export interface CounterSession {
     shops: ShopChoice[];
 }
 
+export interface RepairStatusChoice {
+    key: string;
+    staff_label: string;
+    public_label: string;
+    sort_order: number;
+}
+
+export interface RepairSummary {
+    repair_id: string;
+    reference: string;
+    device_summary: string;
+    status: string;
+    version: number;
+    updated_at: string;
+}
+
 export interface CounterBootstrap {
     shop: { id: string; slug: string; name: string };
     branch: { id: string; name: string };
     settings_revision: number;
     cursor: string;
-    recent: unknown[];
+    recent: RepairSummary[];
+    statuses: RepairStatusChoice[];
     server_time: string;
     lease_expires_at: string;
 }
@@ -48,6 +65,9 @@ export interface CounterState {
     scope: ActiveScope | null;
     bootstrap: CounterBootstrap | null;
     error: string | null;
+    queueSearch: string;
+    queueStatus: string;
+    notice: string | null;
 }
 
 export function createInitialState(): CounterState {
@@ -59,5 +79,8 @@ export function createInitialState(): CounterState {
         scope: null,
         bootstrap: null,
         error: null,
+        queueSearch: '',
+        queueStatus: 'all',
+        notice: null,
     };
 }

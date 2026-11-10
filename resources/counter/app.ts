@@ -126,6 +126,9 @@ export class CounterController {
             scope,
             bootstrap: null,
             error: null,
+            queueSearch: '',
+            queueStatus: 'all',
+            notice: null,
         };
 
         if (this.state.user) {
@@ -207,5 +210,81 @@ export class CounterController {
                 const value = (event.currentTarget as HTMLSelectElement).value;
                 void this.selectBranch(value);
             });
+
+        this.root.querySelector<HTMLInputElement>('[data-counter-search]')
+            ?.addEventListener('input', (event) => {
+                this.state = { ...this.state, queueSearch: (event.currentTarget as HTMLInputElement).value };
+                this.applyQueueFilter();
+            });
+
+        this.root.querySelector<HTMLSelectElement>('[data-counter-filter]')
+            ?.addEventListener('change', (event) => {
+                this.state = { ...this.state, queueStatus: (event.currentTarget as HTMLSelectElement).value };
+                this.applyQueueFilter();
+            });
+
+        this.root.querySelector<HTMLButtonElement>('[data-counter-clear-filters]')
+            ?.addEventListener('click', () => {
+                this.state = { ...this.state, queueSearch: '', queueStatus: 'all' };
+                this.render();
+            });
+
+        this.root.querySelectorAll<HTMLElement>('[data-counter-new-intake]')
+            .forEach((button) => button.addEventListener('click', () => {
+                this.showNotice('The intake form arrives in F07-04.');
+            }));
+
+        this.root.querySelectorAll<HTMLAnchorElement>('[data-counter-job]')
+            .forEach((link) => link.addEventListener('click', (event) => {
+                event.preventDefault();
+                this.showNotice('The job detail view arrives in F07-05.');
+            }));
+
+        if (this.state.notice) {
+            this.showNotice(this.state.notice);
+        }
+
+        this.applyQueueFilter();
+    }
+
+    private applyQueueFilter(): void {
+        const rows = Array.from(this.root.querySelectorAll<HTMLElement>('[data-queue-row]'));
+        let visible = 0;
+
+        for (const row of rows) {
+            const query = this.state.queueSearch.trim().toLowerCase();
+            const statusMatches = this.state.queueStatus === 'all' || row.dataset.status === this.state.queueStatus;
+            const searchMatches = query === '' || (row.dataset.search ?? '').includes(query);
+            const show = statusMatches && searchMatches;
+
+            row.hidden = !show;
+
+            if (show) {
+                visible++;
+            }
+        }
+
+        const count = this.root.querySelector<HTMLElement>('[data-queue-visible-count]');
+
+        if (count) {
+            count.textContent = String(visible);
+        }
+
+        const emptyFilter = this.root.querySelector<HTMLElement>('[data-empty-filter]');
+
+        if (emptyFilter) {
+            emptyFilter.hidden = rows.length === 0 || visible > 0;
+        }
+    }
+
+    private showNotice(message: string): void {
+        this.state = { ...this.state, notice: message };
+
+        const notice = this.root.querySelector<HTMLElement>('[data-counter-notice]');
+
+        if (notice) {
+            notice.textContent = message;
+            notice.hidden = false;
+        }
     }
 }

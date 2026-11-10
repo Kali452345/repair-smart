@@ -1,4 +1,5 @@
 import type { CounterState } from '../types';
+import { renderQueue } from './queue';
 
 function escapeHtml(value: string): string {
     return value
@@ -73,57 +74,8 @@ function failure(state: CounterState): string {
     `;
 }
 
-function selector(state: CounterState): string {
-    if (!state.scope) {
-        return '';
-    }
-
-    const shops = state.shops
-        .map((shop) => `<option value="${escapeHtml(shop.slug)}" ${shop.slug === state.scope?.shop.slug ? 'selected' : ''}>${escapeHtml(shop.name)}</option>`)
-        .join('');
-    const branches = state.scope.shop.branches
-        .map((branch) => `<option value="${escapeHtml(branch.id)}" ${branch.id === state.scope?.branch.id ? 'selected' : ''}>${escapeHtml(branch.name)}</option>`)
-        .join('');
-
-    return `
-        <div class="mt-6 grid gap-4 sm:grid-cols-2">
-            <label class="text-sm font-medium text-stone-700">
-                Shop
-                <select data-counter-shop class="mt-1 block min-h-11 w-full rounded-md border border-stone-300 bg-white px-3 text-base text-stone-900">${shops}</select>
-            </label>
-            <label class="text-sm font-medium text-stone-700">
-                Branch
-                <select data-counter-branch class="mt-1 block min-h-11 w-full rounded-md border border-stone-300 bg-white px-3 text-base text-stone-900">${branches}</select>
-            </label>
-        </div>
-    `;
-}
-
 function ready(state: CounterState): string {
-    const bootstrap = state.bootstrap;
-
-    return `
-        <div class="mx-auto w-full max-w-md px-5 py-10">
-            <p class="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Connected</p>
-            <h1 class="mt-2 text-3xl font-semibold tracking-tight">Counter ready</h1>
-            <p class="mt-3 text-sm leading-6 text-stone-600">Your branch scope is loaded. The repair queue and intake flow are built in the next counter tasks.</p>
-
-            ${selector(state)}
-
-            <dl class="mt-6 grid grid-cols-2 gap-3 text-sm">
-                <div class="rounded-lg border border-stone-200 bg-white p-4">
-                    <dt class="text-stone-500">Settings revision</dt>
-                    <dd class="mt-1 text-lg font-semibold">${bootstrap?.settings_revision ?? '—'}</dd>
-                </div>
-                <div class="rounded-lg border border-stone-200 bg-white p-4">
-                    <dt class="text-stone-500">Recent jobs</dt>
-                    <dd class="mt-1 text-lg font-semibold">${bootstrap?.recent.length ?? 0}</dd>
-                </div>
-            </dl>
-
-            <p class="mt-6 text-xs leading-5 text-stone-500">Cursor ${escapeHtml(bootstrap?.cursor ?? '0')}. Data stays scoped to the selected shop and branch.</p>
-        </div>
-    `;
+    return renderQueue(state);
 }
 
 export function renderApp(state: CounterState): string {

@@ -2087,3 +2087,50 @@ The controller centralizes scope transitions and clears data at the right bounda
 - Staff need an explicit shop-switching screen rather than inline selects.
 - Sign-out must also clear service-worker caches or IndexedDB.
 - The counter adopts a router or global store.
+
+## ADR-050 - Counter repair queue with local filtering
+
+### Decision
+
+Render the queue from the authorized bootstrap `recent` projection:
+
+- Show reference, device summary, staff status label, version, and local updated time.
+- Use the bootstrap status dictionary for labels and filter options.
+- Add a search field and status filter that hide rows locally; no server search request is made.
+- Update the visible count as filters change.
+- Show distinct states:
+  - Empty branch: `No repairs in this branch yet.` with the New intake action.
+  - Non-empty branch with no filter matches: `No repairs match this search or status filter.` with Clear filters.
+- Keep a New intake action and per-job links as explicit F07-04/F07-05 placeholders that show a notice.
+- Reset queue search/filter/notice on a shop or branch switch.
+- Use native anchors/buttons/inputs with 44 px minimum targets, keyboard focus styles, and a single-column 360 px layout.
+- Do not persist queue data; only the selected scope remains in `sessionStorage`.
+
+Pure `matchesQueue()` logic is unit-tested, and controller tests cover search, filter, clear, empty-branch, and placeholder behavior.
+
+### Context
+
+F07-03 gives staff the first operational counter screen. The bootstrap already returns a capped, branch-scoped working set, so the queue should render that projection without another API call. Staff need a fast local search/filter while offline later, and the UI must distinguish "no repairs in this branch" from "nothing matches the current filter." Detail and intake actions are placeholders until their dedicated tasks.
+
+### Alternatives considered
+
+- Query the server on every search/filter keystroke. This adds latency and server load for data already in the working set.
+- Hide the distinction between empty-branch and empty-filter. Staff would not know whether to create a job or clear filters.
+- Persist the queue in localStorage/sessionStorage. Operational data must not persist before the offline design/lease rules.
+- Use a table. Cards/rows with large touch targets are clearer at 360 px.
+- Build intake/detail inline. F07-04/F07-05 own those flows.
+- Store status labels only as keys. Staff should see the shop's configured labels.
+- Keep the old scope's search/filter on switch. A scope switch should reset the working view.
+
+### Why this was selected
+
+The queue is a direct, bounded projection of authorized bootstrap data, so it stays consistent with the branch cursor and requires no new endpoint. Local filtering is instant and will continue to work offline. Distinct empty states and placeholders make current behavior explicit without pretending unfinished flows work. Native controls keep the mobile/keyboard surface small and accessible.
+
+### Revisit when
+
+- F07-04 adds the intake form and makes New intake functional.
+- F07-05 adds detail/status changes and makes job links functional.
+- F07-06 adds IndexedDB/offline queue persistence and sync state per row.
+- The working set needs virtualized lists, pagination, or server-side search.
+- Staff need saved filters or sorting preferences.
+- The queue needs bulk actions or status-change shortcuts.

@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 06 are complete. F07-01 and F07-02 are complete: the counter has a strict-TypeScript entry, public shell, scoped startup, shop/branch switching, persistent scope header, and sign-out. Phase 07 continues at F07-03 repair queue. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 06 are complete. F07-01 through F07-03 are complete: strict-TypeScript shell, scoped startup/selection, and the filtered repair queue. Phase 07 continues at F07-04 intake form. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -354,14 +354,15 @@ Phase 00 through Phase 06 are complete. F07-01 and F07-02 are complete: the coun
 - F06-07 verified the staff-to-guest handoff in headless Chrome at 360 px, including two status refreshes and private-field omission; the Phase 06 gate is complete.
 - The counter has a public data-free shell at `/counter`, strict TypeScript, native view modules, a separate CSS bundle, and passing typecheck/unit/e2e/build checks; Filament stays out.
 - Scoped startup loads session/bootstrap, renders loading/unauth/no-membership/ready/error states, keeps shop/branch in a persistent header, clears stale data on switches, and signs out to login.
+- The repair queue renders bootstrap rows with staff labels, local search/status filtering, visible counts, distinct empty/filtered-empty states, and placeholder intake/detail actions.
 
 ### In Progress
 
-- F07-03: repair queue rows, status filter, local search affordance, empty states, New intake action, and detail links.
+- F07-04: intake form sections, new/existing selection, inline errors, first-invalid focus, duplicate-submit protection, and command integration.
 
 ### Not Yet Implemented
 
-- Counter intake/detail UI, offline sync, SMS delivery, and production launch gates.
+- Counter detail/status UI, offline sync, SMS delivery, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks
