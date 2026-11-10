@@ -3192,7 +3192,7 @@ Added the deterministic compiled-build Playwright suite, keyboard/long-label che
 
 ### Changed
 
-- Added `tests/e2e/seed.php` with a `_test`-database guard, fixed E2E passwords, a long diagnosing staff label, one seeded Alpha Main repair, and ignored fixture metadata.
+- Added `tests/e2e/seed.php` with a `_test`-database guard, generated E2E passwords, a long diagnosing staff label, one seeded Alpha Main repair, and ignored fixture metadata.
 - Added `scripts/run-e2e.sh`: resets the isolated test database, seeds fixtures, builds, runs Playwright on port 8010 with a matching `APP_URL`, and resets the database/removes metadata on exit.
 - Reworked `playwright.config.ts` for the test database, port 8010, Chrome, 360x800, clipboard permissions, serial execution, and no server reuse.
 - Replaced the anonymous-only spec with `tests/e2e/counter-flow.spec.ts`:

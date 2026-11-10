@@ -19,7 +19,7 @@ npm run test:e2e
 `npm run test:e2e` now:
 
 1. Resets the isolated `repair_smart_test` database.
-2. Seeds the Alpha/Beta fixtures, fixed E2E passwords, a long diagnosing staff label, and one Alpha Main repair.
+2. Seeds the Alpha/Beta fixtures, generated E2E passwords, a long diagnosing staff label, and one Alpha Main repair.
 3. Builds the production Vite bundle.
 4. Starts the app on `http://localhost:8010` against the test database with a matching `APP_URL`.
 5. Runs Playwright in Chrome at 360x800 with clipboard permissions.

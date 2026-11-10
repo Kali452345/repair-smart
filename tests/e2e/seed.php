@@ -12,6 +12,7 @@ use App\Repairs\IntakeValidator;
 use App\Tenancy\TenantContext;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Tests\Support\TenantFixtures;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -26,7 +27,7 @@ if (! str_ends_with($database, '_test')) {
     exit(1);
 }
 
-$password = 'e2e-owner-password-123';
+$password = Str::password(24);
 $fixtures = TenantFixtures::create();
 
 foreach ($fixtures->users as $user) {

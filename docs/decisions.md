@@ -2294,7 +2294,7 @@ Run the committed browser suite through `npm run test:e2e` -> `scripts/run-e2e.s
 
 - Require the same PostgreSQL test credentials as `setup-test-database.sh`.
 - Reset the isolated `repair_smart_test` database, seed fixtures, build, run Playwright, then reset the database again on exit.
-- Run `tests/e2e/seed.php`, which refuses any database name not ending in `_test`, creates the Alpha/Beta fixtures with a fixed E2E password, sets a long diagnosing staff label, seeds one Alpha Main repair, and writes non-secret fixture metadata to the ignored `storage/framework/testing/e2e-fixtures.json`.
+- Run `tests/e2e/seed.php`, which refuses any database name not ending in `_test`, creates the Alpha/Beta fixtures with a generated E2E password, sets a long diagnosing staff label, seeds one Alpha Main repair, and writes the generated test password plus branch metadata to the ignored `storage/framework/testing/e2e-fixtures.json`.
 - Start `php artisan serve` on port 8010 with `DB_DATABASE=repair_smart_test` and `APP_URL=http://localhost:8010`, so browser origin checks and generated tracking URLs match.
 - Use Chrome at 360x800 with clipboard permissions, one worker, and serial execution because the suite shares one database.
 
