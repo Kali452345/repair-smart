@@ -128,6 +128,8 @@ F04-01 adds tenant-scoped `customers` and `devices`. Phones normalize to E.164 t
 
 F04-02 adds branch display/change counters, tenant-scoped `repairs`, and immutable `repair_status_events`. Repairs use shop-matching branch/customer/device/status keys, positive per-branch display numbers, positive versions, and forced RLS. Events snapshot public labels and are unique per repair version. A migration backfills missing default statuses for existing shops under tenant context.
 
+F04-03 adds `IntakeValidator` and `ValidatedIntake`. The validator checks an active shop branch, exactly one existing-or-new customer and device shape, customer/device ownership, bounded text, E.164 phones, and the SMS recipient requirement before F04-04 persists anything.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

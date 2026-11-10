@@ -1,0 +1,175 @@
+<?php
+
+namespace App\Repairs;
+
+use App\Customers\PhoneNormalizer;
+use App\Enums\DeviceLockState;
+use App\Models\Branch;
+use App\Models\Customer;
+use App\Models\Device;
+use App\Models\Shop;
+use App\Tenancy\TenantContext;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+
+final class IntakeValidator
+{
+    public function __construct(
+        private readonly TenantContext $tenantContext,
+        private readonly PhoneNormalizer $phoneNormalizer,
+    ) {}
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    public function validate(Shop $shop, Branch $branch, array $input): ValidatedIntake
+    {
+        return $this->tenantContext->run($shop->id, function () use ($shop, $branch, $input): ValidatedIntake {
+            $branch = Branch::query()
+                ->where('shop_id', $shop->id)
+                ->whereKey($branch->id)
+                ->where('active', true)
+                ->first();
+
+            if (! $branch) {
+                throw ValidationException::withMessages([
+                    'branch' => 'Select an active branch in this shop.',
+                ]);
+            }
+
+            $validated = Validator::make($input, [
+                'customer' => ['required', 'array'],
+                'customer.id' => ['sometimes', 'uuid'],
+                'customer.name' => ['sometimes', 'string', 'max:80'],
+                'customer.phone' => ['sometimes', 'nullable', 'string', 'max:32'],
+                'device' => ['required', 'array'],
+                'device.id' => ['sometimes', 'uuid'],
+                'device.device_type' => ['sometimes', 'string', 'max:40'],
+                'device.make' => ['sometimes', 'string', 'max:40'],
+                'device.model' => ['sometimes', 'string', 'max:40'],
+                'device.lock_state' => ['sometimes', 'nullable', 'in:unknown,locked,unlocked'],
+                'complaint' => ['required', 'string', 'max:500'],
+                'condition_note' => ['sometimes', 'nullable', 'string', 'max:250'],
+                'sms_opt_in' => ['required', 'boolean'],
+            ])->validate();
+
+            $customerInput = $validated['customer'];
+            $deviceInput = $validated['device'];
+            $existingCustomerId = $customerInput['id'] ?? null;
+            $newCustomerProvided = isset($customerInput['name']) || array_key_exists('phone', $customerInput);
+
+            if ($existingCustomerId && $newCustomerProvided) {
+                throw ValidationException::withMessages([
+                    'customer' => 'Choose an existing customer or enter a new customer, not both.',
+                ]);
+            }
+
+            $customer = null;
+            $customerName = null;
+            $customerPhone = null;
+
+            if ($existingCustomerId) {
+                $customer = Customer::query()
+                    ->where('shop_id', $shop->id)
+                    ->whereKey($existingCustomerId)
+                    ->first();
+
+                if (! $customer) {
+                    throw ValidationException::withMessages([
+                        'customer.id' => 'The selected customer is not in this shop.',
+                    ]);
+                }
+
+                $customerPhone = $customer->phone;
+            } else {
+                $customerName = trim((string) ($customerInput['name'] ?? ''));
+
+                if ($customerName === '') {
+                    throw ValidationException::withMessages([
+                        'customer.name' => 'Enter the customer name.',
+                    ]);
+                }
+
+                $customerPhone = $this->phoneNormalizer->normalize($customerInput['phone'] ?? null);
+            }
+
+            $existingDeviceId = $deviceInput['id'] ?? null;
+            $newDeviceProvided = isset($deviceInput['device_type'])
+                || isset($deviceInput['make'])
+                || isset($deviceInput['model'])
+                || isset($deviceInput['lock_state']);
+
+            if ($existingDeviceId && $newDeviceProvided) {
+                throw ValidationException::withMessages([
+                    'device' => 'Choose an existing device or enter a new device, not both.',
+                ]);
+            }
+
+            $device = null;
+            $deviceType = null;
+            $deviceMake = null;
+            $deviceModel = null;
+            $lockState = null;
+
+            if ($existingDeviceId) {
+                if (! $customer) {
+                    throw ValidationException::withMessages([
+                        'device.id' => 'Select an existing customer before choosing an existing device.',
+                    ]);
+                }
+
+                $device = Device::query()
+                    ->where('shop_id', $shop->id)
+                    ->where('customer_id', $customer->id)
+                    ->whereKey($existingDeviceId)
+                    ->first();
+
+                if (! $device) {
+                    throw ValidationException::withMessages([
+                        'device.id' => 'The selected device does not belong to this customer in this shop.',
+                    ]);
+                }
+            } else {
+                $deviceType = trim((string) ($deviceInput['device_type'] ?? ''));
+                $deviceMake = trim((string) ($deviceInput['make'] ?? ''));
+                $deviceModel = trim((string) ($deviceInput['model'] ?? ''));
+
+                if ($deviceType === '' || $deviceMake === '' || $deviceModel === '') {
+                    throw ValidationException::withMessages([
+                        'device' => 'Enter the device type, make, and model.',
+                    ]);
+                }
+
+                $lockState = DeviceLockState::tryFrom((string) ($deviceInput['lock_state'] ?? DeviceLockState::Unknown->value))
+                    ?? DeviceLockState::Unknown;
+            }
+
+            $smsOptIn = (bool) $validated['sms_opt_in'];
+
+            if ($smsOptIn && blank($customerPhone)) {
+                throw ValidationException::withMessages([
+                    'sms_opt_in' => 'A valid customer phone is required when SMS is enabled.',
+                ]);
+            }
+
+            return new ValidatedIntake(
+                shop: $shop,
+                branch: $branch,
+                customer: $customer,
+                customerName: $customerName,
+                customerPhone: $customerPhone,
+                device: $device,
+                deviceType: $deviceType,
+                deviceMake: $deviceMake,
+                deviceModel: $deviceModel,
+                lockState: $lockState,
+                complaint: trim($validated['complaint']),
+                conditionNote: blank($validated['condition_note'] ?? null)
+                    ? null
+                    : trim($validated['condition_note']),
+                smsOptIn: $smsOptIn,
+                recipientPhone: $smsOptIn ? $customerPhone : null,
+            );
+        });
+    }
+}

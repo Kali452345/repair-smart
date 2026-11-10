@@ -19,6 +19,8 @@
 - Store customer phones as validated E.164 strings, keep them nullable and non-unique, and never log raw contact values. Enforce device ownership with shop-matching composite keys and keep customers/devices under forced shop RLS.
 
 - Keep repairs and status events under forced shop RLS. Enforce shop-matching branch/customer/device/status references, constrain a device to its selected customer, and treat status events as immutable with snapshotted public labels.
+
+- Validate intake before persistence: active shop branch, exactly one existing-or-new customer/device shape, customer-scoped device ownership, bounded text, E.164 contact data, and a recipient whenever SMS is enabled. Validation is side-effect free; the persistence action owns the transaction.
 - Scope shop-owned tables, files, caches, and queued work. Exercise PostgreSQL row-level security with the actual non-owner runtime role in integration tests. Use separate privileges for migrations.
 - Use HTTPS, secure session cookies, CSRF protection, audited staff access changes, and request rate limits. Fortify supplies session sign-in, five-per-minute login throttling, session regeneration, and same-origin intended redirects. Open staff registration is disabled. Disabled users are rejected at sign-in and logged out of existing sessions. Require renewed sign-in before replay if a session expires. Fail closed when shop or branch access has been revoked.
 - Separate internal job references from high-entropy public tracking tokens. Limit the public payload to customer-safe status data. Keep tokens out of analytics and request logs where practical, use a restrictive referrer policy, and support token rotation. Use private, short-lived access for sensitive files when files are introduced.

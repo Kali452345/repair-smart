@@ -1056,3 +1056,50 @@ The schema makes tenant and ownership boundaries structural, not conventional. P
 - Owners need custom status transition editing or event correction.
 - Branch display references need a different format or prefix.
 - Repair retention/deletion rules are defined.
+
+## ADR-030 - Validated intake input with explicit customer/device selection
+
+### Decision
+
+Use `App\Repairs\IntakeValidator` to validate intake input before F04-04 persists anything:
+
+- The caller supplies the shop, requested branch, and an input array.
+- The branch is re-read inside `TenantContext`, must belong to the shop, and must be active.
+- Customer input is exactly one of:
+  - An existing customer UUID in the shop.
+  - A new customer with a name and optional phone.
+- Device input is exactly one of:
+  - An existing device UUID that belongs to the selected existing customer in the shop.
+  - A new device with type, make, model, and optional lock state.
+- Complaint is required and capped at 500 characters.
+- Condition note is optional and capped at 250 characters.
+- Customer name and device fields use bounded lengths.
+- New customer phones normalize to E.164; existing customer phones come from the validated customer record.
+- SMS opt-in requires a non-blank valid customer phone.
+- A `ValidatedIntake` DTO carries resolved models and new-record fields to the later persistence action.
+
+### Context
+
+F04-03 defines the boundary between untrusted intake input and F04-04's atomic write. The form must support new and returning customers/devices, but must never let a client attach another customer's device, cross a shop boundary, or enable SMS without a recipient. Persistence and display-number allocation remain in F04-04.
+
+### Alternatives considered
+
+- Put all rules in a Laravel FormRequest. The validation also needs tenant-context model lookups and returns a DTO for the domain action; a validator service keeps that logic reusable.
+- Accept both existing and new customer shapes and prefer one. Ambiguous input makes accidental updates and ownership mistakes more likely.
+- Trust a submitted customer/device pair. The database has ownership keys, but validation should fail early with a useful field error.
+- Allow SMS opt-in without a phone and resolve it later. That creates an intake that cannot satisfy its own consent/preference.
+- Use model mutators to normalize phones. Normalization belongs at the input boundary and must report a field error.
+- Create customers/devices during validation. Validation must be side-effect free; F04-04 owns the atomic write.
+
+### Why this was selected
+
+The validator resolves the exact input shape before any write, uses the tenant boundary for lookups, and keeps field-level errors close to the form. The DTO makes F04-04's transaction straightforward and testable: it receives either existing models or the validated values needed to create them. SMS and phone rules are checked together, so an opt-in cannot outlive its recipient.
+
+### Revisit when
+
+- F04-04 adds persistence and display-number allocation.
+- F04-05 adds status transitions and version checks.
+- The counter needs a FormRequest or JSON resource around the same validator.
+- Customers need multiple phones or separate SMS consent persistence.
+- Device types or lock states become a fixed enum.
+- Intake needs attachment/photo fields.
