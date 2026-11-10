@@ -36,9 +36,11 @@
             "composer install",
             "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
             "@php artisan key:generate",
-            "@php artisan migrate --force",
             "npm ci --ignore-scripts",
             "npm run build"
+        ],
+        "migrate": [
+            "@php artisan migrate --database=pgsql_migration"
         ],
         "dev": [
             "Composer\\Config::disableProcessTimeout",

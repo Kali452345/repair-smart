@@ -34,7 +34,8 @@ Update this section when the project direction or stack changes.
 
 - app/ for Laravel domain logic and policies
 - resources/ for Blade and the PWA
-- database/ for migrations
+- database/ for migrations and local/CI role setup
+- scripts/ for repeatable local and CI setup
 - tests/ for automated tests
 - docs/ and logs/ for project memory
 
@@ -305,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 is complete and the gate is closed. F01-01 and F01-02 are complete; Phase 01 continues with F01-03 PostgreSQL migration and runtime connections. See [logs/handoff.md](logs/handoff.md) for the exact current state.
+Phase 00 is complete and the gate is closed. F01-01 through F01-03 are complete; Phase 01 continues with F01-04 base web and build entry points. See [logs/handoff.md](logs/handoff.md) for the exact current state.
 
 ### Working Features
 
@@ -314,10 +315,11 @@ Phase 00 is complete and the gate is closed. F01-01 and F01-02 are complete; Pha
 - PHP 8.4.27, Composer 2.11.2, Node 24.22.2/npm 11.19.1, and PostgreSQL 18.6 are installed and verified locally.
 - The Laravel 13.42.0 scaffold is installed and the Laravel CLI runs.
 - The local environment uses PostgreSQL, database sessions/cache/queue, log mail, private local storage, and committed Composer/npm lockfiles.
+- Separate migrator and runtime PostgreSQL roles are configured; runtime DML works and schema creation/alteration is denied.
 
 ### In Progress
 
-- F01-03 creates separate migration and runtime PostgreSQL roles, makes the runtime connection the default, grants only required access, and verifies the runtime cannot create or alter schema.
+- F01-04 adds a minimal Blade landing page, shared public Tailwind styles, the Vite build, and `/up` liveness, and replaces the skeleton welcome page and third-party font directive.
 
 ### Not Yet Implemented
 
@@ -326,7 +328,7 @@ Phase 00 is complete and the gate is closed. F01-01 and F01-02 are complete; Pha
 ### Known Risks
 
 - External API, framework, package, or platform behavior may change over time.
-- The local PostgreSQL database currently uses one temporary owner role; F01-03 replaces it with separate migration and runtime roles.
+- `phpunit.xml` still uses SQLite; F01-05 must configure the PostgreSQL test runner.
 - Windows and CI toolchain paths are documented but unverified in this environment.
 - PHP 8.4 leaves active support on 2026-12-31; Node 24 is Maintenance LTS. Revisit before those support windows become a constraint.
 - Owner policy and external inputs remain open for SMS consent/retention, production hosting, SMS sender approval, incident ownership, and pilot participants. See [docs/launch-boundaries.md](docs/launch-boundaries.md) and [docs/external-inputs.md](docs/external-inputs.md).

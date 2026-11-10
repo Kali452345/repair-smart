@@ -1,12 +1,12 @@
 # Local Development
 
-Status **local prerequisites and application environment configured** (F01-02)
+Status **local prerequisites, application environment, and two-role database configured** (F01-03)
 
 Last verified **2026-11-10**
 
 Companion [Toolchain baseline](toolchain.md) and [Technical design](technical-design.md)
 
-This document records the local development services installed for this repository and the application environment configured in F01-02. It does not describe production deployment or the final application configuration. F01-03 replaces the temporary single database role with separate migration and runtime roles.
+This document records the local development services installed for this repository, the application environment configured in F01-02, and the two-role PostgreSQL connection configured in F01-03. It does not describe production deployment or the final application configuration.
 
 ## Installed toolchain
 
@@ -48,32 +48,74 @@ Ver Cluster Port Status Owner    Data directory              Log file
 
 Server log: `/var/log/postgresql/postgresql-18-main.log`.
 
-### Local database and credentials
+### Local database roles and credentials
 
-F00-03 created one disposable database and owner role for connection testing:
+F01-03 uses two roles for the disposable local database:
 
-- Database: `repair_smart_local`
-- Owner role: `repair_smart_local`
-- Host: `127.0.0.1`
-- Port: `5432`
-- Credentials: `/home/ubuntu/.config/repair-smart/local-db.env`, mode `600`, outside the repository
+- `repair_smart_migrator`: owns the database and `public` schema, runs migrations, and can create or alter schema. It is not a superuser, cannot create databases or roles, and cannot bypass row security.
+- `repair_smart_runtime`: the application's default login. It can connect, use `public`, read/write tables, and use sequences. It has no schema `CREATE` privilege and does not own the database, schema, or tables.
 
-The environment file has this shape:
+Database: `repair_smart_local`, host `127.0.0.1`, port `5432`.
+
+Credentials live outside the repository, both mode `600`:
 
 ```dotenv
+# /home/ubuntu/.config/repair-smart/local-db.env (runtime)
 DB_CONNECTION=pgsql
 DB_HOST=127.0.0.1
 DB_PORT=5432
 DB_DATABASE=repair_smart_local
-DB_USERNAME=repair_smart_local
+DB_USERNAME=repair_smart_runtime
 DB_PASSWORD=<generated-locally>
 ```
 
-Do not commit this file, print its password, or reuse these values outside the local disposable database. The role has `LOGIN` but no `SUPERUSER` or `CREATEDB` privilege. It is a temporary local owner; F01-03 creates the separate migration and runtime roles and grants only the required schema and sequence access.
+```dotenv
+# /home/ubuntu/.config/repair-smart/migrator-db.env (migration shell only)
+DB_MIGRATION_USERNAME=repair_smart_migrator
+DB_MIGRATION_PASSWORD=<generated-locally>
+```
+
+The runtime `.env` contains only the runtime credentials. Migration credentials are exported only in the shell that runs migrations; do not add them to `.env`.
+
+### Create or update the local roles
+
+Run the role setup as a PostgreSQL superuser. The script uses `sudo -u postgres` locally; CI can set `PSQL_MODE=direct` and provide `PGHOST`/`PGUSER`/`PGPASSWORD`.
+
+```shell
+set -a
+. /home/ubuntu/.config/repair-smart/local-db.env
+. /home/ubuntu/.config/repair-smart/migrator-db.env
+set +a
+
+./scripts/setup-database-roles.sh
+```
+
+The SQL is idempotent and is also used by CI:
+
+- `database/setup/roles.sql` creates/updates both roles, transfers database/schema ownership to the migrator, and grants only runtime DML/sequence access.
+- `database/setup/runtime-grants.sql` reapplies grants after migrations and revokes runtime writes on the `migrations` table.
+
+### Run migrations as the migrator
+
+Use the dedicated `pgsql_migration` connection. The application default remains the runtime connection.
+
+```shell
+set -a
+. /home/ubuntu/.config/repair-smart/local-db.env
+. /home/ubuntu/.config/repair-smart/migrator-db.env
+set +a
+
+# Disposable local database only:
+php artisan migrate:fresh --database=pgsql_migration --force
+
+./scripts/grant-runtime-access.sh
+```
+
+For incremental migrations after the first setup, use `php artisan migrate --database=pgsql_migration` or the Composer script `composer migrate` with the migration environment exported. Do not run migrations through the runtime connection.
 
 ### Connection check
 
-Load the local environment and connect over TCP with password authentication:
+Load the runtime environment and connect over TCP with password authentication:
 
 ```shell
 set -a
@@ -88,7 +130,7 @@ PGPASSWORD="$DB_PASSWORD" psql \
 Expected result on 2026-11-10:
 
 ```text
- repair_smart_local | repair_smart_local | 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
+ repair_smart_runtime | repair_smart_local | 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
 ```
 
 PHP PDO check:
@@ -101,32 +143,6 @@ set +a
 php -r '$dsn = sprintf("pgsql:host=%s;port=%s;dbname=%s", getenv("DB_HOST"), getenv("DB_PORT"), getenv("DB_DATABASE")); $pdo = new PDO($dsn, getenv("DB_USERNAME"), getenv("DB_PASSWORD"), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); echo $pdo->query("select current_setting('"'"'server_version'"'"')")->fetchColumn(), "\n";'
 ```
 
-### Creating or refreshing the disposable database
-
-The F00-03 database and temporary owner role can be created idempotently from the local environment file:
-
-```shell
-set -a
-. /home/ubuntu/.config/repair-smart/local-db.env
-set +a
-
-sudo -u postgres psql -v ON_ERROR_STOP=1 <<SQL
-DO \$\$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${DB_USERNAME}') THEN
-    CREATE ROLE ${DB_USERNAME} LOGIN PASSWORD '${DB_PASSWORD}';
-  ELSE
-    ALTER ROLE ${DB_USERNAME} WITH LOGIN PASSWORD '${DB_PASSWORD}';
-  END IF;
-END
-\$\$;
-SELECT 'CREATE DATABASE ${DB_DATABASE} OWNER ${DB_USERNAME}'
-WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '${DB_DATABASE}')\gexec
-SQL
-```
-
-The role name and database name are fixed local identifiers. The password comes from the mode-`600` file and is never written to the repository.
-
 ### Recreating the disposable database
 
 Only do this when the local database can be discarded. It contains no customer data and no production credentials.
@@ -134,11 +150,13 @@ Only do this when the local database can be discarded. It contains no customer d
 ```shell
 sudo pg_ctlcluster 18 main stop
 sudo -u postgres dropdb --if-exists repair_smart_local
-sudo -u postgres dropuser --if-exists repair_smart_local
+sudo -u postgres psql -d postgres -c "DROP OWNED BY repair_smart_runtime; DROP ROLE IF EXISTS repair_smart_runtime;"
+sudo -u postgres psql -d postgres -c "DROP OWNED BY repair_smart_migrator; DROP ROLE IF EXISTS repair_smart_migrator;"
 sudo pg_ctlcluster 18 main start
+sudo -u postgres createdb repair_smart_local
 ```
 
-Then run the creation snippet above again.
+Then rerun the role setup, migrations, and runtime-grant steps above.
 
 ## Application environment (F01-02)
 
@@ -174,9 +192,11 @@ php artisan about
 php artisan db:show --database=pgsql
 ```
 
-Do not run `php artisan migrate` until F01-03 configures the separate migration and runtime roles and the production-shaped local connection. The current single owner role is sufficient for connection checks, not the final local role split.
+Run migrations only through the `pgsql_migration` connection using the migration shell steps above. The application default connection is the runtime role and must not be used for schema changes.
 
 The PHP baseline is pinned in `composer.json` at platform `8.4.27` and `php: ^8.4`. Node is pinned by `.nvmrc` at `24.22.2`; npm is pinned by `packageManager` at `11.19.1`. Local mail is written through the log driver, and private files use the `local` disk rooted at `storage/app/private`.
+
+The Composer `setup` script installs dependencies, creates `.env` if missing, generates the key, and builds assets. It intentionally does not run migrations because those require the separate migrator role. Use the migration steps below.
 
 ## PHP configuration
 

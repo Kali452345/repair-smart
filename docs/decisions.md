@@ -228,3 +228,39 @@ The selected baseline gives local behavior close to staging and production witho
 - The pilot needs a real local mail catcher instead of the log driver.
 - The owner or team adopts a different secret-management or environment-source workflow.
 - PHP or Node baseline changes require a coordinated composer/npm update.
+
+## ADR-012 Separate PostgreSQL migrator and runtime roles
+
+### Decision
+
+Use two PostgreSQL roles for local development and the same shape in CI:
+
+- `repair_smart_migrator` owns the database and `public` schema, runs migrations, and can create or alter schema. It has no `SUPERUSER`, `CREATEDB`, `CREATEROLE`, or `BYPASSRLS`.
+- `repair_smart_runtime` is the application default. It can connect, use `public`, read/write tables, and use sequences, but has no schema `CREATE` privilege and does not own the database, schema, or tables.
+
+The application default connection is `pgsql` with runtime credentials. Migrations use the separate `pgsql_migration` connection and shell-only `DB_MIGRATION_*` credentials. `database/setup/roles.sql` and `database/setup/runtime-grants.sql` are applied through the setup scripts in local development and later CI.
+
+The runtime role may read the `migrations` table but cannot insert, update, or delete its rows.
+
+### Context
+
+The technical design requires separate migration and runtime credentials. F00-03 had used one temporary owner login to prove connectivity. F01-03 needs the production-shaped privilege boundary before migrations, tenant context, and row-level security are introduced. The application must not run with a role that can create schema, and CI must create the same two roles so isolated tests exercise the real restriction.
+
+### Alternatives considered
+
+- Use one application role that owns the database. This is simpler but lets the runtime create or alter schema and undermines the row-security boundary.
+- Run the application as the database owner and use a separate role only for tests. This would not prove the production shape during normal local work.
+- Use a superuser for migrations. This is unnecessary and weakens the local/CI parity.
+- Use an external migration service or manual SQL only. This adds a dependency without improving the role boundary.
+
+### Why this was selected
+
+The split enforces least privilege with one disposable database, keeps migration credentials out of the runtime `.env`, and gives CI the same role shape that staging and production will use. Default privileges let future migrator-created tables inherit runtime DML/sequence access without repeated manual grants, while the migrator remains the only role that can change schema.
+
+### Revisit when
+
+- Row-level security or tenant roles require a different ownership or grant shape.
+- CI or hosting does not permit a separate migration role.
+- Runtime needs temporary tables, extensions, or functions that require additional privileges.
+- A managed database service changes database/schema ownership semantics.
+- The runtime role must be further restricted to specific tables rather than all pilot tables.

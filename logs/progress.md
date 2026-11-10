@@ -742,3 +742,77 @@ Completed F01-02 only. Configured the application environment for PostgreSQL and
 ### Next AI
 
 Start F01-03. Read `docs/local-development.md`, `docs/technical-design.md`, and the F01-03 task. Create the migrator and runtime roles, keep the migrator credentials out of the runtime path, configure the application default to the runtime role, grant only the required schema and sequence access, and prove the runtime cannot create or alter schema. Do not start the base web entry points until F01-03 is verified.
+
+## 2026-11-10 F01-03 Set up PostgreSQL migration and runtime connections
+
+### Worked on
+
+Completed F01-03 only. Split the disposable local PostgreSQL database into separate migrator and runtime roles, made the runtime connection the application default, added a migration-only connection and reusable role/grant scripts, ran a clean migration as the migrator, and proved the runtime can read/write tables but cannot create or alter schema. No base web/build entry points or application features were added.
+
+### Changed
+
+- Added `database/setup/roles.sql` to create/update the migrator and runtime roles, transfer database/schema ownership, revoke ambient access, and grant only runtime DML/sequence access.
+- Added `database/setup/runtime-grants.sql` to reapply runtime grants after migrations and make `migrations` read-only for runtime.
+- Added `scripts/setup-database-roles.sh` and `scripts/grant-runtime-access.sh`, with local `sudo` mode and CI `PSQL_MODE=direct` support.
+- Added the `pgsql_migration` connection in `config/database.php` using shell-only `DB_MIGRATION_*` credentials.
+- Changed the default database and queue fallbacks from SQLite to PostgreSQL.
+- Added migration-only environment comments to `.env.example`.
+- Updated the Composer `setup` script not to run migrations on the runtime role and added a `composer migrate` script using `pgsql_migration`.
+- Updated `docs/local-development.md`, ADR-012, `docs/verification-and-release.md`, `README.md`, `AGENTS.md`, `logs/progress.md`, and `logs/handoff.md`.
+- Rotated the local runtime password and created a separate migrator secret file outside the repository; removed the old temporary owner role.
+
+### Roles and privileges
+
+| Role | Purpose | Verified privileges |
+|---|---|---|
+| `repair_smart_migrator` | Migrations and schema ownership | Owns `repair_smart_local` and `public`; `CREATE` on `public`; no superuser, createdb, createrole, or bypassrls |
+| `repair_smart_runtime` | Application default | Connect, `public` usage, table DML, sequence usage; no schema/database `CREATE`; no ownership; no bypassrls |
+
+- Database: `repair_smart_local`.
+- Runtime credentials: `/home/ubuntu/.config/repair-smart/local-db.env`, mode `600`.
+- Migration credentials: `/home/ubuntu/.config/repair-smart/migrator-db.env`, mode `600`.
+- Runtime `.env` contains only runtime credentials; `database.connections.pgsql_migration.username` is `null` in the runtime config.
+- Application default: `pgsql`.
+- Migration connection: `pgsql_migration`.
+- Old `repair_smart_local` role removed.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `./scripts/setup-database-roles.sh` | Created/updated both roles; transferred database/schema ownership; applied grants |
+| Role query | Both roles `rolsuper=false`, `rolcreatedb=false`, `rolcreaterole=false`, `rolbypassrls=false` |
+| Database/schema owner query | `repair_smart_local` and `public` owned by `repair_smart_migrator` |
+| Runtime schema/database privilege query | `runtime_schema_create=f`, `runtime_database_create=f`, `runtime_schema_usage=t` |
+| Runtime table privilege query | `users` select/insert/update/delete `t`; `migrations` select `t`, insert `f` |
+| Runtime sequence query | `users_id_seq` usage `t` |
+| `php artisan migrate:fresh --database=pgsql_migration --force` | Exit 0; all three skeleton migrations ran |
+| `php artisan migrate:status --database=pgsql_migration` | All three migrations `Ran` |
+| `./scripts/grant-runtime-access.sh` | Applied table/sequence grants and revoked runtime writes on `migrations` |
+| Runtime DML probe | Insert/read/update/delete on `users` succeeded; synthetic row removed |
+| Runtime `CREATE TABLE` | Denied |
+| Runtime `ALTER TABLE users` | Denied |
+| Runtime `CREATE SCHEMA` | Denied |
+| Runtime write to `migrations` | `permission denied for table migrations` (exit 1) |
+| Role/grants rerun | Idempotent; runtime probe passed again |
+
+### Verification
+
+- The application runtime connection uses `repair_smart_runtime` and connects to PostgreSQL 18.6.
+- The migrator runs clean migrations and `migrate:status` through `pgsql_migration`.
+- Runtime table DML and sequence access work.
+- Runtime cannot create tables, alter existing tables, create schemas, or write migration history.
+- The local `.env` and both credential files remain outside version control; the runtime `.env` is mode `600`.
+- No the application-specific web/build entry points were changed.
+
+### Remaining
+
+- **F01-04 Add the base web and build entry points** is next.
+- F01-04 replaces the default welcome page and Bunny font directive, adds shared public Tailwind styles, runs the Vite build, and verifies `/up`.
+- F01-05 configures the PostgreSQL test runner and Pint.
+- F01-06 wires the same role setup into CI.
+- F01-07 verifies a fresh clone.
+
+### Next AI
+
+Start F01-04. Replace the default Laravel welcome page with a minimal public landing, add shared public Tailwind styles, configure the Vite build without the Bunny font directive, and verify the compiled landing page plus `/up` on a fresh boot. Keep public, counter, and admin asset paths separate. Do not start the test runner until F01-05.

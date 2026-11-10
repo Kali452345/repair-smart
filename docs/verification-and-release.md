@@ -73,6 +73,8 @@ Commands are introduced by the named phase. Until a runner exists, the command n
 | CMD-16 | Replay, conflict, and upgrade scenarios | Lost response, stale write, pending-write upgrade | F05/F08/F10/F11 | `reports/recovery/` |
 | CMD-17 | Backup restore and rollback rehearsal | Restore, tenant boundaries, outbox state | F12-05/F12-06 | `reports/recovery/` |
 | CMD-18 | Full regression and launch checklist | PHP, TypeScript, unit, browser, build, formatting, isolation | F11-08/F12-08/F13-03 | Gate entry, reports, owner sign-off |
+| CMD-19 | `./scripts/setup-database-roles.sh` | Local/CI migrator and runtime roles | F01-03/F01-06 | Gate entry |
+| CMD-20 | `php artisan migrate:fresh --database=pgsql_migration --force` and `./scripts/grant-runtime-access.sh` | Disposable local/CI schema and grants | F01-03/F01-06 | Gate entry |
 
 If a command cannot run because a provider, device, or environment is unavailable, record the concrete blocker and keep the check visibly open. Do not mark a phase gate passed from an unrun check.
 
@@ -194,7 +196,7 @@ Local development is not blocked by these inputs. Local uses synthetic fixtures,
 | Concrete local blockers | None | Windows and CI verification remain pending but do not block local F01 work |
 | Next task at gate closure | F01-01 Scaffold Laravel safely (completed 2026-11-10) | Phase 01 |
 
-The Phase 00 gate is closed. F01-01 and F01-02 are complete; Phase 01 continues at F01-03. Staging and launch external inputs remain pending and are tracked.
+The Phase 00 gate is closed. F01-01 through F01-03 are complete; Phase 01 continues at F01-04. Staging and launch external inputs remain pending and are tracked.
 
 ## Review cadence
 

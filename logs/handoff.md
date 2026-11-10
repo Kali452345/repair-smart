@@ -2,39 +2,73 @@
 
 ## Current phase
 
-**Phase 00 is complete and the gate is closed. F01-01 and F01-02 are complete.** The next task is **F01-03 Set up PostgreSQL migration and runtime connections** in Phase 01.
+**Phase 00 is complete and the gate is closed. F01-01 through F01-03 are complete.** The next task is **F01-04 Add the base web and build entry points** in Phase 01.
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and task F01-03 in the [phased plan](../docs/phased-implementation-plan.md#f01-03-set-up-postgresql-migration-and-runtime-connections).
-2. Read [Local development](../docs/local-development.md), [Toolchain baseline](../docs/toolchain.md), and the [Tenant context and security boundaries](../docs/technical-design.md#4-tenant-context-and-security-boundaries) section.
-3. F01-03 creates separate migration and runtime PostgreSQL roles. Do not reuse the temporary F00-03 owner role as the application default.
-4. Keep the Phase 00 evidence, docs, and lockfiles intact.
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and task F01-04 in the [phased plan](../docs/phased-implementation-plan.md#f01-04-add-the-base-web-and-build-entry-points).
+2. Read [Local development](../docs/local-development.md), [Toolchain baseline](../docs/toolchain.md), and the [Routes and permissions](../docs/technical-design.md#3-routes-and-permissions) section.
+3. F01-04 adds the minimal public landing, shared public Tailwind styles, the Vite build, and `/up` liveness. Remove the skeleton's Bunny font directive and third-party font assets so public pages remain local-only.
+4. Preserve the two-role PostgreSQL setup, lockfiles, Phase 00 evidence, and existing docs.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
+- F01-03 checkpoint: pending commit in this session
 - F01-02 checkpoint: `8665bab` (`Configure F01-02 repeatable environment and lockfiles`)
 - F01-01 checkpoint: `1c3b259` (`Scaffold F01-01 Laravel application`)
-- F00-06 checkpoint: `363ed45` (`Freeze F00-06 verification and release ownership`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: clean after the F01-02 checkpoint and this handoff follow-up. No application-specific domain features yet.
+- Working tree: F01-03 database-role and documentation updates. No application-specific domain features yet.
 
 ## Last verification
 
-F01-02 environment verification completed on 2026-11-10:
+F01-03 PostgreSQL role verification completed on 2026-11-10:
 
-- `.env.example` uses PostgreSQL, database sessions/cache/queue, log mail, and private local storage.
-- Local `.env` was created from the example, filled from `/home/ubuntu/.config/repair-smart/local-db.env`, made mode `600`, and ignored by Git.
-- Application key generated successfully.
-- `php artisan config:show` reports `pgsql`, `local`, `database`, and `log`.
-- `php artisan db:show --database=pgsql` connects to PostgreSQL 18.6, database `repair_smart_local`, with zero tables.
-- Composer install from `composer.lock` succeeds after deleting `vendor/`.
-- npm `ci` succeeds from `package-lock.json` after deleting `node_modules/`.
-- `composer check-platform-reqs` passes on PHP 8.4.27.
-- Locked versions: Laravel 13.42.0, Vite 8.3.7, `laravel-vite-plugin` 3.2.1, Tailwind CSS 4.3.5, `@tailwindcss/vite` 4.3.5.
-- No migrations were run; F01-03 owns schema creation and role separation.
+- `repair_smart_migrator` owns database `repair_smart_local` and schema `public`.
+- `repair_smart_runtime` is the application default login.
+- Both roles have `rolsuper=false`, `rolcreatedb=false`, `rolcreaterole=false`, and `rolbypassrls=false`.
+- Runtime schema `CREATE` is false; runtime database `CREATE` is false; schema `USAGE` is true.
+- Runtime has `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on `users`, and `USAGE` on `users_id_seq`.
+- Runtime can `SELECT` from `migrations` but cannot `INSERT`, `UPDATE`, or `DELETE`.
+- Runtime insert/read/update/delete test passed with a synthetic user, then removed the row.
+- Runtime `CREATE TABLE`, `ALTER TABLE users`, and `CREATE SCHEMA` were denied.
+- `php artisan migrate:fresh --database=pgsql_migration` ran all three skeleton migrations successfully.
+- `php artisan migrate:status --database=pgsql_migration` shows all migrations ran.
+- The role setup and runtime grants are idempotent; a second run and runtime probe passed.
+- The old temporary `repair_smart_local` role was removed.
+
+## Local database roles
+
+| Role | Purpose | Privileges |
+|---|---|---|
+| `repair_smart_migrator` | Migrations and schema ownership | Database/schema owner; `CREATE` on `public`; no superuser/createdb/createrole/bypassrls |
+| `repair_smart_runtime` | Application default | Connect, schema usage, table DML, sequence usage; no schema/database `CREATE`; no ownership; no bypassrls |
+
+- Database: `repair_smart_local`, host `127.0.0.1`, port `5432`.
+- Runtime credentials: `/home/ubuntu/.config/repair-smart/local-db.env`, mode `600`, outside the repo.
+- Migration credentials: `/home/ubuntu/.config/repair-smart/migrator-db.env`, mode `600`, outside the repo.
+- Runtime `.env` contains only the runtime credentials. Migration credentials are exported only in a migration shell.
+- Application default connection: `pgsql`.
+- Migration-only connection: `pgsql_migration`, using `DB_MIGRATION_*`.
+- Setup SQL: `database/setup/roles.sql` and `database/setup/runtime-grants.sql`.
+- Setup scripts: `scripts/setup-database-roles.sh` and `scripts/grant-runtime-access.sh`.
+- CI will use the same SQL/scripts with `PSQL_MODE=direct`; F01-06 wires the workflow.
+
+### Migration workflow
+
+```shell
+set -a
+. /home/ubuntu/.config/repair-smart/local-db.env
+. /home/ubuntu/.config/repair-smart/migrator-db.env
+set +a
+
+./scripts/setup-database-roles.sh
+php artisan migrate:fresh --database=pgsql_migration --force
+./scripts/grant-runtime-access.sh
+```
+
+For incremental migrations use `php artisan migrate --database=pgsql_migration` or `composer migrate` with the migration environment exported. Do not run migrations on the runtime connection.
 
 ## Application scaffold and environment
 
@@ -42,9 +76,10 @@ F01-02 environment verification completed on 2026-11-10:
 - `composer.json` requires `php: ^8.4` and pins `config.platform.php` to `8.4.27`.
 - `.nvmrc` pins Node `24.22.2`; `packageManager` pins npm `11.19.1`.
 - `composer.lock` and `package-lock.json` are committed.
-- `.env.example` uses `DB_CONNECTION=pgsql`, `DB_DATABASE=repair_smart_local`, `DB_USERNAME=repair_smart_local`, `QUEUE_CONNECTION=database`, `CACHE_STORE=database`, `SESSION_DRIVER=database`, `MAIL_MAILER=log`, and `FILESYSTEM_DISK=local`.
-- The private local disk is `storage/app/private`.
-- The default Laravel welcome page, Bunny font directive, and SQLite PHPUnit settings remain for later tasks. F01-04 replaces the landing/assets; F01-05 configures the PostgreSQL test runner.
+- `.env.example` uses PostgreSQL, database sessions/cache/queue, log mail, and private local storage.
+- Skeleton migrations created `users`, `password_reset_tokens`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`, and `migrations`.
+- `phpunit.xml` still uses SQLite; F01-05 replaces that with the PostgreSQL test runner.
+- The default Laravel welcome page, Bunny font directive, and third-party font asset remain; F01-04 replaces them.
 
 ## Local environment
 
@@ -52,13 +87,12 @@ F01-02 environment verification completed on 2026-11-10:
 |---|---|---|
 | PHP CLI | 8.4.27 NTS | `/usr/bin/php` -> `/usr/bin/php8.4` |
 | PHP extensions | Required set present | Includes `pdo_pgsql`, `pgsql`, `intl`, `gd`, `mbstring`, `xml`, `zip` |
-| Composer | 2.11.2 | `/usr/local/bin/composer`; platform pinned to PHP 8.4.27 |
+| Composer | 2.11.2 | `/usr/local/bin/composer`; platform pinned |
 | Node.js | 24.22.2 | `/usr/local/bin/node`; `.nvmrc` pin |
-| npm | 11.19.1 | `packageManager` pin; `package-lock.json` generated |
+| npm | 11.19.1 | `packageManager` pin; app lockfile committed |
 | PostgreSQL client/server | 18.6 | Cluster `18/main`, port `5432` |
-| Local database | `repair_smart_local` | Temporary owner role `repair_smart_local` |
-| Local credentials | Synthetic, mode `600` | `/home/ubuntu/.config/repair-smart/local-db.env`, outside the repo |
-| Local `.env` | Mode `600`, ignored | Populated from `.env.example` plus the local secret |
+| Local database | `repair_smart_local` | Owner `repair_smart_migrator`; runtime login |
+| Local `.env` | Mode `600`, ignored | Runtime credentials only |
 | Laravel CLI | 13.42.0 | `php artisan --version` |
 
 PostgreSQL start/stop:
@@ -83,12 +117,12 @@ The host `/tmp` tmpfs quota was exhausted during F00-03. PHP temp directories ar
 | Laravel skeleton | 13.11.0 | Applied at F01-01 |
 | Filament | 5.11.2 | Not installed yet; F03-01 |
 | Node.js | 24.22.2 | Installed and `.nvmrc` pinned |
-| npm | 11.19.1 | Installed, `packageManager` pinned, lockfile generated |
+| npm | 11.19.1 | Installed, `packageManager` pinned, lockfile committed |
 | PostgreSQL | 18.6 | Installed and verified |
-| Vite | 8.3.7 | Locked in `package-lock.json`; build pending F01-04 |
-| `laravel-vite-plugin` | 3.2.1 | Locked in `package-lock.json` |
-| Tailwind CSS | 4.3.5 | Locked in `package-lock.json` |
-| `@tailwindcss/vite` | 4.3.5 | Locked in `package-lock.json` |
+| Vite | 8.3.7 | Locked; build pending F01-04 |
+| `laravel-vite-plugin` | 3.2.1 | Locked |
+| Tailwind CSS | 4.3.5 | Locked |
+| `@tailwindcss/vite` | 4.3.5 | Locked |
 
 - Canonical local verification host: Ubuntu 26.04.1 LTS.
 - CI: documented GitHub Actions plan on Ubuntu 24.04; not implemented or verified yet.
@@ -99,20 +133,20 @@ The host `/tmp` tmpfs quota was exhausted during F00-03. PHP temp directories ar
 - Project memory, launch brief, technical design, phased plan, decisions, launch boundaries, fixture inventory, external-input register, verification ownership, reporting templates, pilot-feedback log, toolchain baseline, and local development documentation exist.
 - Laravel 13.42.0 scaffold is installed; the Laravel CLI and `/` route work.
 - The application boots with PostgreSQL, database queue/cache/session, log mail, and private local storage.
-- PHP, Composer, Node/npm, and PostgreSQL 18.6 are installed and verified locally.
+- Separate migrator and runtime PostgreSQL roles are configured; runtime DML works and schema changes are denied.
 - Composer and npm lockfiles are committed; clean installs from both pass.
 - No application-specific domain features exist yet.
 
 ## In progress
 
-- F01-03: create separate migrator and runtime PostgreSQL roles, make runtime the application default, grant only required schema and sequence access, and prove the runtime cannot create or alter schema.
+- F01-04: add a minimal Blade landing page, shared public Tailwind styles, the Vite build, and `/up` liveness; remove the skeleton welcome/Bunny font defaults.
 
 ## Broken or risky areas
 
-- The local database still uses the temporary F00-03 owner role. F01-03 must replace it with separate migration and runtime roles.
 - `phpunit.xml` still uses SQLite; F01-05 must configure the PostgreSQL test runner.
-- The default welcome page and Bunny font directive remain. F01-04 must provide the minimal public landing and remove third-party font assets.
-- The local `.env` has a generated key and local password; it is ignored and mode `600`, but must never be committed or shared.
+- The default Laravel welcome page and third-party font directive remain; F01-04 replaces them.
+- The local `.env` has a generated key and runtime password; it is ignored and mode `600`, but must never be committed or shared.
+- Migration credentials are shell-only and must stay out of the runtime `.env`.
 - Windows and CI toolchain paths remain unverified.
 - PHP 8.4 leaves active support on 2026-12-31; security support continues to 2028-12-31.
 - Node 24 is Maintenance LTS (since 2026-10-20) with end of life on 2028-04-30. Switching to Node 26 needs a recorded decision.
@@ -123,30 +157,31 @@ The host `/tmp` tmpfs quota was exhausted during F00-03. PHP temp directories ar
 
 ## Last change
 
-2026-11-10: completed F01-02 and committed it as `8665bab`. Configured `.env.example` for PostgreSQL and local services, pinned PHP 8.4.27 and Node 24.22.2/npm 11.19.1, generated Composer/npm lockfiles, generated a local application key, and documented local setup. The local `.env` remains ignored and mode `600`.
+2026-11-10: completed F01-03. Split PostgreSQL access into migrator and runtime roles, added the migration-only connection and setup scripts, migrated the database as the migrator, applied runtime grants, and verified runtime DML plus denied schema changes.
 
 ## Last test
 
-F01-02 commands: `composer update --lock`, `composer validate --strict`, clean `composer install` after deleting `vendor/`, `composer check-platform-reqs`, `npm install`, clean `npm ci` after deleting `node_modules/`, `php artisan key:generate`, `php artisan config:show` for database/filesystems/queue/mail, `php artisan about`, and `php artisan db:show --database=pgsql`. No migrations or application tests have run.
+F01-03 commands: role setup and rerun, `pg_roles`/ownership/privilege queries, `migrate:fresh --database=pgsql_migration --force`, `migrate:status --database=pgsql_migration`, runtime user insert/read/update/delete, runtime `CREATE TABLE`/`ALTER TABLE`/`CREATE SCHEMA` denial, and a denied runtime write to `migrations`. All passed.
 
 ## Known blockers
 
-- None for F01-03.
+- None for F01-04.
 - External inputs remain pending for staging and launch gates.
 
 ## Recommended next task
 
-**F01-03 Set up PostgreSQL migration and runtime connections.** Create separate database owner/migrator and runtime roles for local development. Make the runtime connection the application default, grant only the required schema and sequence access, and keep the migrator credentials off the runtime path. Prove the runtime can read/write a permitted test table but cannot create or alter schema, and the migrator can run a clean migration. Mirror the role shape in CI when F01-06 adds it.
+**F01-04 Add the base web and build entry points.** Replace the default Laravel welcome page with a minimal public landing, add shared public Tailwind styles, configure the Vite build without the Bunny font/third-party asset directive, and verify `/up` liveness and the compiled landing page on a fresh boot. Keep the public, counter, and admin asset paths separate.
 
-## Files most relevant to F01-03
+## Files most relevant to F01-04
 
+- `routes/web.php`
+- `resources/views/welcome.blade.php`
+- `resources/css/app.css`
+- `resources/js/app.js`
+- `vite.config.js`
+- `package.json`, `package-lock.json`
 - `docs/local-development.md`
-- `docs/technical-design.md` (tenant context and database sections)
-- `docs/security.md`
-- `.env.example`
-- `config/database.php`
-- `composer.json`, `composer.lock`
-- `database/migrations/`
+- `docs/phased-implementation-plan.md` (F01-04)
 - `logs/progress.md` and `logs/handoff.md`
 
 ## Checkpoints
@@ -162,4 +197,4 @@ F01-02 commands: `composer update --lock`, `composer validate --strict`, clean `
 - `61c2575` detailed planning checkpoint.
 - `c86c6dc` original scaffold checkpoint.
 
-F01-02 is committed. This handoff update is a documentation-only follow-up; the working tree is clean once it is committed. Start F01-03 from the handoff state above.
+The F01-03 changes are currently uncommitted. Commit them as a focused checkpoint and record the resulting hash here before starting F01-04.
