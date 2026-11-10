@@ -187,16 +187,31 @@ Install from the committed lockfiles and verify the boot:
 ```shell
 composer install
 npm ci
+npm run build
 php artisan config:clear
 php artisan about
 php artisan db:show --database=pgsql
+php artisan serve
 ```
+
+Then open `http://localhost:8000/` and `http://localhost:8000/up`.
 
 Run migrations only through the `pgsql_migration` connection using the migration shell steps above. The application default connection is the runtime role and must not be used for schema changes.
 
 The PHP baseline is pinned in `composer.json` at platform `8.4.27` and `php: ^8.4`. Node is pinned by `.nvmrc` at `24.22.2`; npm is pinned by `packageManager` at `11.19.1`. Local mail is written through the log driver, and private files use the `local` disk rooted at `storage/app/private`.
 
 The Composer `setup` script installs dependencies, creates `.env` if missing, generates the key, and builds assets. It intentionally does not run migrations because those require the separate migrator role. Use the migration steps below.
+
+## Public web entry
+
+- `GET /` renders `resources/views/public/home.blade.php`.
+- `GET /up` is Laravel's liveness endpoint.
+- Public styles and scripts use `resources/css/public.css` and `resources/js/public.js`.
+- The future counter entry belongs under `resources/counter` and is added in F07-01.
+- Filament panel assets stay in Filament's own paths and must not be added to the public or counter entries.
+- `npm run build` writes the content-hashed public bundle to `public/build/`, which is ignored by Git.
+
+The public landing only includes the Vite bundle when a build manifest or dev-server hot file exists. This keeps PHP-level smoke tests and a fresh unbundled boot usable without hiding a missing production build.
 
 ## PHP configuration
 

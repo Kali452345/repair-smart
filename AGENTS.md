@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 is complete and the gate is closed. F01-01 through F01-03 are complete; Phase 01 continues with F01-04 base web and build entry points. See [logs/handoff.md](logs/handoff.md) for the exact current state.
+Phase 00 is complete and the gate is closed. F01-01 through F01-04 are complete; Phase 01 continues with F01-05 test runners and style checks. See [logs/handoff.md](logs/handoff.md) for the exact current state.
 
 ### Working Features
 
@@ -316,10 +316,11 @@ Phase 00 is complete and the gate is closed. F01-01 through F01-03 are complete;
 - The Laravel 13.42.0 scaffold is installed and the Laravel CLI runs.
 - The local environment uses PostgreSQL, database sessions/cache/queue, log mail, private local storage, and committed Composer/npm lockfiles.
 - Separate migrator and runtime PostgreSQL roles are configured; runtime DML works and schema creation/alteration is denied.
+- The public landing, public Tailwind/Vite bundle, and `/up` liveness route load from the compiled build; no third-party font assets are used.
 
 ### In Progress
 
-- F01-04 adds a minimal Blade landing page, shared public Tailwind styles, the Vite build, and `/up` liveness, and replaces the skeleton welcome page and third-party font directive.
+- F01-05 establishes Laravel PHPUnit and Pint checks, a PostgreSQL application smoke test, and scripts for future TypeScript strict checking.
 
 ### Not Yet Implemented
 
@@ -328,7 +329,7 @@ Phase 00 is complete and the gate is closed. F01-01 through F01-03 are complete;
 ### Known Risks
 
 - External API, framework, package, or platform behavior may change over time.
-- `phpunit.xml` still uses SQLite; F01-05 must configure the PostgreSQL test runner.
+- `phpunit.xml` still uses SQLite; F01-05 replaces it with the PostgreSQL test runner.
 - Windows and CI toolchain paths are documented but unverified in this environment.
 - PHP 8.4 leaves active support on 2026-12-31; Node 24 is Maintenance LTS. Revisit before those support windows become a constraint.
 - Owner policy and external inputs remain open for SMS consent/retention, production hosting, SMS sender approval, incident ownership, and pilot participants. See [docs/launch-boundaries.md](docs/launch-boundaries.md) and [docs/external-inputs.md](docs/external-inputs.md).

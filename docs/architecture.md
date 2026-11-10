@@ -10,6 +10,8 @@ Use one Laravel application. Laravel owns authenticated actions, validation, pol
 - The counter uses a cached, data-free app shell and small TypeScript modules built with Vite. It reads and writes local job data through IndexedDB and talks to Laravel through compact JSON endpoints. This is the installable PWA surface.
 - Filament supplies online platform and shop administration for branding, branch settings, staff, and status labels. Share Laravel permissions and actions between Filament and the counter.
 
+Public views live under `resources/views/public` and use the Vite entries `resources/css/public.css` and `resources/js/public.js`. Counter assets are reserved under `resources/counter` for F07-01. Filament panel assets stay in Filament's own paths and must not be included in the public or counter entries. `GET /` serves the minimal public landing and `GET /up` is the liveness route.
+
 ## Shop and branch isolation
 
 A shop is the tenant. Derive the current shop from a verified membership for staff requests and use the shop slug and an unguessable token for public tracking. Each shop has its own logo, colors, status labels, branches, and staff memberships. Use shop-scoped foreign keys on tenant relations where appropriate, scoped queries, authorization policies, and PostgreSQL row-level security for tenant tables. The runtime database role has no row-security bypass privileges. Apply tenant context within a database transaction and verify it cannot leak across requests or queue jobs. Branch and job assignment checks remain part of Laravel authorization.

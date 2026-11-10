@@ -2,41 +2,50 @@
 
 ## Current phase
 
-**Phase 00 is complete and the gate is closed. F01-01 through F01-03 are complete.** The next task is **F01-04 Add the base web and build entry points** in Phase 01.
+**Phase 00 is complete and the gate is closed. F01-01 through F01-04 are complete.** The next task is **F01-05 Set up test runners and style checks** in Phase 01.
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and task F01-04 in the [phased plan](../docs/phased-implementation-plan.md#f01-04-add-the-base-web-and-build-entry-points).
-2. Read [Local development](../docs/local-development.md), [Toolchain baseline](../docs/toolchain.md), and the [Routes and permissions](../docs/technical-design.md#3-routes-and-permissions) section.
-3. F01-04 adds the minimal public landing, shared public Tailwind styles, the Vite build, and `/up` liveness. Remove the skeleton's Bunny font directive and third-party font assets so public pages remain local-only.
-4. Preserve the two-role PostgreSQL setup, lockfiles, Phase 00 evidence, and existing docs.
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and task F01-05 in the [phased plan](../docs/phased-implementation-plan.md#f01-05-set-up-test-runners-and-style-checks).
+2. Read [Local development](../docs/local-development.md), [Toolchain baseline](../docs/toolchain.md), and [Launch acceptance checks](../docs/testing.md).
+3. F01-05 establishes Laravel PHPUnit and Pint checks, a PostgreSQL application smoke test, and scripts for TypeScript strict checking when the counter runner exists.
+4. Preserve the two-role PostgreSQL setup, public bundle, lockfiles, and project docs.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
+- F01-04 checkpoint: pending commit in this session
 - F01-03 checkpoint: `1334fae` (`Configure F01-03 PostgreSQL migrator and runtime roles`)
 - F01-02 checkpoint: `8665bab` (`Configure F01-02 repeatable environment and lockfiles`)
-- F01-01 checkpoint: `1c3b259` (`Scaffold F01-01 Laravel application`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: clean after the F01-03 checkpoint and this handoff follow-up. No application-specific domain features yet.
+- Working tree: F01-04 public-entry and documentation updates. No application-specific domain features yet.
 
 ## Last verification
 
-F01-03 PostgreSQL role verification completed on 2026-11-10:
+F01-04 public entry verification completed on 2026-11-10:
 
-- `repair_smart_migrator` owns database `repair_smart_local` and schema `public`.
-- `repair_smart_runtime` is the application default login.
-- Both roles have `rolsuper=false`, `rolcreatedb=false`, `rolcreaterole=false`, and `rolbypassrls=false`.
-- Runtime schema `CREATE` is false; runtime database `CREATE` is false; schema `USAGE` is true.
-- Runtime has `SELECT`, `INSERT`, `UPDATE`, and `DELETE` on `users`, and `USAGE` on `users_id_seq`.
-- Runtime can `SELECT` from `migrations` but cannot `INSERT`, `UPDATE`, or `DELETE`.
-- Runtime insert/read/update/delete test passed with a synthetic user, then removed the row.
-- Runtime `CREATE TABLE`, `ALTER TABLE users`, and `CREATE SCHEMA` were denied.
-- `php artisan migrate:fresh --database=pgsql_migration` ran all three skeleton migrations successfully.
-- `php artisan migrate:status --database=pgsql_migration` shows all migrations ran.
-- The role setup and runtime grants are idempotent; a second run and runtime probe passed.
-- The old temporary `repair_smart_local` role was removed.
+- `npm run build` exits 0 and emits `public/build/manifest.json`, public CSS, and public JS.
+- Public CSS is 16.68 kB (4.16 kB gzip); public JS is 0.00 kB.
+- The manifest maps `resources/css/public.css` and `resources/js/public.js`.
+- No `@font-face`, Bunny, Google Fonts, or Instrument Sans references remain.
+- `php artisan route:list --path=up` shows the `GET|HEAD up` health route.
+- `php artisan serve` returns HTTP 200 for `/` and `/up`.
+- The compiled landing includes the `Repair tracking for electronics shops.` heading and the built asset URLs.
+- Chrome headless at 360x800 and 1280x800 rendered the landing without overflow.
+- `git diff --check` passes.
+
+## Public entry points
+
+- `GET /` -> `resources/views/public/home.blade.php`.
+- `GET /up` -> Laravel health route.
+- Public CSS -> `resources/css/public.css`.
+- Public JS -> `resources/js/public.js`.
+- Future counter entry -> `resources/counter`, reserved for F07-01.
+- Filament assets remain in Filament's own paths and are not included in the public entry.
+- Build output -> `public/build/`, ignored by Git.
+
+The landing only includes the Vite bundle when a build manifest or dev-server hot file exists. This keeps unbundled PHP smoke tests usable while still verifying the production build.
 
 ## Local database roles
 
@@ -46,29 +55,13 @@ F01-03 PostgreSQL role verification completed on 2026-11-10:
 | `repair_smart_runtime` | Application default | Connect, schema usage, table DML, sequence usage; no schema/database `CREATE`; no ownership; no bypassrls |
 
 - Database: `repair_smart_local`, host `127.0.0.1`, port `5432`.
-- Runtime credentials: `/home/ubuntu/.config/repair-smart/local-db.env`, mode `600`, outside the repo.
-- Migration credentials: `/home/ubuntu/.config/repair-smart/migrator-db.env`, mode `600`, outside the repo.
-- Runtime `.env` contains only the runtime credentials. Migration credentials are exported only in a migration shell.
-- Application default connection: `pgsql`.
-- Migration-only connection: `pgsql_migration`, using `DB_MIGRATION_*`.
+- Runtime credentials: `/home/ubuntu/.config/repair-smart/local-db.env`, mode `600`.
+- Migration credentials: `/home/ubuntu/.config/repair-smart/migrator-db.env`, mode `600`.
+- Application default: `pgsql`.
+- Migration connection: `pgsql_migration`, shell-only `DB_MIGRATION_*`.
 - Setup SQL: `database/setup/roles.sql` and `database/setup/runtime-grants.sql`.
 - Setup scripts: `scripts/setup-database-roles.sh` and `scripts/grant-runtime-access.sh`.
-- CI will use the same SQL/scripts with `PSQL_MODE=direct`; F01-06 wires the workflow.
-
-### Migration workflow
-
-```shell
-set -a
-. /home/ubuntu/.config/repair-smart/local-db.env
-. /home/ubuntu/.config/repair-smart/migrator-db.env
-set +a
-
-./scripts/setup-database-roles.sh
-php artisan migrate:fresh --database=pgsql_migration --force
-./scripts/grant-runtime-access.sh
-```
-
-For incremental migrations use `php artisan migrate --database=pgsql_migration` or `composer migrate` with the migration environment exported. Do not run migrations on the runtime connection.
+- Migrations ran successfully; runtime DML works and `CREATE TABLE`/`ALTER TABLE`/`CREATE SCHEMA` are denied.
 
 ## Application scaffold and environment
 
@@ -77,9 +70,8 @@ For incremental migrations use `php artisan migrate --database=pgsql_migration` 
 - `.nvmrc` pins Node `24.22.2`; `packageManager` pins npm `11.19.1`.
 - `composer.lock` and `package-lock.json` are committed.
 - `.env.example` uses PostgreSQL, database sessions/cache/queue, log mail, and private local storage.
-- Skeleton migrations created `users`, `password_reset_tokens`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`, and `migrations`.
 - `phpunit.xml` still uses SQLite; F01-05 replaces that with the PostgreSQL test runner.
-- The default Laravel welcome page, Bunny font directive, and third-party font asset remain; F01-04 replaces them.
+- No third-party font assets remain in the public entry.
 
 ## Local environment
 
@@ -94,6 +86,7 @@ For incremental migrations use `php artisan migrate --database=pgsql_migration` 
 | Local database | `repair_smart_local` | Owner `repair_smart_migrator`; runtime login |
 | Local `.env` | Mode `600`, ignored | Runtime credentials only |
 | Laravel CLI | 13.42.0 | `php artisan --version` |
+| Public build | Vite 8.3.7 | `public/build/` generated, ignored |
 
 PostgreSQL start/stop:
 
@@ -119,7 +112,7 @@ The host `/tmp` tmpfs quota was exhausted during F00-03. PHP temp directories ar
 | Node.js | 24.22.2 | Installed and `.nvmrc` pinned |
 | npm | 11.19.1 | Installed, `packageManager` pinned, lockfile committed |
 | PostgreSQL | 18.6 | Installed and verified |
-| Vite | 8.3.7 | Locked; build pending F01-04 |
+| Vite | 8.3.7 | Locked; production build verified |
 | `laravel-vite-plugin` | 3.2.1 | Locked |
 | Tailwind CSS | 4.3.5 | Locked |
 | `@tailwindcss/vite` | 4.3.5 | Locked |
@@ -130,23 +123,22 @@ The host `/tmp` tmpfs quota was exhausted during F00-03. PHP temp directories ar
 
 ## Working features
 
-- Project memory, launch brief, technical design, phased plan, decisions, launch boundaries, fixture inventory, external-input register, verification ownership, reporting templates, pilot-feedback log, toolchain baseline, and local development documentation exist.
-- Laravel 13.42.0 scaffold is installed; the Laravel CLI and `/` route work.
+- Project memory, launch brief, technical design, phased plan, decisions, launch boundaries, fixture inventory, external-input register, verification ownership, reporting templates, pilot-feedback log, toolchain baseline, architecture, and local development documentation exist.
+- Laravel 13.42.0 scaffold is installed; the Laravel CLI works.
 - The application boots with PostgreSQL, database queue/cache/session, log mail, and private local storage.
 - Separate migrator and runtime PostgreSQL roles are configured; runtime DML works and schema changes are denied.
+- Public landing, public Tailwind/Vite bundle, and `/up` liveness route work.
 - Composer and npm lockfiles are committed; clean installs from both pass.
 - No application-specific domain features exist yet.
 
 ## In progress
 
-- F01-04: add a minimal Blade landing page, shared public Tailwind styles, the Vite build, and `/up` liveness; remove the skeleton welcome/Bunny font defaults.
+- F01-05: establish Laravel PHPUnit and Pint checks, a PostgreSQL application smoke test, and scripts for TypeScript strict checking when the counter runner exists.
 
 ## Broken or risky areas
 
-- `phpunit.xml` still uses SQLite; F01-05 must configure the PostgreSQL test runner.
-- The default Laravel welcome page and third-party font directive remain; F01-04 replaces them.
-- The local `.env` has a generated key and runtime password; it is ignored and mode `600`, but must never be committed or shared.
-- Migration credentials are shell-only and must stay out of the runtime `.env`.
+- `phpunit.xml` still uses SQLite; F01-05 must configure the PostgreSQL test runner and prove a failed connection is visible.
+- Composer setup and migration tests still need the PostgreSQL test connection configured.
 - Windows and CI toolchain paths remain unverified.
 - PHP 8.4 leaves active support on 2026-12-31; security support continues to 2028-12-31.
 - Node 24 is Maintenance LTS (since 2026-10-20) with end of life on 2028-04-30. Switching to Node 26 needs a recorded decision.
@@ -157,31 +149,31 @@ The host `/tmp` tmpfs quota was exhausted during F00-03. PHP temp directories ar
 
 ## Last change
 
-2026-11-10: completed F01-03 and committed it as `1334fae`. Split PostgreSQL access into migrator and runtime roles, added the migration-only connection and setup scripts, migrated the database as the migrator, applied runtime grants, and verified runtime DML plus denied schema changes.
+2026-11-10: completed F01-04. Replaced the skeleton welcome with a minimal public landing, moved public CSS/JS/view assets to public paths, removed the Bunny font/third-party asset directive, built the Vite bundle, and verified `/` and `/up` from the compiled build.
 
 ## Last test
 
-F01-03 commands: role setup and rerun, `pg_roles`/ownership/privilege queries, `migrate:fresh --database=pgsql_migration --force`, `migrate:status --database=pgsql_migration`, runtime user insert/read/update/delete, runtime `CREATE TABLE`/`ALTER TABLE`/`CREATE SCHEMA` denial, and a denied runtime write to `migrations`. All passed.
+F01-04 commands: `npm run build`, route inspection for `/` and `/up`, `php artisan serve`, HTTP checks for `/` and `/up`, compiled asset URL inspection, external-font scan, and `git diff --check`. All passed.
 
 ## Known blockers
 
-- None for F01-04.
+- None for F01-05.
 - External inputs remain pending for staging and launch gates.
 
 ## Recommended next task
 
-**F01-04 Add the base web and build entry points.** Replace the default Laravel welcome page with a minimal public landing, add shared public Tailwind styles, configure the Vite build without the Bunny font/third-party asset directive, and verify `/up` liveness and the compiled landing page on a fresh boot. Keep the public, counter, and admin asset paths separate.
+**F01-05 Set up test runners and style checks.** Configure `phpunit.xml` to use PostgreSQL with the runtime/migrator role shape, add the initial application smoke test that proves a real database connection rather than silently falling back to SQLite, establish `php artisan test` and `vendor/bin/pint --test`, and document the expected commands and fixtures. Add the TypeScript strict-check script when the counter runner exists.
 
-## Files most relevant to F01-04
+## Files most relevant to F01-05
 
-- `routes/web.php`
-- `resources/views/welcome.blade.php`
-- `resources/css/app.css`
-- `resources/js/app.js`
-- `vite.config.js`
-- `package.json`, `package-lock.json`
+- `phpunit.xml`
+- `tests/Feature/ExampleTest.php`, `tests/Unit/ExampleTest.php`, `tests/TestCase.php`
+- `composer.json`
+- `.env.example`
+- `docs/testing.md`
 - `docs/local-development.md`
-- `docs/phased-implementation-plan.md` (F01-04)
+- `docs/verification-and-release.md`
+- `database/setup/roles.sql`, `database/setup/runtime-grants.sql`
 - `logs/progress.md` and `logs/handoff.md`
 
 ## Checkpoints
@@ -198,4 +190,4 @@ F01-03 commands: role setup and rerun, `pg_roles`/ownership/privilege queries, `
 - `61c2575` detailed planning checkpoint.
 - `c86c6dc` original scaffold checkpoint.
 
-F01-03 is committed. This handoff update is a documentation-only follow-up; the working tree is clean once it is committed. Start F01-04 from the handoff state above.
+The F01-04 changes are currently uncommitted. Commit them as a focused checkpoint and record the resulting hash here before starting F01-05.

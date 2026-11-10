@@ -816,3 +816,65 @@ Completed F01-03 only. Split the disposable local PostgreSQL database into separ
 ### Next AI
 
 Start F01-04. Replace the default Laravel welcome page with a minimal public landing, add shared public Tailwind styles, configure the Vite build without the Bunny font directive, and verify the compiled landing page plus `/up` on a fresh boot. Keep public, counter, and admin asset paths separate. Do not start the test runner until F01-05.
+
+## 2026-11-10 F01-04 Add the base web and build entry points
+
+### Worked on
+
+Completed F01-04 only. Replaced the Laravel welcome page with a minimal public landing, separated the public CSS/JS/view paths, removed the Bunny font directive and third-party font dependency, and verified the production Vite build plus the compiled `/` and `/up` routes.
+
+### Changed
+
+- Moved `resources/views/welcome.blade.php` to `resources/views/public/home.blade.php`.
+- Moved `resources/css/app.css` to `resources/css/public.css` and `resources/js/app.js` to `resources/js/public.js`.
+- Replaced the default Laravel welcome page with a minimal, mobile-first `Repair Smart` landing and a conditional staff sign-in link that appears only when the login route exists.
+- Removed the `Instrument Sans` theme and Bunny font plugin from `vite.config.js`; the public bundle now uses system fonts.
+- Updated `vite.config.js` to use only the public entry and document the reserved counter and separate Filament asset paths.
+- Added conditional Vite inclusion so a fresh unbundled PHP boot and route tests still return a page without hiding a missing production build.
+- Updated `docs/architecture.md`, `docs/local-development.md`, `docs/toolchain.md`, `docs/launch-boundaries.md`, `docs/verification-and-release.md`, `README.md`, `AGENTS.md`, `logs/progress.md`, and `logs/handoff.md`.
+
+### Public paths and liveness
+
+- `GET /` -> `resources/views/public/home.blade.php`.
+- `GET /up` -> Laravel health route.
+- Public CSS -> `resources/css/public.css`.
+- Public JS -> `resources/js/public.js`.
+- Future counter entry -> `resources/counter`, reserved for F07-01.
+- Filament assets remain in Filament's own paths and are not included in the public entry.
+- Build output -> `public/build/`, ignored by Git.
+
+### Build and runtime verification
+
+| Check | Result |
+|---|---|
+| `npm run build` | Exit 0; manifest, public CSS, and public JS emitted |
+| Public CSS output | `public/build/assets/public-Daph76dh.css` — 16.68 kB (4.16 kB gzip) |
+| Public JS output | `public/build/assets/public-BvRk9kiK.js` — 0.00 kB |
+| Manifest | `public/build/manifest.json` contains `resources/css/public.css` and `resources/js/public.js` |
+| External font scan | No `@font-face`, Bunny, Google Fonts, or Instrument Sans references |
+| `php artisan route:list --path=up` | `GET|HEAD up` health route registered |
+| `php artisan serve` + `GET /` | HTTP 200; page contains `Repair tracking for electronics shops.` and the compiled CSS/JS asset URLs |
+| `php artisan serve` + `GET /up` | HTTP 200 |
+| Chrome headless at 360x800 and 1280x800 | Landing rendered without overflow; content remained readable and centered |
+| `git diff --check` | Exit 0 |
+
+The only external URL in the compiled CSS is Tailwind's license comment (`https://tailwindcss.com`), not a fetched asset.
+
+### Verification
+
+- The compiled public landing loads at desktop and has responsive 360 px classes, no fixed-width content, and a 44 px minimum primary action where the sign-in route exists.
+- `/up` is served by Laravel's health route and returns 200.
+- The public bundle contains no third-party font requests.
+- The Vite build manifest correctly maps both public entries.
+- The counter and Filament bundles are documented as separate paths and are not part of the public entry.
+
+### Remaining
+
+- **F01-05 Set up test runners and style checks** is next.
+- F01-05 configures PHPUnit and Pint, replaces SQLite test settings with PostgreSQL, and adds the initial application smoke test.
+- F01-06 wires CI, including the same two-role PostgreSQL setup.
+- F01-07 verifies a clean checkout.
+
+### Next AI
+
+Start F01-05. Establish Laravel PHPUnit and Pint checks, configure the test environment to use PostgreSQL with the runtime/migrator role shape, and add a PostgreSQL application smoke test that fails on a bad connection instead of silently using SQLite. Add the planned TypeScript strict-check script when the counter runner exists. Do not start CI until F01-06.

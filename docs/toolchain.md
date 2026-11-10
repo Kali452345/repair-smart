@@ -24,7 +24,7 @@ This document records the exact supported versions, sources, and installation me
 | Node.js | 24.22.2 | Installed and verified; pinned by `.nvmrc` |
 | npm | 11.19.1 | Installed with Node 24.22.2; pinned by `packageManager`; app lockfile generated |
 | PostgreSQL | 18.6 | Installed and verified; cluster `18/main` online |
-| Vite | 8.3.7 | Locked in `package-lock.json`; build pending |
+| Vite | 8.3.7 | Locked in `package-lock.json`; production build verified |
 | laravel-vite-plugin | 3.2.1 | Locked in `package-lock.json`; peer `vite ^8.0.0` |
 | Tailwind CSS | 4.3.5 | Locked in `package-lock.json`; Filament requires 4.1+ |
 | `@tailwindcss/vite` | 4.3.5 | Locked in `package-lock.json`; peer supports Vite 8 |
@@ -75,7 +75,9 @@ TypeScript, Vitest, and Playwright are intentionally not pinned in F00-02. F07-0
 | Composer install from app lockfile | Exit 0; installed `laravel/framework` v13.42.0; platform checks passed |
 | `npm install` / `npm ci` | Exit 0 from `package-lock.json`; 96 packages installed |
 | npm locked versions | Vite 8.3.7, `laravel-vite-plugin` 3.2.1, Tailwind CSS 4.3.5, `@tailwindcss/vite` 4.3.5 |
+| `npm run build` | Exit 0; public CSS 16.68 kB, JS 0.00 kB, manifest generated |
 | `php artisan db:show --database=pgsql` | Connected to PostgreSQL 18.6, database `repair_smart_local` |
+| `GET /` and `GET /up` | Both returned HTTP 200 from the compiled build |
 
 The extension assertion used:
 
