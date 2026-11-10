@@ -19,6 +19,41 @@
         </div>
     </dl>
 
+    <div class="mt-8 space-y-3">
+        @if (auth()->user()->is_platform_admin)
+            <a
+                href="{{ route('filament.platform.pages.settings') }}"
+                class="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-teal-700 px-5 text-sm font-semibold text-white transition hover:bg-teal-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
+            >
+                Open platform settings
+            </a>
+        @endif
+
+        @if ($ownerShops->isNotEmpty())
+            <div>
+                <p class="text-sm font-medium text-stone-500">Your shops</p>
+                <ul class="mt-2 space-y-2">
+                    @foreach ($ownerShops as $shop)
+                        <li>
+                            <a
+                                href="{{ route('filament.shop.pages.dashboard', ['tenant' => $shop->slug]) }}"
+                                class="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-stone-300 bg-white px-5 text-sm font-semibold text-stone-800 transition hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
+                            >
+                                {{ $shop->name }}
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        @if (! auth()->user()->is_platform_admin && $ownerShops->isEmpty())
+            <p class="rounded-md border border-stone-200 bg-stone-50 px-3 py-2 text-sm text-stone-600">
+                No shop administration access is assigned to this account.
+            </p>
+        @endif
+    </div>
+
     <form method="POST" action="{{ route('logout') }}" class="mt-8">
         @csrf
         <button

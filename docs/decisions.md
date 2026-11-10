@@ -596,3 +596,54 @@ The audit schema records who did what and which fields changed without copying f
 - Log redaction needs structured customer-name or free-text detection beyond key allowlisting.
 - The client request ID needs a stricter format or an ingress-generated only policy.
 - A queue worker or scheduler needs to propagate request or job correlation IDs.
+
+## ADR-021 - Isolated Filament platform and shop panels with shared Fortify auth
+
+### Decision
+
+Install Filament 5.11.2 and run two panels:
+
+- `platform` at `/platform`: platform administrators only.
+- `shop` at `/shop/{tenant:slug}`: shop owners only, using the `Shop` model as the Filament tenant with `slug` as the route key.
+
+Both panels use the existing Laravel/Fortify `web` session guard. They do not register Filament login pages; unauthenticated panel requests redirect to the shared `/login`. Filament's authenticated and tenant middleware are persistent so Livewire requests re-check access. `EnsureShopPanelAccess` repeats the owner check on tenant-aware requests and denies unauthorized tenant URLs with a 404.
+
+`App\Models\User` implements `FilamentUser` and `HasTenants`:
+
+- `canAccessPanel('platform')` requires `is_platform_admin`.
+- `canAccessPanel('shop')` requires at least one enabled owner membership.
+- `getTenants()` returns only enabled shops where the user has an enabled owner membership.
+- `canAccessTenant()` uses `ShopAccessResolver` and requires an owner access object.
+- Disabled users are denied.
+
+`Shop` implements Filament's `HasName` contract for the tenant menu.
+
+The technical-design entry `/shop/{shopSlug}/admin` redirects to the canonical Filament tenant URL `/shop/{shopSlug}` after authentication. Public tracking remains under `/s/{shopSlug}` and is unaffected.
+
+Filament assets are published to their own ignored paths by `filament:upgrade`, which the Filament installer added to Composer's `post-autoload-dump` script. They are not imported into the public or future counter Vite entries.
+
+### Context
+
+F03-01 needs separate platform and shop administration surfaces before provisioning and staff management exist. The platform role must not inherit tenant data access, front-desk staff use the counter rather than shop administration, and one owner may own more than one shop. Filament's built-in panel and tenancy support gives route isolation and persistent access checks without a second identity system.
+
+### Alternatives considered
+
+- Keep a single `/admin` panel and hide resources by role. This makes URL isolation depend on every page and resource check and mixes platform and tenant navigation.
+- Use Filament's login and password-reset pages. This creates a second authentication UI and bypasses the Fortify throttling, disabled-user middleware, and same-origin redirect behavior built in F02-05.
+- Give front-desk staff the shop panel. The technical design assigns intake and status work to the counter, not owner administration.
+- Use a custom hand-built admin area. This delays Phase 03 and duplicates Filament's panel, tenancy, and authorization lifecycle.
+- Put the shop slug in browser-selected state instead of the URL. Filament tenancy keeps the selected shop explicit in the route and revalidates it on every request.
+
+### Why this was selected
+
+The two panels give the platform and tenant surfaces distinct route prefixes and explicit access contracts. Shared Fortify auth keeps one credential path and one session policy. Owner-only tenancy matches the current role model and leaves front-desk work for the counter. Filament's persistent middleware revalidates revocation on Livewire requests, while the extra shop middleware fails closed if tenancy is bypassed.
+
+### Revisit when
+
+- F03-02 adds platform provisioning and needs platform pages or resources.
+- F03-04 adds owner staff management and branch-grant administration.
+- Front-desk staff need an online administration surface instead of the counter.
+- Owners need a tenant profile, tenant switching UI, or invitation management inside Filament.
+- The `/shop/{slug}/admin` redirect should become the canonical URL.
+- Filament assets need a different publishing or deployment step.
+- Filament changes its tenancy, persistent middleware, or authentication contracts.

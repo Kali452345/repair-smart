@@ -19,6 +19,7 @@ The application tests run against a dedicated PostgreSQL database, `repair_smart
 - `tests/Support/TenantFixtures.php` builds the Alpha/Beta baseline and negative cases with a random per-run password. `tests/Feature/TenantFixtureTest.php` applies that set to HTTP sign-in, shop policies, and direct RLS checks.
 - `tests/Feature/AuditLoggerTest.php` covers successful and denied privileged actions, safe field names, request IDs, summary redaction, and cross-shop branch rejection.
 - `tests/Feature/RequestIdAndRedactionTest.php` covers request-ID propagation, error responses, log context/message redaction, and safe exception payloads.
+- `tests/Feature/FilamentPanelAccessTest.php` covers platform-admin panel access, owner shop-panel access, cross-shop tenant denial, front-desk denial, owner/platform separation, guest login redirects, and account-page panel links.
 - The public landing and `/up` have feature coverage in `tests/Feature/ExampleTest.php`.
 
 Create or refresh the test database and run the checks:

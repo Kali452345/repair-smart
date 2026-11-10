@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\ShopFactory;
+use Filament\Models\Contracts\HasName;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['slug', 'name', 'enabled'])]
-class Shop extends Model
+class Shop extends Model implements HasName
 {
     /** @use HasFactory<ShopFactory> */
     use HasFactory, HasUuids;
@@ -35,5 +36,10 @@ class Shop extends Model
     public function memberships(): HasMany
     {
         return $this->hasMany(ShopMembership::class);
+    }
+
+    public function getFilamentName(): string
+    {
+        return $this->name;
     }
 }

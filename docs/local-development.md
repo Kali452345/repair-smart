@@ -237,6 +237,15 @@ php artisan platform:create-admin admin@example.test --name="Platform Admin"
 
 The command prompts for a password twice. To generate one instead, pass `--generate-password` and store the printed value securely; it is shown once. Password reset mail uses the configured mailer, which is the log driver locally.
 
+## Filament panels
+
+- `GET /platform` is the platform administration panel. Only users with `is_platform_admin` can open it.
+- `GET /shop/{shopSlug}` is the owner shop panel. Only an enabled owner membership can open a shop; front desk uses the counter instead.
+- Both panels share the Fortify `/login` session. They do not expose separate Filament login or registration pages.
+- `GET /shop/{shopSlug}/admin` redirects to the canonical `/shop/{shopSlug}` panel URL.
+- Filament publishes its own CSS, JavaScript, and bundled fonts under `public/css/filament`, `public/js/filament`, and `public/fonts/filament`. These are ignored by Git and are not part of the public or counter Vite bundles.
+- `composer install` runs `php artisan filament:upgrade` through the `post-autoload-dump` script, which republishes Filament assets. If assets are missing without a Composer run, use `php artisan filament:assets`.
+
 ## Public web entry
 
 - `GET /` renders `resources/views/public/home.blade.php`.

@@ -1,6 +1,8 @@
 # Repair Smart Security
 
 - Resolve shop and branch access from server-verified staff memberships through the directory resolver. Authorize every route, sync command, export, file, settings write, and administrative action. Never trust a shop or branch ID from browser state as proof of access. Keep platform administration separate; the platform flag alone must not grant tenant data access.
+
+- Keep the Filament platform and shop panels isolated. Platform access requires the platform-admin flag; shop panel access requires an enabled owner membership and the tenant in the URL. Front-desk staff use the counter, not owner administration. Filament authenticated and tenant middleware are persistent so Livewire requests re-check access.
 - Scope shop-owned tables, files, caches, and queued work. Exercise PostgreSQL row-level security with the actual non-owner runtime role in integration tests. Use separate privileges for migrations.
 - Use HTTPS, secure session cookies, CSRF protection, audited staff access changes, and request rate limits. Fortify supplies session sign-in, five-per-minute login throttling, session regeneration, and same-origin intended redirects. Open staff registration is disabled. Disabled users are rejected at sign-in and logged out of existing sessions. Require renewed sign-in before replay if a session expires. Fail closed when shop or branch access has been revoked.
 - Separate internal job references from high-entropy public tracking tokens. Limit the public payload to customer-safe status data. Keep tokens out of analytics and request logs where practical, use a restrictive referrer policy, and support token rotation. Use private, short-lived access for sensitive files when files are introduced.

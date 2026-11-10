@@ -21,7 +21,7 @@ This document records the exact supported versions, sources, and installation me
 | Laravel framework | 13.42.0 | Scaffolded and locked 2026-11-10; F01-02 verifies environment |
 | Laravel skeleton | 13.11.0 | Applied at F01-01 |
 | Laravel Fortify | 1.42.0 | Installed 2026-11-10; supports Illuminate 13; registration/two-factor/passkeys features disabled |
-| Filament | 5.11.2 | Dry-run resolution OK 2026-11-10; final lockfile pending F01-02 |
+| Filament | 5.11.2 | Installed and locked 2026-11-10; platform and shop panels added in F03-01 |
 | Node.js | 24.22.2 | Installed and verified; pinned by `.nvmrc` |
 | npm | 11.19.1 | Installed with Node 24.22.2; pinned by `packageManager`; app lockfile generated |
 | PostgreSQL | 18.6 | Installed and verified; cluster `18/main` online |
@@ -46,6 +46,7 @@ TypeScript, Vitest, and Playwright are intentionally not pinned in F00-02. F07-0
 - **2026-11-10:** F01-01 generated the official `laravel/laravel` 13.11.0 skeleton. Its `laravel/framework: ^13.17` constraint resolved to **v13.42.0**, replacing the F00-02 pin of v13.40.0. This is a same-minor patch update; the skeleton lockfile and Composer install completed successfully.
 - **2026-11-10:** F01-02 set the Composer platform to PHP 8.4.27, generated `package-lock.json`, pinned Node 24.22.2 in `.nvmrc`, and pinned npm 11.19.1 in `packageManager`. The resolved versions match the baseline: Vite 8.3.7, `laravel-vite-plugin` 3.2.1, Tailwind CSS 4.3.5, and `@tailwindcss/vite` 4.3.5.
 - **2026-11-10:** F02-05 installed `laravel/fortify` v1.42.0 for session authentication and password reset. Fortify's registration, profile, two-factor, and passkey features and their generated migrations were removed; only password reset remains enabled.
+- **2026-11-10:** F03-01 installed `filament/filament` v5.11.2 with its panel dependencies, Livewire, and Filament assets. The platform and shop panels share the Fortify session guard; Filament's own login and password-reset pages are not enabled.
 
 ## Compatibility evidence
 

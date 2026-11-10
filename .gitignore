@@ -35,7 +35,9 @@ Thumbs.db
 
 # Laravel local runtime artifacts
 /public/build/
+/public/css/filament
 /public/hot
+/public/js/filament
 /public/storage
 /bootstrap/cache/*.php
 /storage/*.key
@@ -51,6 +53,7 @@ Thumbs.db
 /.zed
 /auth.json
 /public/fonts-manifest.dev.json
+/public/fonts/filament
 /storage/pail
 _ide_helper.php
 Homestead.json

@@ -49,8 +49,8 @@ Use forward-compatible migrations and bounded releases. Keep the counter API at 
 
 F02-05 provides these with Fortify session authentication: sign-in and logout, five-per-minute sign-in throttling, session regeneration, secure production cookies, password reset through the configured mailer, and same-origin intended redirects. Open staff registration is disabled. `/account` is the temporary authenticated landing until F03 adds the platform and shop panels. First platform administrators are created with `php artisan platform:create-admin`; no seeded production password exists.
 | `GET /invite/{token}` and `POST /invite/{token}` | Render and redeem a time-limited invitation after explicit submission. GET does not consume the token. |
-| `/platform` | Platform admin panel for provisioning, activation and platform operations. |
-| `/shop/{shopSlug}/admin` | Owner admin panel scoped to the selected shop. |
+| `/platform` | Platform admin panel for provisioning, activation and platform operations. Filament panel `platform`, platform-admin only. |
+| `/shop/{shopSlug}/admin` | Owner admin panel scoped to the selected shop. Redirects to the canonical Filament tenant panel at `/shop/{shopSlug}`. |
 | `/counter/` | Generic cacheable shell, independent of staff identity and shop. Open a branch after online bootstrap. |
 | `/counter/sw.js` and `/counter/release.json` | Same-origin worker and lightweight release metadata. Never include staff data. |
 | `/api/counter/v1/*` | Same-origin session cookies, CSRF on writes, live authorization, and private JSON. Described in section 7. |
