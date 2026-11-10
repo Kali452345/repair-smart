@@ -183,5 +183,5 @@ The owner does not need to approve the internal engineering budgets and protocol
 ## Next boundary work
 
 - F00-05 is complete: [Staging fixtures](fixtures.md) defines the Alpha/Beta identities and negative scenarios, and [External inputs](external-inputs.md) tracks the real launch inputs.
-- F00-06 is complete: [Verification and release ownership](verification-and-release.md) freezes the command registry, approval, rollback ownership, and reporting artifacts. The Phase 00 gate is closed. F01-01 is complete; F01-02 is next.
+- F00-06 is complete: [Verification and release ownership](verification-and-release.md) freezes the command registry, approval, rollback ownership, and reporting artifacts. The Phase 00 gate is closed. F01-01 and F01-02 are complete; F01-03 is next.
 - Any owner change to the above scope updates this document and [docs/decisions.md](decisions.md) before implementation.

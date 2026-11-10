@@ -17,25 +17,33 @@ This document records the exact supported versions, sources, and installation me
 | Windows host | Windows 11 x86_64 | Documented only; no Windows host available |
 | PHP | 8.4.27 | Installed and verified 2026-11-10 |
 | PHP extensions | `ctype`, `curl`, `dom`, `fileinfo`, `filter`, `gd`, `hash`, `intl`, `mbstring`, `openssl`, `pdo_pgsql`, `pgsql`, `session`, `tokenizer`, `xml`, `xmlwriter`, `zip` | Verified 2026-11-10 |
-| Composer | 2.11.2 | Installed and verified 2026-11-10 |
+| Composer | 2.11.2 | Installed and verified 2026-11-10; platform pinned to PHP 8.4.27 |
 | Laravel framework | 13.42.0 | Scaffolded and locked 2026-11-10; F01-02 verifies environment |
 | Laravel skeleton | 13.11.0 | Applied at F01-01 |
 | Filament | 5.11.2 | Dry-run resolution OK 2026-11-10; final lockfile pending F01-02 |
-| Node.js | 24.22.2 | Installed and verified 2026-11-10 |
-| npm | 11.19.1 | Installed with Node 24.22.2 and verified |
+| Node.js | 24.22.2 | Installed and verified; pinned by `.nvmrc` |
+| npm | 11.19.1 | Installed with Node 24.22.2; pinned by `packageManager`; app lockfile generated |
 | PostgreSQL | 18.6 | Installed and verified; cluster `18/main` online |
-| Vite | 8.3.7 | npm resolution OK 2026-11-10; build pending scaffold |
-| laravel-vite-plugin | 3.2.1 | npm resolution OK; peer `vite ^8.0.0` |
-| Tailwind CSS | 4.3.5 | npm resolution OK; Filament requires 4.1+ |
-| `@tailwindcss/vite` | 4.3.5 | npm resolution OK; peer supports Vite 8 |
+| Vite | 8.3.7 | Locked in `package-lock.json`; build pending |
+| laravel-vite-plugin | 3.2.1 | Locked in `package-lock.json`; peer `vite ^8.0.0` |
+| Tailwind CSS | 4.3.5 | Locked in `package-lock.json`; Filament requires 4.1+ |
+| `@tailwindcss/vite` | 4.3.5 | Locked in `package-lock.json`; peer supports Vite 8 |
 
-Exact framework, Filament, and npm package patches will be enforced by the committed `composer.lock` and `package-lock.json` at F01-02. The `composer.json` and `package.json` ranges stay compatible with their ecosystems; the lockfiles carry the exact baseline. Do not let a lockfile float without a recorded update and verification.
+Application pins:
+
+- `composer.json` requires `php: ^8.4` and pins `config.platform.php` to `8.4.27`.
+- `.nvmrc` pins Node `24.22.2`.
+- `package.json` pins `packageManager` to `npm@11.19.1` and guards the major with `engines`.
+- `composer.lock` and `package-lock.json` carry the exact dependency set.
+
+The `composer.json` and `package.json` ranges stay compatible with their ecosystems; the lockfiles carry the exact baseline. Do not let a lockfile float without a recorded update and verification.
 
 TypeScript, Vitest, and Playwright are intentionally not pinned in F00-02. F07-01 establishes them with the counter entry and records their exact versions then.
 
 ### Patch update log
 
-- **2026-11-10:** F01-01 generated the official `laravel/laravel` 13.11.0 skeleton. Its `laravel/framework: ^13.17` constraint resolved to **v13.42.0**, replacing the F00-02 pin of v13.40.0. This is a same-minor patch update; the skeleton lockfile and Composer install completed successfully. F01-02 still owns the final environment configuration and lockfile verification.
+- **2026-11-10:** F01-01 generated the official `laravel/laravel` 13.11.0 skeleton. Its `laravel/framework: ^13.17` constraint resolved to **v13.42.0**, replacing the F00-02 pin of v13.40.0. This is a same-minor patch update; the skeleton lockfile and Composer install completed successfully.
+- **2026-11-10:** F01-02 set the Composer platform to PHP 8.4.27, generated `package-lock.json`, pinned Node 24.22.2 in `.nvmrc`, and pinned npm 11.19.1 in `packageManager`. The resolved versions match the baseline: Vite 8.3.7, `laravel-vite-plugin` 3.2.1, Tailwind CSS 4.3.5, and `@tailwindcss/vite` 4.3.5.
 
 ## Compatibility evidence
 
@@ -63,8 +71,11 @@ TypeScript, Vitest, and Playwright are intentionally not pinned in F00-02. F07-0
 | `pg_isready -h 127.0.0.1 -p 5432` | `accepting connections` |
 | Local database connection | `repair_smart_local` / `repair_smart_local` / `18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)` |
 | PHP PDO connection | Succeeded against the local PostgreSQL 18.6 database |
-| Composer install from scaffold lockfile | Exit 0; installed `laravel/framework` v13.42.0; platform checks passed |
-| npm resolution check | Exit 0; locked Vite 8.3.7, `laravel-vite-plugin` 3.2.1, Tailwind CSS 4.3.5, `@tailwindcss/vite` 4.3.5 |
+| `composer validate --strict` | `./composer.json is valid` |
+| Composer install from app lockfile | Exit 0; installed `laravel/framework` v13.42.0; platform checks passed |
+| `npm install` / `npm ci` | Exit 0 from `package-lock.json`; 96 packages installed |
+| npm locked versions | Vite 8.3.7, `laravel-vite-plugin` 3.2.1, Tailwind CSS 4.3.5, `@tailwindcss/vite` 4.3.5 |
+| `php artisan db:show --database=pgsql` | Connected to PostgreSQL 18.6, database `repair_smart_local` |
 
 The extension assertion used:
 

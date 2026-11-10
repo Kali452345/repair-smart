@@ -665,3 +665,80 @@ Completed F01-01 only. Generated the official Laravel 13 skeleton into a tempora
 ### Next AI
 
 Start F01-02. Read the current environment scaffold and `docs/toolchain.md`. Configure `.env.example` for PostgreSQL and local services, set the Composer platform PHP baseline, generate and inspect the npm lockfile, and document the local setup and key generation. Do not start the tenant/database role split until F01-03.
+
+## 2026-11-10 F01-02 Configure repeatable environments
+
+### Worked on
+
+Completed F01-02 only. Configured the application environment for PostgreSQL and local services, pinned the PHP and Node baselines, generated the Composer and npm lockfiles, documented application key generation and local setup, and verified a clean dependency install plus PostgreSQL bootstrapping. No migrations or role split were performed; those are F01-03.
+
+### Changed
+
+- Replaced the skeleton `.env.example` defaults with PostgreSQL, database queue/cache/session, log mail, private local storage, `APP_NAME="Repair Smart"`, and a local `APP_URL`.
+- Added `.nvmrc` with Node `24.22.2`.
+- Added `packageManager` and `engines` pins to `package.json`; generated `package-lock.json`.
+- Pinned `composer.json` to `php: ^8.4` and `config.platform.php: 8.4.27`; refreshed `composer.lock`.
+- Changed the Composer setup script to use `npm ci` and removed the skeleton's SQLite create-project migration step.
+- Updated `docs/local-development.md` with local `.env`, key generation, lockfile installs, and boot checks.
+- Updated `docs/toolchain.md`, ADR-011, `README.md`, `AGENTS.md`, `docs/launch-boundaries.md`, `docs/verification-and-release.md`, `logs/progress.md`, and `logs/handoff.md` for the F01-02 checkpoint and F01-03 next task.
+
+### Environment configuration
+
+- `APP_NAME="Repair Smart"`.
+- `APP_URL=http://localhost:8000`.
+- `DB_CONNECTION=pgsql`, `DB_HOST=127.0.0.1`, `DB_PORT=5432`, `DB_DATABASE=repair_smart_local`, `DB_USERNAME=repair_smart_local`.
+- `DB_PASSWORD` is intentionally blank in `.env.example`; the local `.env` gets the synthetic password from `/home/ubuntu/.config/repair-smart/local-db.env`.
+- `SESSION_DRIVER=database`, `CACHE_STORE=database`, `QUEUE_CONNECTION=database`.
+- `MAIL_MAILER=log` and `MAIL_FROM_ADDRESS="noreply@example.test"`.
+- `FILESYSTEM_DISK=local`, whose root is `storage/app/private`.
+- Local `.env` mode is `600` and ignored by Git.
+
+### Lockfile and runtime pins
+
+- `composer.json`: `php: ^8.4`, `config.platform.php: 8.4.27`.
+- `composer.lock`: `laravel/framework` v13.42.0; platform `php ^8.4`; platform override `8.4.27`.
+- `.nvmrc`: `24.22.2`.
+- `package.json`: `packageManager: npm@11.19.1`, `engines.node` `>=24.22.2 <25`, `engines.npm` `>=11.19.1 <12`.
+- `package-lock.json`: lockfile v3; Vite 8.3.7, `laravel-vite-plugin` 3.2.1, Tailwind CSS 4.3.5, `@tailwindcss/vite` 4.3.5.
+- No version changes from the F00-02 baseline; Laravel remains the F01-01 patch update 13.42.0.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `composer update --lock --no-interaction` | Exit 0; lock hash/platform refreshed; framework remains v13.42.0 |
+| `composer validate --strict` | `./composer.json is valid` |
+| `composer install` after deleting `vendor/` | Exit 0; dependencies installed from `composer.lock` |
+| `composer check-platform-reqs` | All platform requirements successful on PHP 8.4.27 |
+| `npm install` | Exit 0; generated `package-lock.json`; 96 packages |
+| `npm ci` after deleting `node_modules/` | Exit 0; 96 packages installed from the lockfile |
+| `php artisan key:generate --force` | Application key generated in ignored `.env` |
+| `php artisan config:show database.default` | `pgsql` |
+| `php artisan config:show filesystems.default` | `local` |
+| `php artisan config:show queue.default` | `database` |
+| `php artisan config:show mail.default` | `log` |
+| `php artisan about` | PHP 8.4.27, database pgsql, queue database, mail log, cache database |
+| `php artisan db:show --database=pgsql` | Connected to PostgreSQL 18.6, database `repair_smart_local`, tables 0 |
+| Static `.env` check | Mode `600`; ignored by Git; no key or password committed |
+| `php artisan --version` | Laravel Framework 13.42.0 |
+
+### Verification
+
+- A clean Composer install from `composer.lock` succeeds after removing `vendor/`.
+- A clean npm install from `package-lock.json` succeeds after removing `node_modules/`.
+- The local `.env` generated from `.env.example` plus the local-only credential file boots the application.
+- PostgreSQL 18.6 accepts the configured connection.
+- Key generation and local-only credential handling do not write secrets into the repository.
+- No migrations were run; `db:show` reports zero tables. F01-03 owns the role split and migration path.
+
+### Remaining
+
+- **F01-03 Set up PostgreSQL migration and runtime connections** is next.
+- F01-03 must create separate migration and runtime roles, make runtime the application default, grant only required schema/sequence access, and verify runtime cannot create or alter schema.
+- F01-04 then adds the base web/build entry points and removes the skeleton welcome/Bunny font defaults.
+- F01-05 establishes the PostgreSQL test runner and Pint.
+- F01-07 verifies a fresh clone.
+
+### Next AI
+
+Start F01-03. Read `docs/local-development.md`, `docs/technical-design.md`, and the F01-03 task. Create the migrator and runtime roles, keep the migrator credentials out of the runtime path, configure the application default to the runtime role, grant only the required schema and sequence access, and prove the runtime cannot create or alter schema. Do not start the base web entry points until F01-03 is verified.

@@ -194,7 +194,7 @@ Local development is not blocked by these inputs. Local uses synthetic fixtures,
 | Concrete local blockers | None | Windows and CI verification remain pending but do not block local F01 work |
 | Next task at gate closure | F01-01 Scaffold Laravel safely (completed 2026-11-10) | Phase 01 |
 
-The Phase 00 gate is closed. F01-01 is complete; Phase 01 continues at F01-02. Staging and launch external inputs remain pending and are tracked.
+The Phase 00 gate is closed. F01-01 and F01-02 are complete; Phase 01 continues at F01-03. Staging and launch external inputs remain pending and are tracked.
 
 ## Review cadence
 

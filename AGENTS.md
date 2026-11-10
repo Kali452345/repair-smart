@@ -305,7 +305,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 is complete and the gate is closed. F01-01 is complete; Phase 01 continues with F01-02 Configure repeatable environments. See [logs/handoff.md](logs/handoff.md) for the exact current state.
+Phase 00 is complete and the gate is closed. F01-01 and F01-02 are complete; Phase 01 continues with F01-03 PostgreSQL migration and runtime connections. See [logs/handoff.md](logs/handoff.md) for the exact current state.
 
 ### Working Features
 
@@ -313,10 +313,11 @@ Phase 00 is complete and the gate is closed. F01-01 is complete; Phase 01 contin
 - The launch brief, technical design, phased plan, decisions, launch boundaries, fixture inventory, external-input register, verification ownership, reporting templates, pinned toolchain baseline, and local development setup exist.
 - PHP 8.4.27, Composer 2.11.2, Node 24.22.2/npm 11.19.1, and PostgreSQL 18.6 are installed and verified locally.
 - The Laravel 13.42.0 scaffold is installed and the Laravel CLI runs.
+- The local environment uses PostgreSQL, database sessions/cache/queue, log mail, private local storage, and committed Composer/npm lockfiles.
 
 ### In Progress
 
-- F01-02 configures repeatable PostgreSQL, queue, mail, storage, and application-key environments and generates/checks the Composer and npm lockfiles.
+- F01-03 creates separate migration and runtime PostgreSQL roles, makes the runtime connection the default, grants only required access, and verifies the runtime cannot create or alter schema.
 
 ### Not Yet Implemented
 
@@ -325,7 +326,7 @@ Phase 00 is complete and the gate is closed. F01-01 is complete; Phase 01 contin
 ### Known Risks
 
 - External API, framework, package, or platform behavior may change over time.
-- The local PostgreSQL database currently uses one temporary owner role; F01-03 must replace it with separate migration and runtime roles.
+- The local PostgreSQL database currently uses one temporary owner role; F01-03 replaces it with separate migration and runtime roles.
 - Windows and CI toolchain paths are documented but unverified in this environment.
 - PHP 8.4 leaves active support on 2026-12-31; Node 24 is Maintenance LTS. Revisit before those support windows become a constraint.
 - Owner policy and external inputs remain open for SMS consent/retention, production hosting, SMS sender approval, incident ownership, and pilot participants. See [docs/launch-boundaries.md](docs/launch-boundaries.md) and [docs/external-inputs.md](docs/external-inputs.md).

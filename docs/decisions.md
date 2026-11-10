@@ -191,3 +191,40 @@ The selected structure separates stable acceptance criteria from changing comman
 - Hosting, CI, browser-test, or evidence-storage tooling changes.
 - The repository needs a different report retention or access model.
 - A phase gate cannot produce evidence in the frozen format and needs a documented exception.
+
+## ADR-011 Repeatable local environment baseline
+
+### Decision
+
+Use PostgreSQL for the application's default local connection, with database-backed sessions, cache, and queue. Use the log mail driver and the private local filesystem disk for local development. Keep `.env` out of Git and populate its password from the local secret file.
+
+Pin the application baseline with:
+
+- `composer.json`: `php: ^8.4` and `config.platform.php: 8.4.27`.
+- `.nvmrc`: Node `24.22.2`.
+- `package.json`: `packageManager: npm@11.19.1` and major-version `engines` guards.
+- `composer.lock` and `package-lock.json` for the exact dependency set.
+
+### Context
+
+F01-02 must make a clean checkout boot reproducibly with local-only credentials. The Laravel skeleton defaulted to SQLite, but the design requires PostgreSQL behavior, row-level security, and database queues at pilot scale. The local host has PostgreSQL 18.6 and no Redis or external mail service. The existing local database role is a temporary F00-03 owner; F01-03 will split migration and runtime roles.
+
+### Alternatives considered
+
+- Keep SQLite for local development and tests. This is the smallest setup, but it would not exercise PostgreSQL roles, row-level security, or production-like concurrency.
+- Use file cache and sync queue locally, with PostgreSQL only for data. This avoids cache/jobs tables but hides database queue behavior and worker recovery until staging.
+- Add Redis for cache and queues. This matches a larger deployment option but adds a service the current pilot does not need.
+- Commit a populated `.env` for convenience. This would leak local credentials and make environment changes harder to review.
+- Pin Node with an exact `engines` value instead of `.nvmrc` plus a range. Exact engines make patch upgrades noisy; `.nvmrc` gives the reproducible local choice while the range permits compatible security patches.
+
+### Why this was selected
+
+The selected baseline gives local behavior close to staging and production without adding services. It keeps secrets outside the repository, makes the PHP and Node versions explicit, and lets lockfiles control the exact package set. Database-backed queue, cache, and session tables are created by the application migrations in F01-03.
+
+### Revisit when
+
+- Local development moves to containers or a shared service definition.
+- Redis or another queue/cache backend becomes necessary for performance or operational parity.
+- The pilot needs a real local mail catcher instead of the log driver.
+- The owner or team adopts a different secret-management or environment-source workflow.
+- PHP or Node baseline changes require a coordinated composer/npm update.

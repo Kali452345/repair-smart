@@ -1,12 +1,12 @@
 # Local Development
 
-Status **local prerequisites installed** (F00-03)
+Status **local prerequisites and application environment configured** (F01-02)
 
 Last verified **2026-11-10**
 
 Companion [Toolchain baseline](toolchain.md) and [Technical design](technical-design.md)
 
-This document records the local development services installed for this repository. It does not describe production deployment or the final application configuration. F01-02 adds the project's example environment file and lockfiles; F01-03 replaces the temporary single database role with separate migration and runtime roles.
+This document records the local development services installed for this repository and the application environment configured in F01-02. It does not describe production deployment or the final application configuration. F01-03 replaces the temporary single database role with separate migration and runtime roles.
 
 ## Installed toolchain
 
@@ -139,6 +139,44 @@ sudo pg_ctlcluster 18 main start
 ```
 
 Then run the creation snippet above again.
+
+## Application environment (F01-02)
+
+The committed `.env.example` is safe to copy. It uses:
+
+- PostgreSQL at `127.0.0.1:5432`, database and role `repair_smart_local`.
+- Database-backed sessions, cache, and queue.
+- `MAIL_MAILER=log` for local mail.
+- The private `local` filesystem disk at `storage/app/private`.
+- `APP_URL=http://localhost:8000`.
+
+The local `.env` is not committed and should be mode `600`. Generate it once, fill the local database password from the secret file, and generate the application key:
+
+```shell
+cp .env.example .env
+chmod 600 .env
+
+# Edit .env and set DB_PASSWORD to the value in
+# /home/ubuntu/.config/repair-smart/local-db.env.
+
+php artisan key:generate
+```
+
+Do not paste the database password into a command that is recorded in shell history or logs. The local secret file is the source for the temporary F00-03 owner role.
+
+Install from the committed lockfiles and verify the boot:
+
+```shell
+composer install
+npm ci
+php artisan config:clear
+php artisan about
+php artisan db:show --database=pgsql
+```
+
+Do not run `php artisan migrate` until F01-03 configures the separate migration and runtime roles and the production-shaped local connection. The current single owner role is sufficient for connection checks, not the final local role split.
+
+The PHP baseline is pinned in `composer.json` at platform `8.4.27` and `php: ^8.4`. Node is pinned by `.nvmrc` at `24.22.2`; npm is pinned by `packageManager` at `11.19.1`. Local mail is written through the log driver, and private files use the `local` disk rooted at `storage/app/private`.
 
 ## PHP configuration
 
