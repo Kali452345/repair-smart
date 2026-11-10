@@ -9,6 +9,7 @@ final class CounterApiError
 {
     /**
      * @param  array<string, array<int, string>>  $fields
+     * @param  array<string, mixed>  $details
      * @param  array<string, string>  $headers
      */
     public static function response(
@@ -17,6 +18,7 @@ final class CounterApiError
         string $code,
         string $message,
         array $fields = [],
+        array $details = [],
         array $headers = [],
     ): JsonResponse {
         $requestId = $request->attributes->get('request_id');
@@ -27,6 +29,7 @@ final class CounterApiError
                     'code' => $code,
                     'message' => $message,
                     'fields' => $fields,
+                    ...($details === [] ? [] : ['details' => $details]),
                 ],
                 'request_id' => is_string($requestId) ? $requestId : null,
             ],

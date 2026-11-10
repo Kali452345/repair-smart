@@ -6,6 +6,7 @@ use App\Http\Middleware\CounterResponseHeaders;
 use App\Http\Middleware\EnsureUserIsEnabled;
 use App\Http\Middleware\ForceCounterJson;
 use App\Http\Middleware\VerifyCounterOrigin;
+use App\Repairs\RepairVersionConflictException;
 use App\Support\CounterApiError;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -59,6 +60,13 @@ return Application::configure(basePath: dirname(__DIR__))
                 return null;
             }
 
+            $details = $exception instanceof RepairVersionConflictException
+                ? [
+                    'current_version' => $exception->currentVersion,
+                    'current_status' => $exception->currentStatus,
+                ]
+                : [];
+
             [$status, $code, $message, $fields] = match (true) {
                 $exception instanceof AuthenticationException => [
                     401,
@@ -91,6 +99,12 @@ return Application::configure(basePath: dirname(__DIR__))
                     'The operation ID was already used by a different command.',
                     [],
                 ],
+                $exception instanceof RepairVersionConflictException => [
+                    409,
+                    'VERSION_CONFLICT',
+                    'The repair changed since it was loaded.',
+                    [],
+                ],
                 $exception instanceof ModelNotFoundException,
                 $exception instanceof NotFoundHttpException => [
                     404,
@@ -112,7 +126,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 ],
             };
 
-            return CounterApiError::response($request, $status, $code, $message, $fields);
+            return CounterApiError::response($request, $status, $code, $message, $fields, $details);
         });
 
         $exceptions->context(function (Throwable $exception, array $context): array {

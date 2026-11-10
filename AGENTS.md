@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 04 are complete. F05-01 through F05-04 are complete: guarded routes, session scope, immutable receipts, and atomic intake commands. Phase 05 continues at F05-05 versioned status commands. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 04 are complete. F05-01 through F05-05 are complete: guarded routes, session scope, immutable receipts, atomic intake, and versioned status commands. Phase 05 continues at F05-06 bootstrap and scoped deltas. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -341,14 +341,15 @@ Phase 00 through Phase 04 are complete. F05-01 through F05-04 are complete: guar
 - `GET /session` returns staff identity, the session CSRF token, and enabled shops with authorized active branches; owners get all active branches, front desk gets enabled grants, and the platform flag alone adds no shop access.
 - `counter_operations` stores append-only, shop-scoped receipts with canonical digests, exact replay, changed-scope rejection, forced RLS, and immutable model writes.
 - The intake command route validates a bounded envelope, rejects authority fields, runs the shared atomic intake action, and records its minimal receipt in the same transaction.
+- The status command route resolves exact replay before mutable state, uses the shared version-checked transition action, and returns typed `VERSION_CONFLICT` details.
 
 ### In Progress
 
-- F05-05: versioned status commands with conflict envelopes and exact receipt replay.
+- F05-06: per-branch change cursor, consistent bootstrap, capped delta pages, removals, settings revision, and lease metadata.
 
 ### Not Yet Implemented
 
-- Deltas/detail/config routes, offline counter, live tracking, SMS delivery, and production launch gates.
+- Detail/config routes, offline counter, live tracking, SMS delivery, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

@@ -36,6 +36,7 @@ The application tests run against a dedicated PostgreSQL database, `repair_smart
 - `tests/Feature/CounterSessionScopeTest.php` covers Main-only, multi-shop, owner, platform-admin, disabled membership/grant/inactive-branch, private headers, CSRF token, and deterministic shop/branch ordering.
 - `tests/Feature/OperationReceiptTest.php` covers canonical key ordering/list order, exact replay, changed payload/actor/branch rejection, shop-scoped uniqueness, receipt immutability, tenant RLS, and live-authorization rechecks.
 - `tests/Feature/CounterIntakeCommandTest.php` covers minimal receipt responses, atomic repair/event/customer/device/receipt creation, exact replay, failed-then-corrected transactions, changed-payload `409 OP_ID_REUSED`, authority/unknown-field rejection, invalid JSON, cross-shop/branch denial, suspended shops, and the status-command placeholder.
+- `tests/Feature/CounterStatusCommandTest.php` covers status receipts/version increments, exact status replay, replay after later changes, stale-version `409 VERSION_CONFLICT` details, same-expected-version success/conflict, changed-payload rejection, invalid transitions/statuses, missing versions, and cross-branch denial.
 - The public landing and `/up` have feature coverage in `tests/Feature/ExampleTest.php`.
 
 Create or refresh the test database and run the checks:

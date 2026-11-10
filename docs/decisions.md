@@ -1484,3 +1484,48 @@ The validator normalizes the external contract before domain code sees it and re
 - Command payloads need attachments or additional intake fields.
 - Rate limiting or per-branch command quotas are introduced.
 - The contract changes device field names or adds a schema version.
+
+## ADR-038 - Versioned counter status commands and conflict details
+
+### Decision
+
+Route `type=set_status` through the shared `ChangeRepairStatus` action:
+
+- `CounterCommandValidator` requires a repair UUID, a positive `expected_version`, and `data.status` only.
+- `CounterCommandHandler` opens one outer/tenant transaction, resolves the active branch, and checks the receipt replay before loading the repair or checking its current version.
+- On a miss, the handler loads the repair inside the route branch/shop, runs `ChangeRepairStatus`, and records the minimal receipt in the same transaction.
+- The receipt contains `op_id`, `repair_id`, `version`, `reference`, and `accepted_at`.
+- An exact replay returns the original receipt even if the repair has since moved to a later version or terminal state.
+- A stale expected version maps `RepairVersionConflictException` to `409 VERSION_CONFLICT` with `error.details.current_version` and `error.details.current_status`.
+- A changed payload/actor/branch with the same operation ID remains `409 OP_ID_REUSED`.
+- Cross-branch or out-of-shop repairs return a generic 404; a revoked branch is 403.
+
+Add an optional `details` object to the shared counter error envelope. It is omitted unless a conflict has narrowly typed values.
+
+### Context
+
+F05-05 completes the offline counter's core write pair: intake and status. The same repair can be edited from multiple devices, so the server must enforce the expected version under lock and return enough conflict data for the UI without exposing a full repair or a stack trace. Exact replay must keep returning the original receipt after later changes, otherwise a lost response would appear as a new conflict.
+
+### Alternatives considered
+
+- Reuse the intake-only handler branch. It cannot apply the transition graph or version lock.
+- Check the repair version before the receipt. A lost-response replay after a later edit would incorrectly conflict instead of acknowledging the original command.
+- Compare only status, not version. Two concurrent writers could both pass and overwrite each other.
+- Return a generic 409 without current values. The UI could not show the two states or offer a corrected operation.
+- Return the full repair on conflict. This expands the payload and may leak fields beyond the counter contract.
+- Store conflict details on the receipt. The receipt is a success projection; conflicts are not accepted operations.
+- Treat a cross-branch repair as 403 with details. A generic 404 avoids revealing out-of-scope job existence.
+- Implement true parallel HTTP tests. The deterministic sequential-same-version test proves one accepted and one conflict without flaky process orchestration; database lock behavior is covered in F04-07.
+
+### Why this was selected
+
+The shared action already owns branch/repair locking, the transition graph, immutable event snapshots, version increments, and audit. Routing through it keeps the command API consistent with direct service calls. Receipt-first replay preserves idempotency across later edits, while the optional conflict details give the UI a bounded, typed recovery path. The shop-wide operation key and generic 404 keep cross-scope probes from learning about other jobs.
+
+### Revisit when
+
+- F05-06 adds change sequences and bootstrap/delta payloads alongside status writes.
+- F05-08 exercises the full HTTP contract and lost-response simulation.
+- The UI needs more conflict details (allowed next statuses, server event label).
+- Commands need undo/correction or terminal-state reopening.
+- The command route adds rate limits or per-repair concurrency controls.
+- A true multi-process concurrency test becomes practical in CI.

@@ -308,25 +308,6 @@ class CounterIntakeCommandTest extends TestCase
             ->assertJsonPath('error.code', 'NOT_FOUND');
     }
 
-    public function test_set_status_returns_not_implemented_until_f05_05(): void
-    {
-        $fixtures = TenantFixtures::create();
-
-        $this->actingAs($fixtures->user('alpha_owner'))->postJson(
-            $this->commandUrl($fixtures),
-            [
-                'op_id' => Str::uuid7()->toString(),
-                'type' => 'set_status',
-                'repair_id' => Str::uuid7()->toString(),
-                'expected_version' => 1,
-                'data' => ['status' => 'diagnosing'],
-            ],
-            ['Origin' => $this->origin()],
-        )
-            ->assertStatus(501)
-            ->assertJsonPath('error.code', 'NOT_IMPLEMENTED');
-    }
-
     /**
      * @return array<string, mixed>
      */

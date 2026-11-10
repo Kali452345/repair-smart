@@ -144,6 +144,8 @@ F05-03 adds `counter_operations` with forced shop RLS, a shop-scoped operation U
 
 F05-04 wires `POST /shops/{shopSlug}/branches/{branchId}/commands` for `type=intake`. `CounterCommandValidator` rejects authority/unknown fields and maps the contract's device `type`/`brand` to internal fields. `CounterCommandHandler` resolves the active branch, checks an exact receipt replay first, runs `IntakeValidator`/`CreateRepair`, and records the minimal receipt in one transaction. Exact replay returns the original receipt; changed scope returns `409 OP_ID_REUSED`; status commands remain `501` until F05-05.
 
+F05-05 wires `type=set_status` through `ChangeRepairStatus`. The handler resolves an exact receipt before loading the repair or checking its version, then runs the shared branch/repair lock, expected-version check, transition graph, event, and audit, and records the minimal receipt in the same transaction. Stale versions return `409 VERSION_CONFLICT` with `error.details.current_version` and `current_status`.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.
@@ -219,7 +221,7 @@ A success uses HTTP 200 and a minimal receipt with `op_id`, `repair_id`, `versio
 | Rate-limited | `429` with `Retry-After` | Wait within a bounded retry policy. |
 | Network error, interrupted response, or temporary server error | No receipt or `5xx` | Preserve the exact bytes or normalized immutable command and replay with the same operation ID. |
 
-Use `{ "error": { "code": "VERSION_CONFLICT", "message": "...", "fields": {} }, "request_id": "..." }` for JSON errors. Return narrowly typed details for conflicts, never exception stack traces. HTTP 403 and 404 distinctions must not reveal out-of-scope jobs.
+Use `{ "error": { "code": "VERSION_CONFLICT", "message": "...", "fields": {}, "details": { "current_version": 2, "current_status": "diagnosing" } }, "request_id": "..." }` for JSON errors. The `details` object is optional and narrowly typed for conflicts; other errors omit it. Never return exception stack traces. HTTP 403 and 404 distinctions must not reveal out-of-scope jobs.
 
 ### Transaction and cursor rules
 

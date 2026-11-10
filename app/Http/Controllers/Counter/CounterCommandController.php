@@ -42,15 +42,6 @@ class CounterCommandController extends Controller
 
         $command = $this->validator->validate($payload);
 
-        if ($command->type !== 'intake') {
-            return CounterApiError::response(
-                $request,
-                501,
-                'NOT_IMPLEMENTED',
-                'Status commands are not implemented yet.',
-            );
-        }
-
         $shop = Shop::query()
             ->where('slug', $shopSlug)
             ->where('enabled', true)

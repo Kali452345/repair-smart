@@ -2334,3 +2334,50 @@ Wired the contract command route to the shared intake validator/action with a bo
 ### Next AI
 
 Start F05-05. Replace the `set_status` placeholder with the shared `ChangeRepairStatus` action: validate `expected_version`, stable status key, and repair/branch scope, resolve an exact receipt replay before mutable checks, map `RepairVersionConflictException` to `409 VERSION_CONFLICT` with current version/status, and record the minimal receipt atomically. Prove concurrent same-version updates produce one accepted change and one conflict, and exact replay returns the original receipt.
+
+## 2026-11-10 F05-05 Wire versioned status commands
+
+### Worked on
+
+Replaced the status-command placeholder with the shared version-checked transition action, receipt-first replay resolution, minimal status receipts, and typed conflict details.
+
+### Changed
+
+- Extended `CounterCommandHandler` to route `set_status` through `ChangeRepairStatus`.
+- Status commands require a repair UUID, positive expected version, and only `data.status`.
+- Receipt replay is resolved before loading the repair or checking its current version.
+- Cross-branch/out-of-shop repairs return a generic 404; revoked branch access returns 403.
+- Added `RepairVersionConflictException` mapping to `409 VERSION_CONFLICT`.
+- Added optional `error.details.current_version` / `current_status` to the counter error envelope.
+- Removed the `set_status` placeholder test and controller branch.
+- Added `tests/Feature/CounterStatusCommandTest.php`.
+- Recorded ADR-038 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=CounterStatusCommandTest` | 8 tests, 69 assertions passed |
+| `composer test` | 196 tests, 1263 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
+
+### Verification
+
+- A status command increments the repair version, snapshots the event, returns the minimal receipt, and audits once.
+- Exact replay returns the identical receipt and creates no duplicate event/receipt.
+- Replaying an older accepted command after a later status change returns the original receipt instead of a conflict.
+- A stale expected version returns `409 VERSION_CONFLICT` with current version/status and writes nothing.
+- Two commands carrying the same expected version produce one accepted change and one conflict.
+- Reusing an operation ID with changed status data returns `409 OP_ID_REUSED` and preserves the original receipt.
+- Invalid transitions, unknown status keys, and missing expected versions return `422`.
+- A status command against another branch returns a generic 404 and writes no receipt.
+
+### Remaining
+
+- F05-06 bootstrap and scoped deltas is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F05-06. Add the per-branch transactional change index, cursor checks, consistent bootstrap snapshot, capped delta pages, removal events, settings revision and lease metadata. Reuse the existing branch `change_cursor` and serialise branch writers under the branch lock. Prove writes during bootstrap appear once through bootstrap plus deltas, concurrent branch writes do not create cursor gaps, a 51-item test spans pages, and an old cursor returns `409 RESET_REQUIRED`.
