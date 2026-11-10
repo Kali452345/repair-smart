@@ -17,3 +17,7 @@ The Project Starter syntax check and document generation passed at the original 
 ## Original scaffold checkpoint
 
 Commit c86c6dc contains the generated scaffold and initial launch decisions.
+
+## Detailed planning checkpoint
+
+Commit 61c2575 contains the technical design and phased plan.
