@@ -194,16 +194,15 @@ chmod 600 .env
 
 # Edit .env and set DB_PASSWORD to the value in
 # /home/ubuntu/.config/repair-smart/local-db.env.
-
-php artisan key:generate
 ```
 
-Do not paste the database password into a command that is recorded in shell history or logs. The local secret file is the source for the temporary F00-03 owner role.
+Do not paste the database password into a command that is recorded in shell history or logs. The local secret file is the source for the runtime role.
 
 Install from the committed lockfiles and verify the boot:
 
 ```shell
 composer install
+php artisan key:generate
 npm ci
 npm run build
 php artisan config:clear

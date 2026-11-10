@@ -15,8 +15,8 @@ chmod 600 .env
 # Set DB_PASSWORD in .env from your local secret store.
 # For this host: /home/ubuntu/.config/repair-smart/local-db.env
 
-php artisan key:generate
 composer install
+php artisan key:generate
 npm ci
 npm run build
 ```
