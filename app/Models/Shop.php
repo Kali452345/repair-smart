@@ -54,6 +54,16 @@ class Shop extends Model implements HasName
         return $this->hasMany(ShopInvitation::class);
     }
 
+    public function customers(): HasMany
+    {
+        return $this->hasMany(Customer::class);
+    }
+
+    public function devices(): HasMany
+    {
+        return $this->hasMany(Device::class);
+    }
+
     public function getFilamentName(): string
     {
         return $this->name;

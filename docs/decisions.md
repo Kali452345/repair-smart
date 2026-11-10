@@ -964,3 +964,51 @@ The normalized status rows keep keys and order under application control while a
 - Owners need status ordering, activation, or custom transitions.
 - Labels need localization or rich text.
 - The settings page grows enough to split branding, workflow, and staff into separate navigation groups.
+
+## ADR-028 - Customers, devices, and Ghana phone normalization
+
+### Decision
+
+Use `giggsey/libphonenumber-for-php-lite` v9.0.43 through `App\Customers\PhoneNormalizer`:
+
+- Default region `GH`, uppercase before parsing.
+- Empty values become `null`.
+- Parse and validate with `PhoneNumberUtil`, then store `PhoneNumberFormat::E164`.
+- Reject parse failures and invalid numbers with a `phone` validation error.
+- Keep phone nullable and non-unique so customers can share a contact number.
+
+Add tenant-scoped `customers` and `devices`:
+
+- `customers`: UUID, shop, name up to 80, optional E.164 phone, timestamps.
+- `devices`: UUID, shop, customer, device type, make/model up to 40, optional `DeviceLockState` (`unknown`, `locked`, `unlocked`), timestamps.
+- `customers` has a database E.164 format check and a `(shop_id, phone)` index, not a unique constraint.
+- `devices` uses a shop-matching composite foreign key `(shop_id, customer_id)` to `customers (shop_id, id)`.
+- Both tables have forced shop RLS using the transaction-local `app.shop_id` policy.
+- Models expose shop/customer/device relationships; factories provide customer creation and a `forCustomer()` device state.
+
+### Context
+
+F04-01 starts the repair domain. Customers and devices are tenant-owned and contain personal contact data. Ghana numbers arrive in local (`024...`), spaced, or international forms. A malformed or ambiguous phone must not enter the database, but a phone is not an identity key and may be shared. Devices must never attach to another shop's customer.
+
+### Alternatives considered
+
+- Store raw phone strings and normalize only in the UI. This leaves invalid formats and inconsistent search data in the database.
+- Make phone unique. Families and shared phones would be blocked, and the design explicitly allows shared numbers.
+- Use a regex-only validator. It cannot validate Ghana mobile/landline ranges or normalize local/international forms reliably.
+- Add the full libphonenumber package with geocoding/carrier data. The lite core package covers parsing, validation, and formatting with less install weight.
+- Use a Laravel wrapper package. The lite core API is small and avoids another framework integration layer.
+- Enforce device ownership only in application code. A composite key makes cross-shop attachment a database invariant.
+- Leave customers/devices outside RLS. Both are tenant data and should fail closed without context.
+
+### Why this was selected
+
+The library is the maintained PHP port of Google's phone metadata and validates the actual Ghana numbering plan. E.164 storage makes later SMS and search behavior predictable while allowing duplicate contact numbers. The composite device key and forced RLS align customers/devices with the existing tenant boundary.
+
+### Revisit when
+
+- The pilot accepts customers from countries outside Ghana as a normal case.
+- Phone metadata updates need a scheduled dependency policy.
+- Customers need multiple phones, labels, or consent state.
+- Devices need serial/IMEI fields or a separate customer-device history.
+- F04-03 adds intake validation and needs a request-level phone rule.
+- RLS policies need a customer-level grant beyond shop scope.

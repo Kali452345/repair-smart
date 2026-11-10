@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\DeviceLockState;
+use Database\Factories\DeviceFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+#[Fillable([
+    'shop_id',
+    'customer_id',
+    'device_type',
+    'make',
+    'model',
+    'lock_state',
+])]
+class Device extends Model
+{
+    /** @use HasFactory<DeviceFactory> */
+    use HasFactory, HasUuids;
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'lock_state' => DeviceLockState::class,
+        ];
+    }
+
+    public function shop(): BelongsTo
+    {
+        return $this->belongsTo(Shop::class);
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+}
