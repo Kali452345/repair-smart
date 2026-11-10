@@ -1619,3 +1619,64 @@ Added digest-only, one-time owner invitations with copy-once platform URLs, a pu
 ### Next AI
 
 Start F03-04. Extend invitations with shop-scoped branch-grant storage for front-desk staff. Add owner-panel staff management: invite front desk with branch grants, deactivate/reactivate memberships and individual grants, and prevent removing or demoting the last active owner. Validate every grant against the current shop and active branch. Create and revoke grants atomically with audit events. Prove a Main-only grant lets staff open Main, a revocation removes access immediately, and crafted cross-shop grants fail. Establish `TenantContext` before branch reads and keep directory queries explicitly shop-scoped.
+
+## 2026-11-10 F03-04 Manage staff and branch grants
+
+### Worked on
+
+Extended front-desk invitations with shop-scoped branch grants and added owner-panel staff management, grant revocation, membership deactivation, and last-owner protection.
+
+### Changed
+
+- Added `shop_invitation_branches` with shop-matching composite foreign keys to invitations and branches.
+- Extended `InvitationIssuer`:
+  - Owner invitations reject branch grants.
+  - Front-desk invitations require at least one active branch.
+  - Branch IDs are validated inside `TenantContext` and stored with the invitation.
+- Extended `InvitationRedeemer`:
+  - Re-checks active branches at redemption.
+  - Creates/enables `membership_branch_grants` in the invitation transaction.
+  - Rejects a front-desk invitation with no active grants.
+- Added `StaffManager`:
+  - Front-desk invitation helper.
+  - Grant synchronization where selected branches are enabled and unselected grants are disabled, not deleted.
+  - Membership deactivate/reactivate.
+  - Individual grant enable/disable.
+  - Last-active-owner protection.
+- Added owner-panel staff management at `/shop/{tenant}/shop-memberships`.
+- Added `/shop/{tenant}/invite-staff` with a branch multi-select and copy-once URL.
+- Added safe audit events for membership, grant, and invitation changes.
+- Added ADR-024 and updated the architecture, local development, security, technical design, testing, and README docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `./scripts/setup-test-database.sh` | Fresh test database; invitation-branch migration applied |
+| `composer test` | 84 tests, 550 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 45.82 kB, JS 0.00 kB |
+| `php artisan migrate --database=pgsql_migration` | Invitation-branch migration applied locally |
+| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
+| `php artisan route:list` | Owner staff and invite-staff routes registered |
+
+### Verification
+
+- Owner invites a Main-only front desk; redemption creates the membership and enabled Main grant.
+- Staff resolver sees Main only; Annex is denied.
+- Disabling a grant removes staff access immediately; re-enabling restores it.
+- Disabling/ reactivating a membership changes resolver access.
+- Cross-shop grants fail in `StaffManager`, invitation issuance, and direct PostgreSQL inserts.
+- An invitation whose branch is deactivated before redemption is rejected and leaves no user/membership.
+- The last active owner cannot be deactivated; a second owner allows deactivation of the first.
+- Owner staff pages load; front desk is denied the owner panel.
+- The owner invite-staff Filament action issues an invitation with branch rows.
+
+### Remaining
+
+- F03-05 branch lifecycle management is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F03-05. Add owner branch management: create, rename, deactivate, and reactivate branches. Keep inactive branch rows and historical grants. Reject deactivating the only active branch unless the shop is platform-suspended. Use `TenantContext` for branch reads/writes and audit safe field names. Prove a disabled branch cannot be selected or written by a stale request, grants to it no longer grant access, and historical relations remain. Continue to keep the owner panel owner-only.
