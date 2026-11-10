@@ -2,7 +2,51 @@
 
 Repair Smart helps electronics repair shops register devices, update repair status, and let customers follow progress through a web link and SMS. The counter app is designed for intermittent connectivity and small data transfers.
 
-The Laravel 13 application scaffold, repeatable local environment, two-role PostgreSQL connection, public Vite landing, and PostgreSQL test runner are in place. The CI workflow is committed but GitHub Actions is currently blocked by the account billing issue. Follow [the handoff](logs/handoff.md) for the current task and blocker. Local setup commands are in [Local development](docs/local-development.md).
+The Laravel 13 application scaffold, repeatable local environment, two-role PostgreSQL connection, public Vite landing, and PostgreSQL test runner are in place. The CI workflow is committed but GitHub Actions is currently deferred because of the account billing issue. Follow [the handoff](logs/handoff.md) for the current task and blocker.
+
+## Local setup
+
+Prerequisites are pinned in [Toolchain baseline](docs/toolchain.md): PHP 8.4.27, Composer 2.11.2, Node 24.22.2, npm 11.19.1, and PostgreSQL 18.6. Full service and reset details are in [Local development](docs/local-development.md).
+
+```shell
+cp .env.example .env
+chmod 600 .env
+
+# Set DB_PASSWORD in .env from your local secret store.
+# For this host: /home/ubuntu/.config/repair-smart/local-db.env
+
+php artisan key:generate
+composer install
+npm ci
+npm run build
+```
+
+Create or update the local database roles and schema. Use `migrate:fresh` only when the local database can be discarded:
+
+```shell
+set -a
+. /home/ubuntu/.config/repair-smart/local-db.env
+. /home/ubuntu/.config/repair-smart/migrator-db.env
+set +a
+
+./scripts/setup-database-roles.sh
+php artisan migrate:fresh --database=pgsql_migration --force
+./scripts/grant-runtime-access.sh
+./scripts/setup-test-database.sh
+```
+
+Run the application and checks:
+
+```shell
+php artisan serve
+# Open http://localhost:8000/ and http://localhost:8000/up
+composer test
+composer lint
+```
+
+The runtime connection is the application default. Migrations use the separate migrator connection. Tests force the isolated `repair_smart_test` database. GitHub Actions is not a current gate while the billing issue is unresolved; the local commands above are the verification path.
+
+## Project documentation
 
 - [Project brief and launch scope](PROJECT_BRIEF.md)
 - [Launch boundaries and pilot defaults](docs/launch-boundaries.md)
