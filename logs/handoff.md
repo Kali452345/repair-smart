@@ -15,10 +15,10 @@ Phase 00 Project setup decisions. **F00-01 through F00-05 are complete.** The ne
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
+- F00-05 checkpoint: `995c213` (`Define F00-05 staging fixtures and external inputs`)
 - F00-04 checkpoint: `e1fcdf7` (`Confirm F00-04 launch boundaries and pilot defaults`)
-- F00-05 checkpoint: pending commit in this session
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: F00-05 documentation updates. No application files exist yet.
+- Working tree: clean after the F00-05 checkpoint and this handoff follow-up. No application files exist yet.
 
 ## Last verification
 
@@ -157,11 +157,11 @@ The host `/tmp` tmpfs quota was exhausted during F00-03. PHP temp directories ar
 - PostgreSQL does not auto-start after reboot on this host; start the cluster manually.
 - The host reports a pending kernel upgrade from `7.0.0-1014-aws` to `7.0.0-1016-aws`. It was not activated during F00-03.
 - The host `/tmp` quota is tight; use the documented home-cache temp paths.
-- The working tree contains uncommitted F00-05 documentation updates; do not discard them.
+- F00-05 documentation is committed; the working tree is clean after the handoff follow-up.
 
 ## Last change
 
-2026-11-10: completed F00-05. Added `docs/fixtures.md` and `docs/external-inputs.md`, linked them from the launch boundary, testing, security, local development, plan, README, and AGENTS, and updated progress and this handoff for F00-06.
+2026-11-10: completed F00-05 and committed it as `995c213`. Added `docs/fixtures.md` and `docs/external-inputs.md`, linked them from the launch boundary, testing, security, local development, plan, README, and AGENTS, and updated progress and this handoff for F00-06.
 
 ## Last test
 
@@ -198,6 +198,7 @@ Confirm the handoff names F00-01 through F00-06 completion and the exact next ta
 
 ## Checkpoints
 
+- `995c213` F00-05 staging fixtures and external inputs.
 - `e1fcdf7` F00-04 launch boundaries and pilot defaults.
 - `d2dfb65` F00-03 local development prerequisites.
 - `fa6f436` F00-01/F00-02 documentation and toolchain-pin checkpoint.
@@ -205,4 +206,4 @@ Confirm the handoff names F00-01 through F00-06 completion and the exact next ta
 - `61c2575` detailed planning checkpoint.
 - `c86c6dc` original scaffold checkpoint.
 
-The F00-05 changes are currently uncommitted. Commit them as a focused checkpoint and record the resulting hash here before starting F00-06.
+F00-05 is committed. This handoff update is a documentation-only follow-up; the working tree is clean once it is committed. Start F00-06 from the handoff state above.

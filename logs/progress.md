@@ -400,7 +400,7 @@ Start F00-05. Define the fictional Alpha and Beta shops, Alpha Main and Annex br
 
 ### Worked on
 
-Completed F00-05 only. Defined the fictional Alpha/Beta fixture matrix, the negative authorization scenarios, and the register of real external launch inputs. No Laravel scaffold or application code was added.
+Completed F00-05 only. Defined the fictional Alpha/Beta fixture matrix, the negative authorization scenarios, and the register of real external launch inputs. The F00-05 checkpoint is commit `995c213`. No Laravel scaffold or application code was added.
 
 ### Changed
 
