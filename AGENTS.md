@@ -107,6 +107,7 @@ Maintain this structure as the project grows:
 docs/
   architecture.md
   technical-design.md
+  toolchain.md
   phased-implementation-plan.md
   decisions.md
   security.md
@@ -293,16 +294,17 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Planning and repository setup. See the project brief and handoff for the launch baseline.
+Phase 00 Project setup decisions. F00-01 and F00-02 are complete; F00-03 prepares the local development prerequisites. See [logs/handoff.md](logs/handoff.md) for the exact current state.
 
 ### Working Features
 
-- Project memory structure exists.
-- AI operating instructions exist.
+- Project memory structure and AI operating instructions exist.
+- The launch brief, technical design, phased plan, decisions, and pinned toolchain baseline exist.
+- No application runtime or Laravel scaffold exists yet.
 
 ### In Progress
 
-- Technical design and phased plan are ready. Start at F00-01 and follow each phase gate.
+- F00-03 installs PHP 8.4.27, Composer 2.11.2, Node 24.22.2/npm 11.19.1, and PostgreSQL 18.6, then verifies the pins in [docs/toolchain.md](docs/toolchain.md).
 
 ### Not Yet Implemented
 
@@ -311,6 +313,9 @@ Planning and repository setup. See the project brief and handoff for the launch 
 ### Known Risks
 
 - External API, framework, package, or platform behavior may change over time.
+- PHP, Composer, Node/npm, and PostgreSQL are not installed yet, so runtime checks are pending.
+- Windows installation is documented but unverified on this Linux host.
+- PHP 8.4 leaves active support on 2026-12-31; Node 24 is Maintenance LTS. Revisit before those support windows become a constraint.
 - Missing verification commands can cause agents to assume success without evidence.
 - Sparse handoff notes can make future sessions repeat work.
 

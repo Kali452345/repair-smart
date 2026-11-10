@@ -50,3 +50,37 @@ Recommend one live branch with front desk and owner. Validate two branches and t
 ## ADR-006 Detailed implementation baseline
 
 Use the [technical design](technical-design.md) for launch contracts and the [phased implementation plan](phased-implementation-plan.md) for task order and checks. The design specifies pilot defaults for the 24-hour offline lease, bounded branch working set, 200 KB core asset and 10 KB typical action budgets, and user-approved release activation. These values require measured verification. Hubtel is the first SMS candidate and remains conditional on an approved sender and a real test send. Hosting selection and production credentials are launch inputs.
+
+## ADR-007 Pinned toolchain baseline
+
+### Decision
+
+Pin the Phase 00 toolchain to PHP 8.4.27, Composer 2.11.2, Laravel framework 13.40.0 with the 13.11.0 skeleton, Filament 5.11.2, Node.js 24.22.2 with npm 11.19.1, PostgreSQL 18.6, Vite 8.3.7, `laravel-vite-plugin` 3.2.1, Tailwind CSS 4.3.5, and `@tailwindcss/vite` 4.3.5. Exact framework and npm patches will be enforced through the committed lockfiles at F01-02.
+
+Use Ubuntu 26.04 as the canonical local verification host and Ubuntu 24.04 GitHub Actions for CI, with the setup actions installing the exact pins. Document the Windows 11 installation path for the owner, but do not treat it as verified until the owner runs the same checks on a Windows host.
+
+The exact matrix, sources, installation commands, and unresolved runtime checks are recorded in [Toolchain baseline](toolchain.md).
+
+### Context
+
+F00-02 required a supported version matrix before any application scaffold or tool installation. The technical design names PHP 8.4, Laravel 13, Filament 5, Node 24 LTS, and PostgreSQL 18. F00-01 found that the actual agent host is Ubuntu 26.04.1 LTS with none of those runtimes installed. Its default repositories offer PHP 8.5 and Node 22, and no Windows host is available. The plan also requires an installation method for Windows and CI Linux.
+
+### Alternatives considered
+
+- Use the Ubuntu defaults: PHP 8.5 and Node 22. This is the least installation work, but Node 22 is not the documented Node 24 baseline and PHP 8.5 would change the design without evidence.
+- Move to PHP 8.5 and Node 26, the newer supported releases. Both are viable and have longer support windows, but they change the documented launch baseline and require design and compatibility re-verification.
+- Use Laravel Herd for Windows. Herd provides PHP, Composer, Node/nvm, and PostgreSQL 18 through Herd Pro, but it has no Linux version and its bundled patch versions may lag the exact pins. It cannot provide the local verification evidence for this host.
+- Install PHP 8.4 from source. This avoids a third-party package repository but adds compile tooling, build time, and upgrade burden. The signed Sury repository provides the exact 8.4.27 package for Ubuntu `resolute`.
+- Use Docker or Laravel Sail for the whole toolchain. This isolates versions but adds a container dependency that is not installed and still requires a host Composer/npm workflow for the scaffold. CI still uses an explicit PostgreSQL service.
+
+### Why this was selected
+
+Every selected pin is within the documented support range: Laravel 13 supports PHP 8.3–8.5, Filament 5 supports PHP 8.2+ with Laravel 13 and Tailwind 4.1+, Vite 8 supports Node 20.19+/22.12+, and Laravel supports PostgreSQL 10+. The exact pins give reproducible local and CI behavior while preserving the launch baseline. Sury provides the missing PHP 8.4 package for this host, and the official Node tarball with checksum verification avoids a floating distribution package.
+
+### Revisit when
+
+- F00-03 cannot install the exact pins or the platform check fails.
+- PHP 8.4 leaves active support on 2026-12-31, Node 24 reaches end of life on 2028-04-30, Laravel 13 security support ends on 2028-03-17, or PostgreSQL 18 reaches end of life on 2030-11-14.
+- A security release requires a newer patch or minor and the lockfile cannot be updated safely.
+- The owner confirms that Windows is the only local development target, or Herd begins providing the exact pinned patches.
+- GitHub Actions, Sury, or the selected PostgreSQL image stops supporting the pinned operating systems or versions.
