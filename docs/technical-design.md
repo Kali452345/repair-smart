@@ -160,6 +160,8 @@ F06-03 adds `/s/{shopSlug}/t/{token}`. It resolves a current token by shop/diges
 
 F06-04 adds the authorized counter tracking-link route. It reuses branch/shop authorization, reveals the current token only in the response, builds the URL from trusted `app.url` via `TrackingLinks`, and returns only `repair_id`/`url` with sensitive-response headers. Host/X-Forwarded-Host spoofing does not affect the generated origin.
 
+F06-05 adds owner-only `TrackingTokenManager` rotation/revocation under a repair-row lock, retaining old rows with `rotated_at`/`revoked_at` and auditing safe field names. The owner panel page at `/shop/{tenant}/tracking-links` lists recent repairs, rotates/revokes links, and shows the new URL once. The partial unique index keeps exactly one current token per repair; public resolution rejects rotated/revoked tokens generically.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

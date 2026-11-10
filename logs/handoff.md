@@ -2,22 +2,22 @@
 
 ## Current phase
 
-**Phase 00 through Phase 05 are complete. F06-01 through F06-04 are complete.** Tokens, branding, the public timeline, and authorized link sharing are in place. **Next task: F06-05 Rotate and revoke links.**
+**Phase 00 through Phase 05 are complete. F06-01 through F06-05 are complete.** Tokens, branding, the public timeline, link sharing, and owner rotation/revocation are in place. **Next task: F06-06 Add public privacy protections and close the Phase 06 gate.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F06-05 in the [phased plan](../docs/phased-implementation-plan.md#f06-05-rotate-and-revoke-links).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F06-06 in the [phased plan](../docs/phased-implementation-plan.md#f06-06-add-public-privacy-protections).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Repair workflow and tracking](../docs/technical-design.md#6-repair-workflow-and-tracking), [ADR-042](../docs/decisions.md#adr-042---tracking-tokens-stored-as-digest-plus-encrypted-recoverable-form), and [ADR-045](../docs/decisions.md#adr-045---authorized-tracking-link-sharing-with-trusted-origin-urls).
-4. Inspect `app/Tracking/`, `app/Models/RepairTrackingToken.php`, `app/Filament/Shop/`, `app/Providers/Filament/ShopPanelProvider.php`, and `tests/Feature/TrackingTokenTest.php`.
+3. Read [Repair workflow and tracking](../docs/technical-design.md#6-repair-workflow-and-tracking), [ADR-044](../docs/decisions.md#adr-044---public-tracking-timeline-with-public-only-projection), and [ADR-046](../docs/decisions.md#adr-046---owner-only-tracking-link-rotation-and-revocation).
+4. Inspect `routes/web.php`, `routes/counter.php`, `app/Http/Middleware/ProtectTrackingResponse.php`, `app/Logging/`, `app/Filament/Shop/Pages/TrackingLinks.php`, and public tracking tests.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F06-04 tracking-link commit
+- HEAD: F06-05 rotation/revocation commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean at the Phase 04 checkpoint after commit/push.
 
@@ -48,14 +48,15 @@ Added:
 - Public branded shop entry with validated color, sanitized logo, same-origin CSS, noindex, and generic not-found handling.
 - Token-resolved public timeline with immutable public labels/times, UTC/local timestamps, privacy headers, no-JS rendering, and per-IP+shop throttling.
 - Authorized tracking-link sharing with trusted-origin URL generation, sensitive headers, and token-free audit.
+- Owner-only rotation/revocation under a repair lock, with single-current-token enforcement, safe audit, and owner-panel actions.
 
 Verification:
 
 | Command | Result |
 |---|---|
 | `php artisan test --filter='RepairAtomicityTest\|RepairConcurrencyTest'` | 4 tests, 22 assertions passed |
-| `php artisan test --filter=CounterTrackingLinkTest` | 4 tests, 25 assertions passed |
-| `composer test` | 228 tests, 1695 assertions passed |
+| `php artisan test --filter=TrackingTokenRotationTest` | 6 tests, 37 assertions passed |
+| `composer test` | 234 tests, 1732 assertions passed |
 | `composer lint` | Passed |
 | `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
 | `php artisan migrate --database=pgsql_migration` | Nothing to migrate |
@@ -71,14 +72,15 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F06-05 requirements
+## F06-06 requirements
 
-- Add owner-only audited tracking-link rotation and revocation.
-- Rotate atomically: the old token stops resolving and exactly one current token remains.
-- Revoke so the public page fails generically; keep historical rows.
-- Use owner-panel actions plus service tests.
-- Keep token plaintext out of audit/logs.
-- Prove old links fail after rotation, new links work, concurrent rotation cannot leave two current tokens, and revocation is immediate.
+- Review the public tracking flow end to end.
+- Confirm no-store/no-referrer/no-index on public tracking and logo responses.
+- Confirm bounded throttles on shop entry and tracking.
+- Confirm log scrubbing for tokens and query terms, plain-text labels, and no third-party assets/analytics.
+- Add missing middleware/tests.
+- Record the Phase 06 gate if F06-02 through F06-05 are complete.
+- Keep the CI deferral under ADR-014 explicit.
 
 ## Deferred CI gate
 
@@ -105,7 +107,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F06-05 owner-only audited token rotation/revocation with single-current-token guarantees.
+- F06-06 public privacy hardening, throttling/log-scrub audit, and Phase 06 gate closure.
 
 ## Broken or risky areas
 
@@ -151,14 +153,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: added the authorized counter tracking-link endpoint with trusted-origin URL generation, sensitive headers, and token-free audit.
+2026-11-10: added owner-only audited tracking-link rotation/revocation with a repair lock, single-current-token guarantee, and owner-panel actions.
 
 ## Last test
 
-- `composer test`: 228 tests, 1695 assertions passed.
+- `composer test`: 234 tests, 1732 assertions passed.
 - `composer lint`: passed.
 - `npm run build`: passed.
-- F06-04 focused suite: 4 tests, 25 assertions passed.
+- F06-05 focused suite: 6 tests, 37 assertions passed.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -169,23 +171,23 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add rotation/revocation services with owner-only authorization and safe audit.
-2. Rotate atomically so exactly one current token remains; revoke immediately.
-3. Add owner-panel actions for the current repair/token.
-4. Prove old-link failure, new-link success, concurrent single-current behavior, and token-free audit.
-5. Run `composer test`, `composer lint`, and `npm run build`; record results.
-6. Continue with F06-06 public privacy protections.
+1. Audit public headers, throttles, log scrubbing, and asset origins end to end.
+2. Add missing protections/tests.
+3. Record the Phase 06 gate and evidence report if all tasks pass.
+4. Run `composer test`, `composer lint`, and `npm run build`; record results.
+5. Continue with Phase 07 counter UI.
 
 ## Files most relevant to the next action
 
 - `docs/technical-design.md` section 7
 - `routes/counter.php`
 - `app/Http/Controllers/Counter/`
-- `app/Tracking/TrackingTokenIssuer.php`, `TrackingTokenResolver.php`, `TrackingLinks.php`
-- `app/Models/RepairTrackingToken.php`
-- `app/Filament/Shop/`, `app/Providers/Filament/ShopPanelProvider.php`
-- `app/Audit/AuditLogger.php`
-- `tests/Feature/TrackingTokenTest.php`, `PublicTrackingTest.php`
+- `app/Tracking/TrackingTokenManager.php`
+- `app/Filament/Shop/Pages/TrackingLinks.php`
+- `app/Http/Middleware/ProtectTrackingResponse.php`
+- `app/Logging/SensitiveDataRedactor.php`
+- `routes/web.php`, `routes/counter.php`
+- `tests/Feature/TrackingTokenRotationTest.php`, `PublicTrackingTest.php`
 - `docs/technical-design.md` section 6
 - `app/Tenancy/ShopAccessResolver.php`, `TenantContext.php`
 - `bootstrap/app.php`
@@ -194,14 +196,15 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `app/Tenancy/TenantContext.php`, `ShopAccessResolver.php`
 - `app/Http/Middleware/AssignRequestId.php`
 - `tests/Support/TenantFixtures.php`
-- `tests/Feature/TrackingTokenTest.php`, `PublicTrackingTest.php`, `CounterTrackingLinkTest.php`
-- `docs/decisions.md` ADR-032, ADR-042, ADR-043, ADR-044, ADR-045
-- `docs/fixtures.md`
+- `tests/Feature/TrackingTokenRotationTest.php`, `TrackingTokenTest.php`, `PublicTrackingTest.php`, `CounterTrackingLinkTest.php`
+- `docs/decisions.md` ADR-032, ADR-042 through ADR-046
+- `docs/fixtures.md`, `docs/verification-and-release.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
-- F06-04 tracking-link commit
+- F06-05 rotation/revocation commit
+- F06-04 tracking-link commit (`4fedde6`)
 - F06-03 public timeline commit (`cbdbaab`)
 - F06-02 branded shop entry commit (`57a2e63`)
 - F06-01 tracking token commit (`a586eb1`)

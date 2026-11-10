@@ -1896,3 +1896,54 @@ The endpoint is a thin authorized projection over the existing token store. `app
 - Links need expiry, one-time access, or signed delivery.
 - Staff sharing needs an audit event with safe metadata.
 - The counter must keep links out of memory/state beyond an explicit action.
+
+## ADR-046 - Owner-only tracking-link rotation and revocation
+
+### Decision
+
+Add `App\Tracking\TrackingTokenManager`:
+
+- `rotate(Repair $repair, User $actor)` and `revoke(Repair $repair, User $actor)` open one database/tenant transaction.
+- Lock the repair row first, then resolve owner access through `ShopAccessResolver`; a non-owner gets `AuthorizationException`.
+- Lock the current token row (`rotated_at` and `revoked_at` null) before changing it.
+- Rotation sets the old token's `rotated_at`, inserts one new token, and audits `tracking.token.rotated` (or `tracking.token.issued` if the repair had no current token).
+- Revocation sets `revoked_at`, audits `tracking.token.revoked`, and is idempotent when no current token exists.
+- Audit rows contain only safe field names and summaries; no plaintext, digest, or full URL.
+- The existing partial unique index `(shop_id, repair_id) WHERE current` backs the single-current-token invariant.
+
+Add the owner shop-panel page `/shop/{tenant}/tracking-links`:
+
+- Lists the 50 most recently updated repairs with reference, device summary, staff status, version, and active-link state.
+- Owner-only panel; rotate/revoke actions call the manager and confirm before changing a link.
+- A rotated URL is displayed once on the page for copy/share.
+- The page reads repair/token data inside `TenantContext`, so direct Livewire tests and normal panel requests both respect RLS.
+
+Public resolution already filters current tokens, so an old or revoked link fails generically without changing the public error contract.
+
+### Context
+
+F06-05 needs an owner recovery path when a link is leaked, lost, or must be stopped. Rotation must never leave two working links, and revocation must take effect immediately. Two owners/tabs could rotate at once, so the repair row lock serializes rotations before the current-token row is touched. The owner panel already has tenant middleware and is the right place for this privileged action.
+
+### Alternatives considered
+
+- Rotate by inserting a new token without locking the repair or old token. Two tabs could insert two current rows or rotate the wrong row.
+- Delete the old token. Historical evidence and audit linkage would be lost; `rotated_at`/`revoked_at` preserve it.
+- Rely only on the partial unique index. It prevents two current rows but would surface a database error instead of a clean rotation.
+- Allow front desk to rotate/revoke. The public link is an owner-level operational credential.
+- Revoke by clearing the ciphertext only. The digest would still resolve unless the status columns are updated; use explicit timestamps.
+- Put the action only in an Artisan command. Owners need a panel path; commands can be added later for support.
+- Show the new link permanently on the page. A bearer link should be shown once after rotation.
+- Audit the full URL/token. Audit would become a token store.
+
+### Why this was selected
+
+The repair lock gives a serialization point for all rotations of one repair, while the partial unique index remains a final database guard. Explicit rotated/revoked timestamps make old links fail without deleting history and keep audit/recovery possible. The owner-panel actions use the same service and tenant boundary as the API, and the one-time URL display avoids persisting a bearer credential in the page.
+
+### Revisit when
+
+- F06-06 expands public privacy/log scrubbing.
+- Owners need a link history, restore, or expiry policy.
+- The panel needs repair search/pagination beyond the 50 most recent.
+- Support staff need a platform-only rotation path with separate authorization.
+- True multi-process concurrency tests become practical in CI.
+- The counter should display link state or trigger rotation from a repair detail.

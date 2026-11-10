@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Filament\Shop\Pages;
+
+use App\Models\Repair;
+use App\Models\RepairStatus;
+use App\Models\RepairTrackingToken;
+use App\Models\Shop;
+use App\Tenancy\TenantContext;
+use App\Tracking\TrackingLinks as TrackingLinkBuilder;
+use App\Tracking\TrackingTokenManager;
+use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Illuminate\Auth\Access\AuthorizationException;
+
+class TrackingLinks extends Page
+{
+    protected static ?string $navigationLabel = 'Tracking links';
+
+    protected static ?string $title = 'Tracking links';
+
+    protected static ?string $slug = 'tracking-links';
+
+    protected string $view = 'filament.shop.pages.tracking-links';
+
+    /**
+     * @var array<int, array<string, mixed>>
+     */
+    public array $repairs = [];
+
+    public ?string $newTrackingUrl = null;
+
+    public ?string $message = null;
+
+    public function mount(): void
+    {
+        $this->loadRepairs();
+    }
+
+    public function rotate(string $repairId): void
+    {
+        $repair = $this->findRepair($repairId);
+        $tenant = $this->tenant();
+
+        try {
+            $issued = app(TrackingTokenManager::class)->rotate($repair, auth()->user());
+        } catch (AuthorizationException) {
+            Notification::make()->danger()->title('Only an owner can rotate tracking links.')->send();
+
+            return;
+        }
+
+        $this->newTrackingUrl = app(TrackingLinkBuilder::class)->url($tenant, $issued->token);
+        $this->message = 'The old link no longer works. Share the new link now; it is shown once.';
+        $this->loadRepairs();
+
+        Notification::make()->success()->title('Tracking link rotated')->send();
+    }
+
+    public function revoke(string $repairId): void
+    {
+        $repair = $this->findRepair($repairId);
+
+        try {
+            $revoked = app(TrackingTokenManager::class)->revoke($repair, auth()->user());
+        } catch (AuthorizationException) {
+            Notification::make()->danger()->title('Only an owner can revoke tracking links.')->send();
+
+            return;
+        }
+
+        $this->newTrackingUrl = null;
+        $this->message = $revoked
+            ? 'The public tracking link no longer works.'
+            : 'This repair has no active tracking link.';
+        $this->loadRepairs();
+
+        Notification::make()->success()->title($revoked ? 'Tracking link revoked' : 'No active link')->send();
+    }
+
+    private function loadRepairs(): void
+    {
+        $tenant = $this->tenant();
+
+        $this->repairs = app(TenantContext::class)->run($tenant->id, function () use ($tenant): array {
+            $statusLabels = RepairStatus::query()
+                ->where('shop_id', $tenant->id)
+                ->pluck('staff_label', 'key');
+
+            $repairs = Repair::query()
+                ->where('shop_id', $tenant->id)
+                ->with('device')
+                ->orderByDesc('updated_at')
+                ->orderByDesc('id')
+                ->limit(50)
+                ->get();
+
+            $current = RepairTrackingToken::query()
+                ->where('shop_id', $tenant->id)
+                ->whereIn('repair_id', $repairs->pluck('id')->all())
+                ->whereNull('rotated_at')
+                ->whereNull('revoked_at')
+                ->pluck('repair_id')
+                ->all();
+
+            return $repairs->map(fn (Repair $repair): array => [
+                'id' => $repair->id,
+                'reference' => $repair->reference,
+                'device_summary' => trim(($repair->device?->make ?? '').' '.($repair->device?->model ?? '')) ?: 'Device',
+                'status' => $statusLabels[$repair->status_key] ?? $repair->status_key,
+                'version' => $repair->version,
+                'has_current' => in_array($repair->id, $current, true),
+                'updated_at' => $repair->updated_at?->format('j M Y, H:i'),
+            ])->all();
+        });
+    }
+
+    private function findRepair(string $repairId): Repair
+    {
+        $tenant = $this->tenant();
+
+        return app(TenantContext::class)->run(
+            $tenant->id,
+            fn () => Repair::query()
+                ->where('shop_id', $tenant->id)
+                ->whereKey($repairId)
+                ->firstOrFail(),
+        );
+    }
+
+    private function tenant(): Shop
+    {
+        $tenant = Filament::getTenant();
+
+        abort_unless($tenant instanceof Shop, 404);
+
+        return $tenant;
+    }
+}

@@ -2724,3 +2724,50 @@ Added the authorized counter tracking-link endpoint, revealing the current token
 ### Next AI
 
 Start F06-05. Add owner-only audited tracking-link rotation and revocation. Rotate atomically so the old token stops resolving and exactly one current token remains; revoke so the public page fails generically. Keep token plaintext out of audit/logs and use owner-panel actions plus service tests. Prove old links fail after rotation, new links work, concurrent rotation cannot leave two current tokens, and revocation is immediate.
+
+## 2026-11-10 F06-05 Rotate and revoke links
+
+### Worked on
+
+Added owner-only audited tracking-link rotation/revocation, serialized by a repair-row lock, plus owner-panel actions that retire old tokens immediately and show the replacement once.
+
+### Changed
+
+- Added `TrackingTokenManager`:
+  - Owner authorization through `ShopAccessResolver`.
+  - Repair-row lock, then current-token lock.
+  - Rotation sets `rotated_at`, inserts one new token, audits safe metadata.
+  - Revocation sets `revoked_at` and is idempotent.
+- Added the owner panel page `/shop/{tenant}/tracking-links` listing recent repairs and offering rotate/revoke actions.
+- Read repair/token data inside `TenantContext` so panel pages and direct Livewire tests respect RLS.
+- Kept the partial unique current-token index as the database invariant.
+- Added `tests/Feature/TrackingTokenRotationTest.php`.
+- Recorded ADR-046 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=TrackingTokenRotationTest` | 6 tests, 37 assertions passed |
+| `composer test` | 234 tests, 1732 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 46.34 kB, JS 0.00 kB |
+
+### Verification
+
+- Owner rotation invalidates the old link, resolves the new link, and leaves exactly one current token with two historical rows.
+- Revocation fails the public link immediately and is idempotent.
+- Front desk cannot rotate/revoke.
+- Repeated rotations leave three rows and only the latest current; old/intermediate tokens fail.
+- The database rejects a second current token with SQLSTATE `23505`.
+- The owner panel rotates and revokes a link; the new URL works until revocation, and the old URL fails immediately.
+- Audit rows contain no plaintext token or digest.
+
+### Remaining
+
+- F06-06 public privacy protections is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F06-06. Review the public tracking flow end to end: confirm no-store/no-referrer/no-index on all public tracking/logo responses, bounded throttles on shop entry and tracking, log scrubbing for tokens and query terms, plain-text labels, and no third-party assets/analytics. Add any missing middleware and tests, then record the Phase 06 gate if the remaining tasks (F06-02 through F06-05) are complete. Keep the CI deferral under ADR-014 explicit.

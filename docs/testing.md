@@ -44,6 +44,7 @@ The application tests run against a dedicated PostgreSQL database, `repair_smart
 - `tests/Feature/PublicShopEntryTest.php` covers Alpha/Beta brand separation, color/logo updates, noindex, same-origin derivative rendering, and generic 404 for unknown/suspended shops.
 - `tests/Feature/PublicTrackingTest.php` covers public-only field projection, protective headers, refresh-visible status changes, UTC/local timestamps, escaped labels, token/shop failures, and per-IP+shop throttling.
 - `tests/Feature/CounterTrackingLinkTest.php` covers authorized link contents, trusted-origin/host-spoof resistance, wrong branch/shop/unauthenticated/suspended failures, sensitive headers, public link usability, and token-free audit.
+- `tests/Feature/TrackingTokenRotationTest.php` covers owner rotation/revocation, old/new link resolution, single-current-token state, idempotent revocation, front-desk denial, database uniqueness, token-free audit, and owner-panel actions.
 - The public landing and `/up` have feature coverage in `tests/Feature/ExampleTest.php`.
 
 Create or refresh the test database and run the checks:

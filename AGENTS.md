@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 05 are complete. F06-01 (tokens), F06-02 (shop entry), F06-03 (public timeline), and F06-04 (link sharing) are complete. Phase 06 continues at F06-05 token rotation/revocation. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 05 are complete. F06-01 through F06-05 are complete: tokens, branded shop entry, public timeline, authorized link sharing, and owner rotation/revocation. Phase 06 continues at F06-06 public privacy protections and gate closure. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -349,10 +349,11 @@ Phase 00 through Phase 05 are complete. F06-01 (tokens), F06-02 (shop entry), F0
 - `/s/{shopSlug}` renders enabled-shop name/brand color/sanitized logo with same-origin CSS, noindex, and generic 404 for suspended/unknown shops.
 - `/s/{shopSlug}/t/{token}` resolves current tokens and renders a server-side public timeline with immutable event labels/times, UTC/local timestamps, privacy headers, and throttling.
 - The counter tracking-link route returns the current link only to authorized branch/repair scope, builds it from trusted `app.url`, and marks the response sensitive/no-store.
+- Owners can rotate/revoke links from the shop panel; rotation retires the old token under a repair lock, leaves one current token, audits safely, and shows the replacement once.
 
 ### In Progress
 
-- F06-05: owner-only audited token rotation/revocation with single-current-token guarantees.
+- F06-06: public privacy hardening, throttling/log-scrub audit, and Phase 06 gate closure.
 
 ### Not Yet Implemented
 
