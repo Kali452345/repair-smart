@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F07-06 copy/share commit
+- HEAD: `0f39434` (`Add counter tracking link copy and share`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F07-06 commit/push.
 
@@ -195,7 +195,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F07-06 copy/share commit
+- `0f39434` F07-06 tracking link copy/share
 - `be05d80` F07-05 job detail and status changes
 - `1a6e139` F07-04 counter intake form
 - F07-03 repair queue commit (`e0cc366`)
