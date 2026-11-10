@@ -15,11 +15,11 @@
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- F01-05 checkpoint: pending commit in this session
+- F01-05 checkpoint: `92a0357` (`Set up F01-05 PostgreSQL tests and Pint checks`)
 - F01-04 checkpoint: `c48e189` (`Add F01-04 public landing and Vite build`)
 - F01-03 checkpoint: `1334fae` (`Configure F01-03 PostgreSQL migrator and runtime roles`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: F01-05 test-runner and documentation updates. No application-specific domain features yet.
+- Working tree: clean after the F01-05 checkpoint and this handoff follow-up. No application-specific domain features yet.
 
 ## Last verification
 
@@ -159,7 +159,7 @@ The host `/tmp` tmpfs quota was exhausted during F00-03. PHP temp directories ar
 
 ## Last change
 
-2026-11-10: completed F01-05. Added the isolated PostgreSQL test database and setup script, forced the test connection in `tests/TestCase.php`, added the PostgreSQL smoke test and public-entry coverage, established PHPUnit/Pint/Composer commands, and verified a database-down failure.
+2026-11-10: completed F01-05 and committed it as `92a0357`. Added the isolated PostgreSQL test database and setup script, forced the test connection in `tests/TestCase.php`, added the PostgreSQL smoke test and public-entry coverage, established PHPUnit/Pint/Composer commands, and verified a database-down failure.
 
 ## Last test
 
@@ -188,6 +188,7 @@ F01-05 commands: `./scripts/setup-test-database.sh`, `composer test`, `php artis
 
 ## Checkpoints
 
+- `92a0357` F01-05 PostgreSQL tests and Pint checks.
 - `c48e189` F01-04 public landing and Vite build.
 - `1334fae` F01-03 PostgreSQL migrator and runtime roles.
 - `8665bab` F01-02 repeatable environment and lockfiles.
@@ -201,4 +202,4 @@ F01-05 commands: `./scripts/setup-test-database.sh`, `composer test`, `php artis
 - `61c2575` detailed planning checkpoint.
 - `c86c6dc` original scaffold checkpoint.
 
-The F01-05 changes are currently uncommitted. Commit them as a focused checkpoint and record the resulting hash here before starting F01-06.
+F01-05 is committed. This handoff update is a documentation-only follow-up; the working tree is clean once it is committed. Start F01-06 from the handoff state above.

@@ -883,7 +883,7 @@ Start F01-05. Establish Laravel PHPUnit and Pint checks, configure the test envi
 
 ### Worked on
 
-Completed F01-05 only. Configured PHPUnit to use an isolated PostgreSQL test database, added a PostgreSQL connection smoke test and public-entry/liveness coverage, established Pint and Composer test/lint scripts, added reusable test-database setup, and proved a database outage fails the suite instead of falling back to SQLite. TypeScript and browser runners remain deferred to F07-01.
+Completed F01-05 only. Configured PHPUnit to use an isolated PostgreSQL test database, added a PostgreSQL connection smoke test and public-entry/liveness coverage, established Pint and Composer test/lint scripts, added reusable test-database setup, and proved a database outage fails the suite instead of falling back to SQLite. The F01-05 checkpoint is commit `92a0357`. TypeScript and browser runners remain deferred to F07-01.
 
 ### Changed
 
