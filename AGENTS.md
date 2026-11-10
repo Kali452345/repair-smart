@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 and Phase 01 are complete. F02-01 through F02-06 are complete: tenant directory, tenant context, forced branch RLS, access policies, Fortify authentication, and reusable Alpha/Beta fixtures are in place. Phase 02 continues at F02-07 baseline audit and redaction. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 and Phase 01 are complete. Phase 02 is complete: tenant directory, tenant context, forced branch RLS, access policies, Fortify authentication, reusable Alpha/Beta fixtures, audit events, request IDs, and redaction are in place. Phase 03 starts at F03-01 Filament panels. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -326,14 +326,15 @@ Phase 00 and Phase 01 are complete. F02-01 through F02-06 are complete: tenant d
 - `ShopAccessResolver`, `ShopPolicy`, and `BranchPolicy` resolve enabled memberships, owner branches, and front-desk grants without granting platform admins tenant access.
 - Fortify session authentication provides sign-in, logout, password reset, throttling, session regeneration, disabled-user cleanup, and same-origin intended redirects. Open registration is disabled, and `platform:create-admin` bootstraps the first platform administrator without a seeded password.
 - Reusable `TenantFixtures` cover Alpha/Beta shops, branches, owners, front desk, multi-shop, disabled membership, disabled grant, and inactive branch cases for HTTP and RLS tests.
+- Audit events, request IDs, and log/exception redaction cover the Phase 02 security baseline; the Phase 02 gate passes.
 
 ### In Progress
 
-- F02-07: baseline audit storage, request IDs, and sensitive-data redaction.
+- F03-01: install and isolate Filament platform and shop panels.
 
 ### Not Yet Implemented
 
-- Shop onboarding, offline counter, live tracking, and SMS delivery.
+- Shop onboarding, owner settings, offline counter, live tracking, and SMS delivery.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

@@ -1391,3 +1391,59 @@ Extracted a reusable Alpha/Beta tenant fixture set and applied it to HTTP authen
 ### Next AI
 
 Start F02-07. Add an `audit_events` table and a safe audit writer for privileged actions and request IDs. Store action, actor, target type and ID, safe changed field names or summaries, request ID, and server time; never store raw phone numbers, tokens, complaint text, passwords, or provider secrets. Add request-ID middleware and log/exception redaction that is testable. Prove a synthetic denied action and a successful administrative change produce useful diagnostics without sensitive values. Run the restricted SQL, scoped HTTP, and session tests before closing the phase gate.
+
+## 2026-11-10 F02-07 Add baseline audit and redaction
+
+### Worked on
+
+Added durable audit events for privileged actions, bounded request IDs for web requests, and a shared redaction layer for logs and exception reports. Wired the first platform-administrator creation through the audit writer inside the same transaction as the user insert.
+
+### Changed
+
+- Added the `audit_events` table with optional shop, branch, and actor references, action, target type/ID, changed field names, safe summary, request ID, and server timestamp.
+- Added `App\Models\AuditEvent`.
+- Added `App\Audit\AuditLogger` with action/target/field key validation, branch-shop matching, summary and target-ID redaction, and request-ID capture.
+- Updated `platform:create-admin` to write the user and audit row atomically.
+- Added `AssignRequestId` to the web middleware group. It accepts a bounded client `X-Request-ID` or generates a UUIDv7, shares it through scoped log context, returns it in the response, and keeps it in exception reports.
+- Added exception context and response callbacks so request IDs survive the middleware `finally` path.
+- Added `SensitiveDataRedactor`, a Monolog processor, and a logging tap.
+- Applied the redaction tap to single, daily, monthly, Slack, Papertrail, stderr, syslog, and errorlog channels.
+- Redaction covers sensitive context keys, Ghana phone patterns, bearer tokens, `key=value` secrets, long hex values, and exception payloads with args removed from traces.
+- Added ADR-020 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `./scripts/setup-test-database.sh` | Fresh test database; audit migration applied |
+| `composer test` | 58 tests, 354 assertions passed |
+| `composer lint` | Passed |
+| Phase 02 focused gate (`BranchRowLevelSecurityTest`, `ShopAccessTest`, `TenantFixtureTest`, `AuthenticationTest`, `AuditLoggerTest`, `RequestIdAndRedactionTest`) | 39 tests, 272 assertions passed |
+| `php artisan migrate --database=pgsql_migration` | Audit migration applied to local `repair_smart_local` |
+| `./scripts/grant-runtime-access.sh` | Runtime audit DML confirmed |
+| `php artisan config:cache` then `config:clear` | Passed |
+| Audit schema inspection | Shop/branch composite FK, branch-requires-shop check, actor null-on-delete, runtime DML present |
+
+### Verification
+
+- A successful administrative change records actor, shop, branch, action, target, changed field names, summary, and request ID.
+- A synthetic denied branch action records safe diagnostics with the request ID.
+- Audit summaries containing phone/token patterns are redacted.
+- A branch from another shop is rejected by the audit writer.
+- Audit writes work inside `TenantContext`.
+- The platform-admin command writes its audit row in the same transaction.
+- Valid client request IDs are preserved; invalid IDs become UUIDv7 values.
+- Request IDs are available inside the request context and cleared afterward.
+- Exception responses retain the request ID header; exception reports include it.
+- Log context and message redaction removes phones, tokens, complaints, customer names, and emails, while preserving safe diagnostics.
+- Exception payloads in logs keep class, redacted message, code, file, line, and argument-free traces.
+- The Phase 02 restricted SQL, scoped HTTP, and session gate passes.
+
+### Remaining
+
+- Phase 03 starts at F03-01 Filament panel installation and isolation.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F03-01. Verify the current Filament 5 version and Laravel 13 installation steps against official documentation before installing. Create distinct platform and shop panels with separate routes, shared Laravel authentication, and panel access checks: platform admins only for the platform panel, enabled shop memberships for shop panels. Keep the counter bundle separate from Filament assets. Prove a platform admin can open platform settings, an owner can open only authorized shop panels, and direct wrong-panel URLs are denied.

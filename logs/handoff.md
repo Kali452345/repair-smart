@@ -2,72 +2,59 @@
 
 ## Current phase
 
-**Phase 00 and Phase 01 are complete. F02-01 through F02-06 are complete.** Tenant directory, scoped context, forced branch RLS, access policies, Fortify authentication, and reusable Alpha/Beta fixtures are in place. **Next task: F02-07 Add baseline audit and redaction.**
+**Phase 00 through Phase 02 are complete.** The Phase 02 gate passed: restricted SQL, scoped HTTP, session, audit, and redaction tests all pass. **Next task: F03-01 Install and isolate Filament panels.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F02-07 in the [phased plan](../docs/phased-implementation-plan.md#f02-07-add-baseline-audit-and-redaction).
-2. Read [Data model and constraints](../docs/technical-design.md#5-data-model-and-constraints) and the security rules in [Tenant context](../docs/technical-design.md#4-tenant-context-and-security-boundaries).
-3. Read [ADR-019](../docs/decisions.md#adr-019---fortify-session-authentication-with-disabled-open-registration) and [docs/security.md](../docs/security.md).
-4. Inspect `tests/Support/TenantFixtures.php`, `app/Providers/AppServiceProvider.php`, `bootstrap/app.php`, and `config/logging.php` before adding audit/logging infrastructure.
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F03-01 in the [phased plan](../docs/phased-implementation-plan.md#f03-01-install-and-isolate-filament-panels).
+2. Read [Routes and permissions](../docs/technical-design.md#3-routes-and-permissions) and [ADR-018](../docs/decisions.md#adr-018---directory-resolution-and-branch-scoped-policy-decisions).
+3. Verify the current Filament 5 version and Laravel 13 installation instructions against official documentation before installing.
+4. Inspect `app/Providers/AppServiceProvider.php`, `app/Tenancy/ShopAccessResolver.php`, `app/Policies/`, and `tests/Support/TenantFixtures.php`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `84b6a30` (`Add reusable Alpha and Beta tenant fixtures`), plus the F02-06 logging commit after it
+- HEAD: `10b0eee` (`Add audit events, request IDs, and log redaction`), plus the F02-07 logging commit after it
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean at the F02-06 checkpoint after commit/push.
+- Working tree: expected clean at the Phase 02 checkpoint after commit/push.
 
-## F02-06 result
+## Phase 02 result
 
-- `tests/Support/TenantFixtures` builds the full Alpha/Beta fixture matrix.
-- `tests/Support/TenantFixtureSet` exposes named shops, branches, users, memberships, and grants.
-- Fixture password is randomly generated per set; no deterministic password is committed.
-- Branch writes run through `TenantContext`, so forced RLS applies during setup.
-- Fixture users: `platform_admin`, `alpha_owner`, `beta_owner`, `alpha_main_desk`, `multi_shop_desk`, `alpha_disabled_desk`, `alpha_disabled_grant_desk`, `alpha_inactive_branch_desk`.
-- Fixture branches: `alpha_main`, `alpha_annex`, `alpha_inactive` (inactive), `beta_main`.
-- Refactored `ShopAccessTest` and `BranchRowLevelSecurityTest`; added `TenantFixtureTest` for HTTP sign-in plus policy and RLS checks.
+- Tenant directory: shops, branches, memberships, grants, UUIDv7 keys, shop-matching composite foreign keys.
+- Transaction-scoped tenant context with connection reuse and leak tests.
+- Forced branch RLS with missing-context and cross-tenant read/write tests.
+- Directory resolution and owner/front-desk branch policies; platform admin does not inherit tenant access.
+- Fortify 1.42.0 session authentication, password reset, sign-in throttling, session regeneration, disabled-user cleanup, same-origin redirects, and guarded first-admin bootstrap.
+- Reusable Alpha/Beta fixtures, including disabled membership, disabled grant, inactive branch, and multi-shop user.
+- Audit events, request IDs, log/exception redaction, and atomic audit for the first platform administrator.
 
 Verification:
 
 | Command | Result |
 |---|---|
-| `composer test` | 48 tests, 291 assertions passed |
+| `composer test` | 58 tests, 354 assertions passed |
 | `composer lint` | Passed |
+| Phase 02 focused gate | 39 tests, 272 assertions passed |
+| `./scripts/setup-test-database.sh` | Fresh test database; audit migration applied |
+| `php artisan migration --database=pgsql_migration` | Audit migration applied locally |
+| `php artisan config:cache` then `config:clear` | Passed |
+| Audit schema inspection | Composite shop/branch FK, branch-requires-shop check, actor null-on-delete, runtime DML present |
 
-Behavior proven:
+## F03-01 requirements
 
-- Fixture creation works with explicit tenant context.
-- Alpha RLS context sees all three Alpha branches; Beta sees one.
-- Owner sees two active Alpha branches; inactive is excluded.
-- Main-only desk is denied Annex and Beta.
-- Multi-shop desk resolves both shops without cross-shop branch leakage.
-- Disabled membership, disabled grant, and inactive-branch grant deny access.
-- Platform admin without membership remains denied.
-- HTTP sign-in with fixture users gets the same policy scope.
-- Tests create their own data inside transactions and do not depend on execution order.
+- Install the resolved Filament version using the official Laravel 13-compatible instructions.
+- Create distinct platform and shop panels with separate route prefixes.
+- Share Laravel/Fortify authentication; do not create a second identity system.
+- Platform panel access: `is_platform_admin` only.
+- Shop panel access: enabled shop membership; owners can manage their shop, front desk gets only authorized branch scope.
+- Direct wrong-panel URLs must be denied.
+- Keep Filament assets out of the public and counter bundles.
+- Prove a platform admin can open platform settings, an owner can open only authorized shop panels, and wrong-panel URLs are denied.
 
-## F02-07 requirements
-
-- Add an `audit_events` table and model/writer for privileged actions.
-- Store shop and branch where applicable, actor, action, target type and ID, safe changed field names or summaries, request ID, and server time.
-- Keep audit writes inside the business action when one exists; do not duplicate business transactions.
-- Add request-ID middleware that accepts or generates a bounded ID, shares it with logs, and returns it in the response.
-- Add log/exception redaction for passwords, tokens, authorization/cookie headers, phone numbers, complaint text, and provider secrets.
-- Do not store raw customer names, phones, complaint text, tracking tokens, invitation codes, CSRF tokens, passwords, or provider credentials in audit/log records.
-- Prove a synthetic forbidden action and a successful administrative change produce useful diagnostics without sensitive values.
-- Run the restricted SQL, scoped HTTP, and session tests and record the phase gate.
-
-Suggested shape:
-
-- `audit_events`: UUID id, optional shop and branch UUIDs, optional actor user ID, action key, target type, target ID, JSON changed field names or summary, request ID, created_at. Index by shop/time and actor/time.
-- `AuditLogger::record(...)` with an allowlist of action keys or at least a safe-summary contract.
-- `AssignRequestId` middleware using `X-Request-ID`, with a length/charset bound and response header.
-- A Monolog processor or logging tap that recursively redacts sensitive context keys and patterns.
-- Tests can use a custom Monolog handler or `Log::spy()` plus an audit table assertion. Avoid writing PII into test failure output.
+Use the existing `ShopAccessResolver` and policies rather than duplicating membership checks. Do not add shop provisioning yet; F03-02 owns it.
 
 ## Deferred CI gate
 
@@ -81,22 +68,24 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - PHPUnit on isolated PostgreSQL; Pint; Composer test/lint scripts.
 - CI workflow ready with synthetic credentials and dependency caches.
 - Documented clean-checkout setup verified from a fresh worktree.
-- Tenant directory schema with UUIDs, roles, active flags, uniqueness, and cross-shop database constraints.
-- Transaction-scoped tenant context with connection reuse and leak tests.
-- Forced branch RLS with missing-context and cross-tenant read/write tests.
-- Directory resolution with owner/front-desk branch policies and platform-admin separation.
+- Tenant directory, tenant context, and forced branch RLS.
+- Directory resolution with owner/front-desk policies and platform-admin separation.
 - Fortify session authentication, password reset, throttling, disabled-user handling, same-origin redirects, and guarded first-admin bootstrap.
-- Reusable Alpha/Beta fixtures for HTTP, policy, and RLS tests.
+- Alpha/Beta fixtures for HTTP, policy, and RLS tests.
+- Audit events, request IDs, and sensitive-data redaction.
 - Project documentation, launch boundaries, fixtures, external-input register, verification ownership, and reporting templates.
 
 ## In progress
 
-- F02-07 baseline audit storage, request IDs, and sensitive-data redaction.
+- F03-01 Filament platform and shop panel installation/isolation.
 
 ## Broken or risky areas
 
 - GitHub Actions cannot start any workflow due to the billing issue; CI evidence is unavailable.
 - The GitHub CLI OAuth token was printed during troubleshooting and lacks the `workflow` scope. Refresh or revoke it before further privileged use. Temporary deploy keys were used for workflow-file pushes and removed.
+- `audit_events` is not RLS-protected yet because it includes platform events with no shop and F03 has not added a platform context. Audit reads must be explicitly scoped when added.
+- Log redaction is key/pattern based. Do not place free-form customer names, complaint text, or other PII in log messages or audit summaries.
+- Request ID middleware is currently on the web group only; apply it to API routes when the counter API is added.
 - The directory tables are intentionally outside RLS. Access must use explicit user, shop, active-state, and grant predicates.
 - `/account` is a temporary authenticated landing; F03 replaces it with role-aware panel entry.
 - Password reset is not separately rate-limited yet; sign-in throttling is in place.
@@ -115,12 +104,15 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: added reusable Alpha/Beta tenant fixtures, negative membership/grant/branch cases, HTTP plus policy/RLS fixture tests, and fixture documentation.
+2026-11-10: added audit events, the atomic platform-admin audit, request-ID middleware, exception-report request IDs, and a shared redaction layer for logs and exception payloads.
 
 ## Last test
 
-- `composer test`: 48 tests, 291 assertions passed.
+- `composer test`: 58 tests, 354 assertions passed.
 - `composer lint`: passed.
+- Phase 02 focused gate: 39 tests, 272 assertions passed.
+- Config cache and clear: passed.
+- Audit schema inspection: passed.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -130,28 +122,31 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add the `audit_events` migration, model, and safe audit writer.
-2. Add request-ID middleware and log context.
-3. Add sensitive-data redaction for logs and exception context.
-4. Add tests for a denied action and a successful administrative change without raw PII.
-5. Run `./scripts/setup-test-database.sh`, `composer test`, and `composer lint`; record the Phase 02 gate.
-6. Continue with Phase 03 shop onboarding.
+1. Verify Filament 5.11.x/current compatibility with Laravel 13 from official docs.
+2. Install Filament and create distinct platform/shop panels with shared auth and access checks.
+3. Prove panel access and wrong-panel denial with fixture users.
+4. Keep Filament assets separate from the public/counter entries.
+5. Run `composer test`, `composer lint`, and `npm run build`; record results.
+6. Continue with F03-02 atomic shop provisioning.
 
 ## Files most relevant to the next action
 
-- `bootstrap/app.php`
 - `app/Providers/AppServiceProvider.php`
-- `config/logging.php`
-- `app/Models/User.php`
-- `database/migrations/`
+- `app/Tenancy/ShopAccessResolver.php`
+- `app/Policies/ShopPolicy.php`
+- `app/Policies/BranchPolicy.php`
+- `app/Models/User.php`, `Shop.php`, `ShopMembership.php`
 - `tests/Support/TenantFixtures.php`
-- `tests/Feature/`
-- `docs/technical-design.md` sections 4-5
-- `docs/security.md`
+- `routes/web.php`
+- `config/fortify.php`
+- `docs/technical-design.md` section 3
+- `docs/decisions.md` ADR-018 and ADR-019
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- `10b0eee` F02-07 audit events, request IDs, and log redaction.
+- `70ec367` F02-06 fixture checkpoint.
 - `84b6a30` F02-06 reusable Alpha and Beta tenant fixtures.
 - `86c6e49` F02-05 authentication checkpoint.
 - `d71755f` F02-05 Fortify session authentication and first-admin bootstrap.
