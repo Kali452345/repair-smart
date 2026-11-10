@@ -225,7 +225,21 @@ The Phase 00 gate is closed. Phase 01 is complete: F01-07 passed from a clean wo
 | Full local suite | Complete | 105 tests, 723 assertions at `e0494f8` |
 | Deferred CI | Open launch gate | [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) |
 
-The Phase 00 gate is closed. Phase 01 is complete: F01-07 passed from a clean worktree, and F01-06 CI is deferred at owner request because of the GitHub Actions billing issue. [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) requires the workflow to run and both jobs to be inspected before staging or launch. Phase 02 and Phase 03 local gates are complete; CI and the staging/browser walkthrough remain launch gates. Staging and launch external inputs remain pending and are tracked.
+## Phase 04 gate
+
+| Gate item | Status | Evidence |
+|---|---|---|
+| Customers and devices with phone normalization | Complete | F04-01; `CustomerDeviceTest.php`, ADR-028 |
+| Repairs, branch display numbers, immutable events | Complete | F04-02; `RepairSchemaTest.php`, ADR-029 |
+| Intake validation and explicit selection | Complete | F04-03; `IntakeValidationTest.php`, ADR-030 |
+| Atomic intake with branch lock | Complete | F04-04; `RepairIntakeTest.php`, ADR-031 |
+| Canonical transitions and version checks | Complete | F04-05; `RepairStatusTransitionTest.php`, ADR-032 |
+| Restricted operational lookup | Complete | F04-06; `RepairLookupTest.php`, ADR-033 |
+| Atomicity, historical labels, and branch-lock concurrency | Complete | F04-07; `RepairAtomicityTest.php`, `RepairConcurrencyTest.php` |
+| Full local suite | Complete | 157 tests, 1010 assertions at `f4bc4e5` plus F04-07 |
+| Deferred CI | Open launch gate | [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) |
+
+The Phase 00 gate is closed. Phase 01 is complete: F01-07 passed from a clean worktree, and F01-06 CI is deferred at owner request because of the GitHub Actions billing issue. [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) requires the workflow to run and both jobs to be inspected before staging or launch. Phase 02, Phase 03, and Phase 04 local gates are complete; CI and the staging/browser walkthrough remain launch gates. Staging and launch external inputs remain pending and are tracked.
 
 ## Review cadence
 

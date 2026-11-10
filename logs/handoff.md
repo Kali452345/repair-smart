@@ -2,64 +2,72 @@
 
 ## Current phase
 
-**Phase 00 through Phase 03 are complete.** Phase 03 closed with independent Alpha/Beta onboarding evidence, owner settings, branding, branches, workflow labels, and restricted staff access. **Next task: F04-01 Migrate customers and devices.**
+**Phase 00 through Phase 04 are complete.** Phase 04 closed with a full server-side intake/transition/lookup cycle, historical label snapshots, rollback consistency, and branch-lock serialization. **Next task: F05-01 Register session-backed JSON routes.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F04-01 in the [phased plan](../docs/phased-implementation-plan.md#f04-01-migrate-customers-and-devices).
-2. Read [Data model and constraints](../docs/technical-design.md#5-data-model-and-constraints), [Intake fields and data decisions](../docs/technical-design.md#intake-fields-and-data-decisions), and [Tenant context](../docs/technical-design.md#4-tenant-context-and-security-boundaries).
-3. Read [ADR-015](../docs/decisions.md#adr-015---uuid-tenant-keys-with-shop-matching-composite-references), [ADR-022](../docs/decisions.md#adr-022---atomic-shop-provisioning-and-retain-on-suspend-lifecycle), and [ADR-025](../docs/decisions.md#adr-025---owner-panel-tenant-transaction-and-branch-lifecycle).
-4. Verify the current Ghana-capable phone library and Laravel 13 compatibility against official documentation before adding it.
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F05-01 in the [phased plan](../docs/phased-implementation-plan.md#f05-01-register-session-backed-json-routes).
+2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
+3. Read [ADR-033](../docs/decisions.md#adr-033---branch-scoped-operational-lookup) and the Phase 04 gate in [Verification and release ownership](../docs/verification-and-release.md#phase-04-gate).
+4. Inspect `app/Repairs/`, `app/Tenancy/`, `config/session.php`, `bootstrap/app.php`, and `routes/web.php` before adding API routes.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `e0494f8` (`Verify independent Alpha and Beta onboarding`), plus the Phase 03 evidence/logging commit after it
+- HEAD: `f4bc4e5` (`Add branch-scoped repair and customer lookup`) plus the F04-07 tests/logging commit after it
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean at the Phase 03 checkpoint after commit/push.
+- Working tree: expected clean at the Phase 04 checkpoint after commit/push.
 
-## Phase 03 result
+## Phase 04 result
 
-- Filament 5.11.2 platform and owner shop panels, shared Fortify auth, owner-only shop panel, persistent tenant middleware.
-- Atomic platform shop provisioning, initial settings, first branch, default statuses, suspend/reactivate, and audit.
-- Digest-only one-time owner invitations with email binding, row locking, copy-once URLs, no-store/no-referrer headers, and safe audit.
-- Owner staff management with front-desk branch-grant invitations, immediate grant/membership deactivation, cross-shop rejection, and last-owner protection.
-- Owner branch lifecycle under a panel-level tenant transaction.
-- Owner branding with JPEG/PNG/WebP validation, private temporary originals, 256 px/32 KiB WebP derivatives, content-digest public route, and failure preservation.
-- Owner workflow labels/public labels and collection SMS preference with stable keys, revision, audit, and escaped text.
-- Independent Alpha/Beta onboarding test and evidence report.
+Added:
 
-Phase 03 verification:
+- `customers` and `devices` with UUIDs, shop keys, bounded fields, nullable non-unique E.164 phone, lock state, shop-matching ownership, and forced RLS.
+- `App\Customers\PhoneNormalizer` using `giggsey/libphonenumber-for-php-lite` 9.0.43 with default region `GH`.
+- `branches.next_display_number` and `branches.change_cursor`.
+- `repairs` with per-branch display numbers, positive versions, status keys, complaint/condition bounds, SMS preference/recipient snapshot, and shop-matching branch/customer/device/status references.
+- `repair_status_events` with immutable versioned history, public-label snapshots, actor, and server time.
+- Forced repair/event RLS plus a status backfill for existing shops.
+- `IntakeValidator`/`ValidatedIntake` with actor branch access, explicit existing-or-new customer/device selection, ownership checks, bounded text, E.164 phones, and SMS recipient rules.
+- `CreateRepair` with one tenant transaction, branch lock, display allocation, customer/device create-or-reuse, repair version 1, Received event, and audit.
+- `RepairStatusTransitions` and `ChangeRepairStatus` with branch/repair locks, expected-version conflict, single increment, label snapshot, event, and audit.
+- `RepairLookup` with owner/owner-branch customer search, capped repair projections, normalized phone search, and cross-scope denial.
+- `RepairAtomicityTest` and `RepairConcurrencyTest` for history snapshots, failed writes, end-to-end scope, and branch-lock serialization.
+
+Verification:
 
 | Command | Result |
 |---|---|
-| `php artisan test --filter=IndependentOnboardingTest` | 4 tests, 56 assertions passed |
-| `composer test` | 105 tests, 723 assertions passed |
+| `php artisan test --filter='RepairAtomicityTest\|RepairConcurrencyTest'` | 4 tests, 22 assertions passed |
+| `composer test` | 157 tests, 1010 assertions passed |
 | `composer lint` | Passed |
-| `npm run build` | Passed; public CSS 45.94 kB, JS 0.00 kB |
-| Phase 03 report | [reports/onboarding/2026-11-10-e0494f8-independent-onboarding.md](../reports/onboarding/2026-11-10-e0494f8-independent-onboarding.md) |
+| `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
+| `php artisan migrate --database=pgsql_migration` | Nothing to migrate |
+| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
 
-## F04-01 requirements
+Behavior proven:
 
-- Add tenant-scoped `customers` and `devices` schema:
-  - `customers`: UUID, shop, name up to 80, optional normalized phone, timestamps.
-  - `devices`: UUID, shop, customer, device type, make up to 40, model up to 40, optional lock state, timestamps.
-- Keep phone nullable and non-unique; two customers may share a phone.
-- Normalize Ghana numbers to E.164 with a validated library; reject invalid contact formats.
-- Enforce device ownership with shop-matching composite foreign keys and a `(shop_id, customer_id)` reference.
-- Enable/force shop RLS on both tables using the existing transaction-local policy shape.
-- Add models, relationships, factories, and tests.
-- Prove:
-  - Two customers can share a phone.
-  - Cross-shop customer-device linkage is rejected by PostgreSQL.
-  - An invalid contact format is rejected.
-  - A device cannot point at another shop's customer.
-  - No-context reads see zero rows; tenant context sees only its shop.
+- All 18 allowed transitions increment once and snapshot the target public label.
+- Invalid/same/terminal/stale writes leave status, version, history, and audit unchanged.
+- Later label edits do not rewrite historical event text.
+- Failed history writes roll back status/version/audit.
+- Intake, transition, and lookup work end to end; cross-branch/shop access is denied.
+- One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
+- Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-Do not build intake forms or repair records yet. F04-02 owns repairs and status events.
+## F05-01 requirements
+
+- Add a versioned counter route group behind web auth and CSRF.
+- Enforce JSON media types, same-origin requests, request body limits, request IDs, and private `no-store` responses.
+- Prove anonymous, expired-session, cross-site, and malformed requests fail with documented JSON.
+- Prove valid same-origin requests reach authorized controllers.
+- Keep controllers thin; reuse `IntakeValidator`, `CreateRepair`, `ChangeRepairStatus`, and `RepairLookup`.
+- Do not build counters/offline storage yet; F05-02 through F05-08 extend this API.
+
+Read the counter API contract first for exact paths, envelopes, headers, and error codes. Do not duplicate business rules in controllers or trust browser-supplied shop/branch IDs as proof of access.
 
 ## Deferred CI gate
 
@@ -80,24 +88,25 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - Audit events, request IDs, and sensitive-data redaction.
 - Filament platform/shop panels, provisioning/lifecycle, owner invitations, staff grants, branch lifecycle, branding/logos, and workflow/SMS settings.
 - Independent two-shop onboarding verification.
+- Customers/devices, Ghana E.164 normalization, repairs, immutable events, validated atomic intake, versioned transitions, branch-scoped lookup, and Phase 04 verification.
 
 ## In progress
 
-- F04-01 customer and device schema, phone normalization, ownership constraints, RLS, models, factories, and tests.
+- F05-01 session-backed counter JSON routes.
 
 ## Broken or risky areas
 
 - GitHub Actions cannot start any workflow due to the billing issue; CI evidence is unavailable.
 - The GitHub CLI OAuth token was printed during troubleshooting and lacks the `workflow` scope. Refresh or revoke it before further privileged use. Temporary deploy keys were used for workflow-file pushes and removed.
 - `audit_events` is not RLS-protected yet because it includes platform events with no shop and a platform context is not implemented. Scope audit reads explicitly when adding platform views.
-- Log redaction is key/pattern based. Do not place free-form customer names, complaint text, or other PII in log messages or audit summaries.
-- Request ID middleware is on the web group and panel middleware, but not yet on API routes.
+- Log redaction is key/pattern based. Do not place free-form customer names, complaint text, or other PII in log messages or audit summaries. The counter API must not log search terms or request bodies.
+- Request ID middleware is on the web group and panel middleware, but not yet on any API group. F05-01 should add it there.
 - The directory tables (`shops`, `shop_memberships`, `membership_branch_grants`, `shop_invitations`, `shop_invitation_branches`) are intentionally outside RLS. Access must use explicit user, shop, active-state, and grant predicates.
-- Filament assets are ignored and must be republished by `composer install`/`filament:upgrade` or `php artisan filament:assets`.
-- `/shop/{slug}/admin` is a redirect; `/shop/{slug}` is the canonical Filament tenant URL.
-- Front desk is intentionally denied the owner shop panel; the counter is not built yet.
+- Repairs/events/customers/devices/settings/statuses/branches have forced RLS; all reads/writes need `TenantContext`.
 - Owner-panel requests run inside a request-length tenant transaction. Keep an eye on long-running Livewire pages and future uploads.
-- `shop_settings`, `repair_statuses`, and `branches` have RLS, so all reads/writes need `TenantContext` (the panel middleware provides it).
+- `CreateRepair` locks the branch row; `ChangeRepairStatus` locks branch then repair. Keep that order for new write paths to avoid deadlocks.
+- `RepairLookup` returns at most 20 rows and requires 2-100 character terms; keep the API aligned.
+- Front-desk customer search is limited to customers with history in the requested branch; existing-customer selection has the same rule.
 - Branch grants to deactivated branches remain rows but are ignored by access resolution; do not delete them.
 - Public logo files are content-digested and cached immutably. Replacing a logo deletes the old derivative after commit.
 - Password reset is not separately rate-limited yet; sign-in throttling is in place.
@@ -114,14 +123,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: completed Phase 03 with branding/logo derivatives, workflow label/SMS settings, owner branch lifecycle, independent two-shop onboarding evidence, and the Phase 03 gate.
+2026-11-10: completed Phase 04 with customers/devices, Ghana phone normalization, repairs and immutable events, atomic intake, versioned transitions, branch-scoped lookup, and atomicity/history/concurrency tests.
 
 ## Last test
 
-- `composer test`: 105 tests, 723 assertions passed.
+- `composer test`: 157 tests, 1010 assertions passed.
 - `composer lint`: passed.
 - `npm run build`: passed.
-- Independent onboarding: 4 tests, 56 assertions passed.
+- F04-07 focused suite: 4 tests, 22 assertions passed.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -132,26 +141,30 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Verify the current phone library against official docs and add it to Composer/toolchain notes.
-2. Add `customers` and `devices` migrations with shop-matching keys and forced RLS.
-3. Add models, relationships, factories, and normalization/validation tests.
-4. Prove shared phones, cross-shop rejection, invalid formats, and tenant-context RLS.
-5. Run `./scripts/setup-test-database.sh`, `composer test`, `composer lint`, and `npm run build`; record results.
-6. Continue with F04-02 repairs and status events.
+1. Read the counter API contract and register the versioned route group with auth, CSRF, JSON, same-origin, body-limit, request-ID, and no-store middleware.
+2. Add tests for anonymous, expired, cross-site, malformed, and valid same-origin requests.
+3. Reuse the Phase 04 services; map `RepairVersionConflictException` and validation failures to documented JSON later in F05.
+4. Run `composer test`, `composer lint`, and `npm run build`; record results.
+5. Continue with F05-02 session/scope discovery.
 
 ## Files most relevant to the next action
 
-- `database/migrations/` (follow `000005` grants, `000009` settings, `000011` RLS patterns)
-- `app/Models/` (Shop, Branch, ShopMembership, ShopSettings, RepairStatus)
-- `app/Tenancy/TenantContext.php`
+- `docs/technical-design.md` section 7
+- `bootstrap/app.php`
+- `routes/web.php`
+- `config/session.php`
+- `app/Repairs/IntakeValidator.php`, `CreateRepair.php`, `ChangeRepairStatus.php`, `RepairLookup.php`
+- `app/Tenancy/TenantContext.php`, `ShopAccessResolver.php`
+- `app/Http/Middleware/AssignRequestId.php`
 - `tests/Support/TenantFixtures.php`
-- `tests/Feature/TenantDirectoryTest.php`, `BranchRowLevelSecurityTest.php`
-- `docs/technical-design.md` sections 4-5
-- `docs/decisions.md` ADR-012, ADR-015, ADR-020, ADR-025
+- `tests/Feature/RepairLookupTest.php`, `RepairIntakeTest.php`, `RepairStatusTransitionTest.php`
+- `docs/decisions.md` ADR-016, ADR-020, ADR-031, ADR-032, ADR-033
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- Phase 04 commit chain: `762350d`, `ca1a8b0`, `52a8cba`, `69504a6`, `fa89e44`, `f4bc4e5`, plus F04-07 tests/logging
+- `bb59b69` Phase 03 onboarding evidence and gate
 - `e0494f8` Phase 03 independent onboarding verification
 - `4de898e` F03-07 owner workflow labels and SMS preference
 - `a22d92c` F03-06 owner branding and sanitized logo derivatives

@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 03 are complete. Phase 03 delivered Filament panels, provisioning/lifecycle, owner invitations, staff/branch grants, branch lifecycle, branding/logos, workflow labels/SMS, and independent Alpha/Beta onboarding. Phase 04 starts at F04-01 customers and devices. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 04 are complete. Phase 04 delivered tenant customers/devices, Ghana E.164 phone normalization, repairs with per-branch display numbers, immutable status events, validated atomic intake, version-checked transitions, branch-scoped lookup, and atomicity/history/concurrency verification. Phase 05 starts at F05-01 session-backed counter JSON routes. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -332,14 +332,19 @@ Phase 00 through Phase 03 are complete. Phase 03 delivered Filament panels, prov
 - One-time owner invitations use SHA-256 token digests, 48-hour expiry, copy-once platform URLs, email-bound redemption, row locking, no-store/no-referrer responses, and safe audit events.
 - Owner staff management uses shop-scoped branch-grant invitations, immediate grant/membership deactivation, cross-shop rejection, audit events, and last-active-owner protection.
 - Owner branch lifecycle, branding/sanitized logos, workflow labels/SMS preferences, and independent Alpha/Beta onboarding are complete and evidenced in the Phase 03 report.
+- Customers and devices are tenant-scoped with Ghana-default E.164 normalization, nullable non-unique phones, composite ownership keys, and forced RLS.
+- Repairs use per-branch display numbers, positive versions, shop-matching branch/customer/device/status keys, and immutable status events with public-label snapshots under forced RLS.
+- Intake validation and `CreateRepair` enforce actor branch access, explicit new/existing selection, SMS recipient rules, and branch-locked atomic persistence.
+- `ChangeRepairStatus` implements the canonical transition graph with version conflicts, branch/repair locks, label snapshots, and audit.
+- `RepairLookup` provides owner/owner-branch customer search and capped repair projections; all cross-scope paths are denied. Phase 04 gate passes.
 
 ### In Progress
 
-- F04-01: tenant-scoped customers and devices with normalized phone handling, device ownership, and shop RLS.
+- F05-01: session-backed counter JSON routes for lookup, intake, and status change with replay protection and conflict responses.
 
 ### Not Yet Implemented
 
-- Repairs, status events, counter API, offline counter, live tracking, and SMS delivery.
+- Counter API/receipts, offline counter, live tracking, SMS delivery, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

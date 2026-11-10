@@ -1833,3 +1833,291 @@ Added an end-to-end two-shop onboarding test covering platform provisioning, own
 ### Next AI
 
 Start F04-01. Verify a current Ghana-capable phone normalization library against its official documentation before adding it. Add tenant-scoped `customers` and `devices` tables with UUIDs, bounded names/models, nullable non-unique normalized phone, lock state, shop-matching composite keys, forced shop RLS, models, and factories. Prove two customers can share a phone, cross-shop customer-device linkage is rejected, invalid contact formats are rejected, and devices cannot point at another shop's customer.
+
+## 2026-11-10 F04-01 Migrate customers and devices
+
+### Worked on
+
+Added tenant-scoped customers and devices, Ghana-default E.164 phone normalization, shop-matching device ownership, forced shop RLS, models, factories, and schema tests.
+
+### Changed
+
+- Installed `giggsey/libphonenumber-for-php-lite` v9.0.43 after checking the available package against Packagist and the upstream project.
+- Added `App\Customers\PhoneNormalizer`: default region `GH`, parse and validate with `PhoneNumberUtil`, store E.164, map failures to a `phone` validation error.
+- Added `customers` with UUID, shop, name up to 80, nullable phone, a database E.164 format check, and a `(shop_id, phone)` index. Phone is not unique.
+- Added `devices` with UUID, shop, customer, type/make/model up to 40, optional `DeviceLockState`, and a shop-matching `(shop_id, customer_id)` composite foreign key.
+- Enabled and forced the shop RLS policy on both tables.
+- Added `Customer`, `Device`, `DeviceLockState`, factories, and Shop relationships.
+- Added `tests/Feature/CustomerDeviceTest.php`.
+- Recorded ADR-028 and updated architecture, security, technical design, testing, and toolchain docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `composer require giggsey/libphonenumber-for-php-lite:^9.0` | Installed v9.0.43 |
+| `./scripts/setup-test-database.sh` | Fresh test database; customer/device migrations applied |
+| `php artisan test --filter=CustomerDeviceTest` | 6 tests, 22 assertions passed |
+| `composer test` | 111 tests, 745 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 21.14 kB, JS 0.00 kB |
+
+### Verification
+
+- `0240000001`, `+233 20 000 0001`, and `020 000 0001` normalize to `+233240000001`/`+233200000001`; empty values become null.
+- Short and non-numeric values raise a `phone` validation error.
+- Two customers can share a normalized phone.
+- Device/customer relationships and lock-state casting work.
+- A Beta device pointing at an Alpha customer is rejected with SQLSTATE `23503`.
+- Customers/devices return zero rows without context and only the current shop inside context.
+- A non-E.164 phone is rejected with SQLSTATE `23514`.
+
+### Remaining
+
+- F04-02 repairs and status events completed in the next entry.
+
+## 2026-11-10 F04-02 Migrate repairs and status events
+
+### Worked on
+
+Added branch display/change counters, repairs, immutable status events, shop-matching references, forced RLS, and a status backfill for existing shops.
+
+### Changed
+
+- Added `branches.next_display_number` (default 1) and `branches.change_cursor` (default 0).
+- Added a `(shop_id, customer_id, id)` unique key to devices so repairs can enforce device ownership.
+- Added `repairs` with UUID, shop, branch, customer, device, per-branch display number, status key, version, complaint (500), condition note (250), SMS preference/recipient snapshot, and timestamps.
+- Added positive display-number/version checks and an E.164 recipient check.
+- Added shop-matching composite foreign keys for branch, customer, device/customer ownership, and status key.
+- Added `repair_status_events` with immutable shop, branch, repair, version, from/to status, public-label snapshot, actor, and server time; `(repair_id, repair_version)` is unique.
+- Enabled and forced shop RLS on both tables.
+- Added a migration that backfills default statuses for existing shops under tenant context with `insertOrIgnore`.
+- Added `Repair` and `RepairStatusEvent` models plus relationships and the derived `RS-000001` reference.
+- Added `tests/Feature/RepairSchemaTest.php`.
+- Recorded ADR-029 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `./scripts/setup-test-database.sh` | Fresh test database; repairs/events/RLS/backfill applied |
+| `php artisan test --filter=RepairSchemaTest` | 6 tests, 24 assertions passed |
+| `composer test` | 117 tests, 769 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed |
+| `php artisan migrate --database=pgsql_migration` | Local migrations applied |
+| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
+
+### Verification
+
+- A repair plus first event stores `RS-000001`, version 1, status `received`, and the event public label.
+- Duplicate branch display numbers and duplicate repair event versions return `23505`.
+- Cross-shop branch, customer, device, and status references return `23503`.
+- A device outside the selected customer is rejected by the ownership key.
+- Repairs/events return zero rows without context and only the current shop inside context.
+- The backfill adds any missing default statuses for existing shops.
+
+### Remaining
+
+- F04-03 validation completed in the next entry.
+
+## 2026-11-10 F04-03 Implement intake validation and customer/device selection
+
+### Worked on
+
+Added a side-effect-free intake validator and DTO covering new/existing customer and device shapes, branch/shop scope, bounded text, phone normalization, and SMS recipient rules.
+
+### Changed
+
+- Added `App\Repairs\ValidatedIntake` and `App\Repairs\IntakeValidator`.
+- The validator re-reads the active shop branch inside `TenantContext`.
+- Existing customer selection must match the shop; new customer input needs a non-empty name and normalizes the phone.
+- Existing device selection must belong to the selected customer in the shop; new device input needs type/make/model and resolves lock state.
+- Complaint is required up to 500 characters; condition note is optional up to 250; type/make/model/name are bounded.
+- SMS opt-in requires a valid customer phone; the validator returns the recipient phone.
+- Added `tests/Feature/IntakeValidationTest.php`.
+- Recorded ADR-030 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=IntakeValidationTest` | 6 tests, 26 assertions passed |
+| `composer test` | 123 tests, 795 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed |
+
+### Verification
+
+- Valid new customer/device, existing customer/device, and no-phone/SMS-off intakes succeed.
+- SMS opt-in without a phone fails; SMS opt-in with a phone returns the normalized recipient.
+- A device belonging to another customer fails with `device.id`.
+- Cross-shop customer and branch selections fail.
+- Mixed existing/new shapes and oversized fields fail with field errors.
+- Validation performs no writes.
+
+### Remaining
+
+- F04-04 persistence completed in the next entry.
+
+## 2026-11-10 F04-04 Create repair intake action
+
+### Worked on
+
+Added the atomic intake action that allocates a branch display number, creates/reuses customer and device, inserts repair version 1, writes the Received event, and audits in one tenant transaction.
+
+### Changed
+
+- Added `App\Repairs\CreateRepair` and `App\Repairs\RepairIntakeResult`.
+- The action runs one outer database transaction and one `TenantContext` transaction.
+- The branch is locked with `lockForUpdate()` and rechecked as active.
+- Reuses validated existing records or creates new customer/device records.
+- Increments `branches.next_display_number` and stores the allocated number.
+- Inserts repair version 1 at `received`, the first event with its public-label snapshot and actor, and a `repair.intake` audit event.
+- Accepts an optional client repair UUID for the future offline counter.
+- Added `tests/Feature/RepairIntakeTest.php`.
+- Recorded ADR-031 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=RepairIntakeTest` | 5 tests, 30 assertions passed |
+| `composer test` | 128 tests, 825 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed |
+
+### Verification
+
+- Intake creates exactly one customer, device, repair, event, and audit row and increments the branch counter.
+- A second intake gets `RS-000002` on the same branch.
+- Existing customer/device records are reused without duplicates.
+- A forced duplicate-repair-ID failure rolls back new records, the counter, the event, and the audit row.
+- A no-phone intake stores no SMS recipient.
+
+### Remaining
+
+- F04-05 transitions completed in the next entry.
+
+## 2026-11-10 F04-05 Implement status transitions and version checks
+
+### Worked on
+
+Added the canonical launch transition graph and a version-checked status action that locks branch and repair, snapshots the public label, and writes event plus audit atomically.
+
+### Changed
+
+- Added `RepairStatusTransitions` with the eight stable keys and their allowed targets.
+- Added `ChangeRepairStatus`, `RepairStatusChangedResult`, and `RepairVersionConflictException`.
+- Requires a positive expected version, an enabled shop, and an active branch.
+- Locks the branch then the repair; a stale version raises a conflict with current version/status.
+- Rejects same-status writes, disallowed pairs, terminal transitions, and inactive targets.
+- Increments version once, writes the immutable event with the target label snapshot, and audits.
+- Added table-driven `tests/Feature/RepairStatusTransitionTest.php`.
+- Recorded ADR-032 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=RepairStatusTransitionTest` | 22 tests, 149 assertions passed |
+| `composer test` | 150 tests, 974 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed |
+
+### Verification
+
+- All 18 allowed transitions increment the version once and store the target public label.
+- Invalid pairs, same-status, and terminal writes fail without changing state.
+- A stale expected version raises the conflict with the current version/status and writes nothing.
+- Every rejected write leaves repair version, status, history, and audit unchanged.
+
+### Remaining
+
+- F04-06 lookup completed in the next entry.
+
+## 2026-11-10 F04-06 Add restricted operational lookup
+
+### Worked on
+
+Added branch-authorized customer and repair search with limited projections, capped results, ambiguous-phone handling, and actor-aware existing-customer selection.
+
+### Changed
+
+- Added `App\Repairs\RepairLookup`.
+- Requires an actor, shop, active branch, and a 2-100 character term.
+- Resolves access with `ShopAccessResolver` and requires the branch.
+- Owners search shop customers; front desk searches only customers with repair history in the requested branch.
+- Repairs are limited to the requested branch and 20 rows; customer projections return only ID/name/phone.
+- Phone terms normalize to E.164; non-phone terms still search names; `ILIKE` terms are escaped.
+- `IntakeValidator::validate()` now requires a `User` actor and branch access.
+- Front desk can select an existing customer only when that customer has history in the requested branch.
+- Added `tests/Feature/RepairLookupTest.php`; existing intake tests pass the actor.
+- Recorded ADR-033 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=RepairLookupTest` | 3 tests, 14 assertions passed |
+| `composer test` | 153 tests, 988 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed |
+
+### Verification
+
+- Owner searches selected-branch repairs and shop customers.
+- Alpha Main desk finds only Main-visible customers and Main repairs; Annex searches are denied.
+- Beta owner cannot search Alpha.
+- Shared phone numbers return separate matches without merging.
+- Short terms and non-phone terms behave as defined; customer results cap at 20.
+- Front desk loses Annex existing-customer selection; the owner retains it.
+
+### Remaining
+
+- F04-07 verification closed Phase 04 in the next entry.
+
+## 2026-11-10 F04-07 Verify atomicity and historical labels
+
+### Worked on
+
+Added historical-label, failed-history rollback, end-to-end server cycle, cross-scope denial, and branch-lock serialization tests, then closed the Phase 04 gate.
+
+### Changed
+
+- Added `tests/Feature/RepairAtomicityTest.php`:
+  - Public label snapshots stay unchanged after status-label edits.
+  - A duplicate event-version failure rolls back the status update and audit.
+  - Intake, transition, lookup, and cross-scope denial work end to end.
+- Added `tests/Feature/RepairConcurrencyTest.php`:
+  - Uses a second runtime PostgreSQL connection, `lock_timeout = 250ms`, and expects SQLSTATE `55P03` while the first connection holds the branch row lock.
+  - Verifies the next connection reads the committed counter value.
+- Added Phase 04 gate evidence to `docs/verification-and-release.md`.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter='RepairAtomicityTest\|RepairConcurrencyTest'` | 4 tests, 22 assertions passed |
+| `composer test` | 157 tests, 1010 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 44.68 kB, JS 0.00 kB |
+| `php artisan migrate --database=pgsql_migration` | Nothing to migrate |
+| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
+
+### Verification
+
+- Editing status labels does not rewrite event text; the initial and diagnosis events keep their original public labels.
+- A conflicting existing event version causes the status write to fail and leaves status/version/audit unchanged.
+- The server-side intake -> transition -> lookup cycle returns the updated status/version, and cross-branch/shop lookups are denied.
+- A second PostgreSQL connection blocks on the branch row and times out with `55P03`; after the first commit it reads the committed counter and can allocate the next value.
+- Phase 04 gate closes with the full local suite passing.
+
+### Remaining
+
+- Phase 05 starts at F05-01 session-backed counter JSON routes.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F05-01. Read the counter API contract in the technical design and the Phase 05 tasks. Add session-backed JSON routes for lookup, intake, and status change with request hashing/replay protection and explicit conflict responses. Reuse `IntakeValidator`, `CreateRepair`, `ChangeRepairStatus`, and `RepairLookup`; do not duplicate business rules in controllers. Map `RepairVersionConflictException` to a 409 body with the current version/status. Prove same-origin session auth, actor branch checks, idempotent replay, version conflicts, and redacted request logging.
