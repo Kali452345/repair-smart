@@ -1509,3 +1509,60 @@ Installed Filament 5.11.2 and replaced the generated admin panel with separate p
 ### Next AI
 
 Start F03-02. Add the platform-only provisioning action/page that creates the shop directory row, initial settings, first branch, and default status labels in one transaction. Validate the immutable slug and bind branch writes to the new shop with `TenantContext`. Add platform-only suspend and reactivate actions that retain all data. Audit provisioning and activation changes with `AuditLogger` inside the same transaction. Prove Alpha and Beta provision independently, a duplicate slug cannot create a partial shop, a forced rollback leaves nothing behind, and a suspended shop rejects new staff actions until reactivated.
+
+## 2026-11-10 F03-02 Provision a shop atomically
+
+### Worked on
+
+Added atomic platform shop provisioning, initial shop settings, the first branch, default repair statuses, and retain-on-suspend/reactivate lifecycle actions. Added forced RLS to the new settings and status tables and wired a platform Filament shop directory.
+
+### Changed
+
+- Added `shop_settings` with brand color, logo digest/path, collection SMS flag, and revision.
+- Added `repair_statuses` with shop-scoped stable keys, staff/public labels, order, and active flag.
+- Enabled and forced the shop RLS policy on both new tables.
+- Added `ShopSettings` and `RepairStatus` models and `Shop` relationships.
+- Added `DefaultRepairStatuses` with the eight launch statuses from the technical design.
+- Added `ShopProvisioner`:
+  - Validates a trimmed name, immutable slug, and first-branch name.
+  - Creates the shop directory row, settings, first branch, and statuses in one outer transaction.
+  - Runs settings/branch/status writes inside `TenantContext`.
+  - Writes a `shop.provisioned` audit event in the same transaction.
+  - Converts a duplicate-slug race into a validation error.
+- Added `ShopLifecycle` suspend/reactivate actions that retain data and audit `shop.suspended` / `shop.reactivated`.
+- Added the platform `ShopResource` at `/platform/shops` with create, suspend, and reactivate actions.
+- Updated test fixtures to seed Alpha/Beta settings and default statuses.
+- Added ADR-022 and updated the architecture, fixtures, local development, security, technical design, testing, and README docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `./scripts/setup-test-database.sh` | Fresh test database; settings, statuses, and RLS migrations applied |
+| `composer test` | 72 tests, 446 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; public CSS 44.11 kB, JS 0.00 kB |
+| `php artisan migrate --database=pgsql_migration` | Settings, statuses, and RLS migrations applied locally |
+| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
+
+### Verification
+
+- Provisioning creates one shop, one settings row, one branch, eight statuses, and one audit event.
+- Settings and statuses are invisible without tenant context and visible inside the new shop context.
+- Alpha and Beta/Gamma shops provision independently.
+- A duplicate slug is rejected without a partial shop or audit row.
+- A forced outer rollback leaves no shop or provisioning audit event.
+- Suspending a shop removes resolver, policy, panel, and account access; reactivation restores it.
+- Suspend/reactivate audit rows store the actor and changed field name only.
+- The platform shop list and create pages load.
+- The Filament create action provisions a shop through `ShopProvisioner`.
+- Fixtures now include Alpha/Beta branding settings and default statuses.
+
+### Remaining
+
+- F03-03 owner invitations is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F03-03. Add the `shop_invitations` schema with a high-entropy token digest, expiry, target email, role, authorized branch grants, creator, and used/revoked timestamps. Implement GET preview and POST redemption. GET must not consume the token. Redemption must bind the normalized target email, require or create the matching user identity, lock the invitation transactionally, reject expired/revoked/wrong-identity/concurrent second use, and reject suspended shops. Present the token URL copy-once to the authorized platform/owner operator. Never store or log the raw token; audit safe invitation metadata without the token. Prove valid one-time use, expired, wrong identity, revoked, concurrent second redemption, and GET leaving the token usable.

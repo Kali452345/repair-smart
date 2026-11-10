@@ -43,6 +43,8 @@ Suggested shop settings:
 
 Logo files are synthetic test assets generated in F03-06/F06-02. Do not use a real shop's trademark or logo.
 
+`tests/Support/TenantFixtures` seeds these Alpha and Beta settings and the eight default repair statuses in F03-02. Alpha uses `#0F766E` with collection SMS enabled; Beta uses `#B45309` with collection SMS disabled.
+
 ## Users, memberships, and branch grants
 
 | Fixture key | Display name | Email | Platform admin | Alpha membership | Alpha grants | Beta membership | Beta grants | Expected access |

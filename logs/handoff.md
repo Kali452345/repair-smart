@@ -2,78 +2,76 @@
 
 ## Current phase
 
-**Phase 00 through Phase 02 are complete. F03-01 is complete: Filament 5.11.2 platform and owner shop panels are installed and isolated.** **Next task: F03-02 Provision a shop atomically.**
+**Phase 00 through Phase 02 are complete. F03-01 and F03-02 are complete.** Filament platform/shop panels, atomic shop provisioning, settings/status RLS, and suspend/reactivate lifecycle are in place. **Next task: F03-03 Create and redeem owner invitations.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F03-02 in the [phased plan](../docs/phased-implementation-plan.md#f03-02-provision-a-shop-atomically).
-2. Read [Data model and constraints](../docs/technical-design.md#5-data-model-and-constraints), [Routes and permissions](../docs/technical-design.md#3-routes-and-permissions), and [ADR-020](../docs/decisions.md#adr-020---audit-events-request-ids-and-redaction-baseline) and [ADR-021](../docs/decisions.md#adr-021---isolated-filament-platform-and-shop-panels-with-shared-fortify-auth).
-3. Inspect `app/Providers/Filament/PlatformPanelProvider.php`, `app/Filament/Platform`, `app/Models/Shop.php`, `app/Models/User.php`, `app/Tenancy/TenantContext.php`, and `app/Audit/AuditLogger.php`.
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F03-03 in the [phased plan](../docs/phased-implementation-plan.md#f03-03-create-and-redeem-owner-invitations).
+2. Read [Data model and constraints](../docs/technical-design.md#5-data-model-and-constraints), [Routes and permissions](../docs/technical-design.md#3-routes-and-permissions), and [ADR-022](../docs/decisions.md#adr-022---atomic-shop-provisioning-and-retain-on-suspend-lifecycle).
+3. Inspect `app/Shops/ShopProvisioner.php`, `app/Models/Shop.php`, `app/Models/ShopMembership.php`, `app/Tenancy/ShopAccessResolver.php`, `app/Audit/AuditLogger.php`, and `tests/Support/TenantFixtures.php`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: Filament panel installation commit, plus the F03-01 logging commit after it
+- HEAD: `746a51f` (`Add atomic shop provisioning and lifecycle actions`), plus the F03-02 logging commit after it
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean at the F03-01 checkpoint after commit/push.
+- Working tree: expected clean at the F03-02 checkpoint after commit/push.
 
-## F03-01 result
+## F03-02 result
 
-- Filament 5.11.2 installed; generated `/admin` panel removed.
-- Platform panel: `/platform`, platform-admin only.
-- Shop panel: `/shop/{tenant:slug}`, owner-only, with `Shop` as the Filament tenant.
-- Both panels share Fortify `web` session authentication; no Filament login or registration pages.
-- Filament authenticated and tenant middleware are persistent for Livewire requests.
-- `EnsureShopPanelAccess` re-checks owner access on tenant-aware requests.
-- `User` implements `FilamentUser` and `HasTenants`; `Shop` implements `HasName`.
-- `/shop/{shopSlug}/admin` redirects to `/shop/{shopSlug}`.
-- Account page links platform admins to platform settings and owners to authorized shops; front desk sees no shop administration link.
-- Filament assets stay under ignored `public/css/filament`, `public/js/filament`, and `public/fonts/filament`; Composer `post-autoload-dump` runs `filament:upgrade` to republish them.
-- ADR-021 records the panel architecture.
+- `shop_settings`: one row per shop, brand color, logo digest/path, collection SMS flag, revision.
+- `repair_statuses`: shop-scoped stable keys, staff/public labels, order, active flag.
+- Both tables have forced shop RLS using the same transaction-local `app.shop_id` policy as branches.
+- `ShopProvisioner` creates the shop, settings, first branch, eight default statuses, and audit row atomically. Branch/settings/status writes run in `TenantContext`.
+- `ShopLifecycle` suspends/reactivates the shop flag without deleting data and audits both actions.
+- `/platform/shops` lists shops, creates shops, and exposes suspend/reactivate actions.
+- `TenantFixtures` now seeds Alpha/Beta settings and default statuses.
+- ADR-022 records the provisioning and lifecycle design.
 
 Verification:
 
 | Command | Result |
 |---|---|
-| `composer test` | 65 tests, 384 assertions passed |
+| `./scripts/setup-test-database.sh` | Fresh test database; settings/statuses/RLS applied |
+| `composer test` | 72 tests, 446 assertions passed |
 | `composer lint` | Passed |
-| `npm run build` | Passed; public CSS 43.89 kB, JS 0.00 kB |
-| `composer validate --strict` | Valid |
-| `composer audit` | No security advisories |
-| `php artisan config:cache` then `config:clear` | Passed |
-| `php artisan route:list` | Platform/shop panel routes present; no Filament login/registration routes |
+| `npm run build` | Passed; public CSS 44.11 kB, JS 0.00 kB |
+| `php artisan migrate --database=pgsql_migration` | Local migrations applied |
+| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
 
 Behavior proven:
 
-- Platform admin opens `/platform` and `/platform/settings`.
-- Alpha owner opens Alpha shop dashboard and settings.
-- Alpha owner cannot open Beta; Beta owner cannot open Alpha.
-- Owner cannot open the platform panel.
-- Platform admin without membership cannot open a shop panel.
-- Main-only front desk cannot open either administration panel.
-- Guests redirect to the shared `/login`.
-- Account-page panel links match role and ownership.
-- `/shop/{slug}/admin` redirects to the canonical tenant panel URL.
+- Provisioning creates exactly one shop, settings row, first branch, eight statuses, and one audit event.
+- Settings/statuses are invisible without tenant context and visible inside the new shop context.
+- Two shops provision independently.
+- Duplicate slug leaves no partial shop or audit row.
+- Forced rollback leaves no shop, branch, status, settings, or audit row.
+- Suspension removes resolver, policy, panel, and account access; reactivation restores it.
+- Suspend/reactivate audit rows store the actor and changed field name only.
+- The platform shop list, create page, and Filament create action work.
 
-## F03-02 requirements
+## F03-03 requirements
 
-- Add a platform-only provisioning action/page in the platform panel.
-- Create, in one transaction:
-  - The shop directory row with a validated immutable slug.
-  - Initial `shop_settings`.
-  - The first branch.
-  - Default repair status labels.
-- Bind branch/status writes to the new shop with `TenantContext`.
-- Validate slug format and uniqueness; a duplicate slug or forced failure must leave no partial shop.
-- Add platform-only suspend and reactivate actions that retain all shop data.
-- Audit provisioning and activation changes with `AuditLogger` inside the same business transaction.
-- Prove Alpha and Beta can be provisioned independently.
-- Prove a suspended shop rejects new staff actions and becomes accessible after reactivation.
+- Add `shop_invitations` for one-time owner invitations:
+  - Shop, role, target normalized email, authorized branch grants where applicable, creator, token digest, expiry, used/revoked timestamps.
+  - Default expiry 48 hours.
+  - Store only a SHA-256 token digest; never the raw token.
+- Generate a high-entropy URL-safe token. Present the invitation URL copy-once to the authorized platform/owner operator.
+- Implement `GET /invite/{token}` preview and `POST /invite/{token}` redemption.
+- GET must not consume or mutate the invitation.
+- Redemption must:
+  - Lock the invitation transactionally so concurrent second use cannot both succeed.
+  - Reject expired, revoked, already-used, wrong-email, and suspended-shop cases.
+  - Bind the normalized target email to an existing user identity where applicable.
+  - Handle a new user without reopening public registration; the invitation is the account-creation path.
+  - Create the owner membership and any authorized grants atomically.
+  - Audit invitation creation/redeem/revoke with safe metadata only.
+- Prove valid one-time use, expired, wrong identity, revoked, concurrent second redemption, and GET leaving the token usable.
 
-Likely schema additions: `shop_settings` and `repair_statuses` from the technical design. Check the data model before choosing columns. Keep all tenant writes behind `TenantContext` and use shop-matching references.
+Do not store or log raw invitation tokens. The existing redaction layer covers token keys, but audit/log fields must still omit the token by design.
 
 ## Deferred CI gate
 
@@ -93,11 +91,12 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - Alpha/Beta fixtures for HTTP, policy, and RLS tests.
 - Audit events, request IDs, and sensitive-data redaction.
 - Filament 5.11.2 platform and owner shop panels with shared auth and tenant isolation.
+- Atomic platform shop provisioning, initial settings, first branch, default statuses, suspend/reactivate, and audit.
 - Project documentation, launch boundaries, fixtures, external-input register, verification ownership, and reporting templates.
 
 ## In progress
 
-- F03-02 atomic shop provisioning, settings, first branch, default statuses, suspend/reactivate, and audit.
+- F03-03 one-time owner invitations and redemption.
 
 ## Broken or risky areas
 
@@ -110,9 +109,12 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - Filament assets are ignored and must be republished by `composer install`/`filament:upgrade` or `php artisan filament:assets`.
 - `/shop/{slug}/admin` is a redirect; `/shop/{slug}` is the canonical Filament tenant URL.
 - Front desk is intentionally denied the owner shop panel; the counter is not built yet.
+- Provisioning does not create an owner membership; F03-03 must bind the first owner.
+- Suspension does not forcibly roll back a tenant transaction already in progress; new actions are denied by access checks.
+- `shop_settings` and `repair_statuses` now have RLS, so owner-panel code must establish `TenantContext` before reading or writing them.
 - Password reset is not separately rate-limited yet; sign-in throttling is in place.
 - Session secure-cookie detection depends on `APP_ENV=production` or an explicit `SESSION_SECURE_COOKIE`.
-- Branch RLS currently covers only `branches`; future tenant tables need their own policies.
+- Branch/settings/status RLS currently covers `branches`, `shop_settings`, and `repair_statuses`; future tenant tables need their own policies.
 - Migrations that backfill branch rows must set tenant context or temporarily use `NO FORCE ROW LEVEL SECURITY`.
 - External inputs remain open. See [docs/external-inputs.md](../docs/external-inputs.md).
 - Windows tooling remains unverified.
@@ -126,15 +128,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: installed Filament 5.11.2, replaced the generated admin panel with isolated platform and owner shop panels, added panel access contracts and persistent middleware, linked panels from the account page, and recorded ADR-021.
+2026-11-10: added atomic shop provisioning, initial settings, first branch, default statuses, forced settings/status RLS, platform shop management, suspend/reactivate lifecycle, fixture settings/statuses, and ADR-022.
 
 ## Last test
 
-- `composer test`: 65 tests, 384 assertions passed.
+- `composer test`: 72 tests, 446 assertions passed.
 - `composer lint`: passed.
 - `npm run build`: passed.
-- Composer validation and audit: passed.
-- Config cache/clear: passed.
+- Local migrations and runtime grants: passed.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -144,32 +145,33 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add `shop_settings` and `repair_statuses` schema from the technical design.
-2. Implement a platform-only provisioning action in a single transaction, using `TenantContext` for the first branch and statuses.
-3. Audit provisioning and activation changes inside that transaction.
-4. Add suspend/reactivate actions that retain data and block suspended shops.
-5. Prove independent Alpha/Beta provisioning, duplicate-slug failure, rollback cleanliness, and suspension behavior.
+1. Add the `shop_invitations` schema and model with token digest, expiry, role, email, grants, creator, used/revoked fields.
+2. Add copy-once invitation creation in the platform panel for the first owner.
+3. Add GET preview and POST redemption controllers/views.
+4. Implement transactional redemption with row locking, email binding, owner membership creation, grants, and audit.
+5. Prove one-time use, expiry, wrong identity, revocation, concurrent second use, GET preview safety, and suspended-shop rejection.
 6. Run `./scripts/setup-test-database.sh`, `composer test`, `composer lint`, and `npm run build`; record results.
-7. Continue with F03-03 owner invitations.
+7. Continue with F03-04 staff and branch-grant management.
 
 ## Files most relevant to the next action
 
-- `app/Providers/Filament/PlatformPanelProvider.php`
-- `app/Filament/Platform/`
-- `app/Models/Shop.php`, `Branch.php`, `ShopMembership.php`
-- `app/Tenancy/TenantContext.php`
+- `app/Shops/ShopProvisioner.php`, `ShopLifecycle.php`
+- `app/Models/Shop.php`, `ShopMembership.php`, `MembershipBranchGrant.php`, `User.php`
+- `app/Tenancy/ShopAccessResolver.php`, `TenantContext.php`
 - `app/Audit/AuditLogger.php`
-- `app/Models/AuditEvent.php`
+- `app/Filament/Platform/Resources/Shops/`
 - `database/migrations/`
+- `resources/views/`
+- `routes/web.php`
 - `tests/Support/TenantFixtures.php`
-- `tests/Feature/FilamentPanelAccessTest.php`
 - `docs/technical-design.md` sections 3-5
-- `docs/fixtures.md`
-- `docs/decisions.md` ADR-020 and ADR-021
+- `docs/decisions.md` ADR-019, ADR-021, ADR-022
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- `746a51f` F03-02 atomic shop provisioning and lifecycle actions
+- `807c061` F03-01 Filament panel checkpoint
 - `2d7b8ea` F03-01 isolated Filament platform and shop panels
 - `d77cddc` F02-07 and Phase 02 gate checkpoint
 - `10b0eee` F02-07 audit events, request IDs, and log redaction

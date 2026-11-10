@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 02 are complete. F03-01 is complete: Filament 5.11.2 provides isolated platform and owner shop panels sharing the Fortify session. Phase 03 continues at F03-02 atomic shop provisioning. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 02 are complete. F03-01 (Filament panels) and F03-02 (atomic shop provisioning and lifecycle) are complete. Phase 03 continues at F03-03 owner invitations. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -328,14 +328,15 @@ Phase 00 through Phase 02 are complete. F03-01 is complete: Filament 5.11.2 prov
 - Reusable `TenantFixtures` cover Alpha/Beta shops, branches, owners, front desk, multi-shop, disabled membership, disabled grant, and inactive branch cases for HTTP and RLS tests.
 - Audit events, request IDs, and log/exception redaction cover the Phase 02 security baseline; the Phase 02 gate passes.
 - Filament 5.11.2 platform (`/platform`) and owner shop (`/shop/{slug}`) panels share Fortify auth, isolate platform and tenant access, and keep Filament assets out of the public/counter bundles.
+- Platform `/platform/shops` provisions shops atomically with settings, a first branch, default statuses, and audit; suspend/reactivate retains all data. `shop_settings` and `repair_statuses` have forced shop RLS.
 
 ### In Progress
 
-- F03-02: atomic platform-only shop provisioning, initial settings, first branch, default status labels, suspend/reactivate, and audit.
+- F03-03: one-time owner invitations with token digests, preview/redeem routes, identity binding, expiry, revocation, and audit.
 
 ### Not Yet Implemented
 
-- Owner onboarding invitations, staff and branch-grant management, owner settings pages, offline counter, live tracking, and SMS delivery.
+- Staff and branch-grant management, owner settings pages, offline counter, live tracking, and SMS delivery.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks
