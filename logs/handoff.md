@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F11-01 is complete.** The authorization matrix and invitation identity binding are verified. **Next task: F11-02 Review privacy and logging.**
+**Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F11-01 and F11-02 are complete.** The authorization matrix, invitation binding, and privacy/logging review are verified. **Next task: F11-03 Test races and transaction failures.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F11-02 in the [phased plan](../docs/phased-implementation-plan.md#f11-02-review-privacy-and-logging).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F11-03 in the [phased plan](../docs/phased-implementation-plan.md#f11-03-test-races-and-transaction-failures).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Tenant context and security boundaries](../docs/technical-design.md#4-tenant-context-and-security-boundaries), [Security rules](../docs/security.md), [ADR-080](../docs/decisions.md#adr-080---consolidated-authorization-matrix-and-invitation-identity-binding), and the Phase 11 gate in [Verification and release](../docs/verification-and-release.md#phase-11-gate-in-progress).
-4. Inspect `app/Audit/`, `app/Support/` redaction, `bootstrap/app.php`, `app/Http/Middleware/`, `app/Jobs/`, `app/Sms/`, `app/Invitations/`, `config/logging.php`, `tests/Feature/RequestIdAndRedactionTest.php`, `tests/Feature/AuditLoggerTest.php`, `tests/Feature/PublicTrackingTest.php`, and `reports/security/2026-11-11-813996f-authorization-matrix.md`.
+3. Read [Repair workflow and transaction order](../docs/technical-design.md#6-repair-workflow-and-tracking), [Counter API contract](../docs/technical-design.md#7-counter-api-contract), [ADR-080](../docs/decisions.md#adr-080---consolidated-authorization-matrix-and-invitation-identity-binding), [ADR-081](../docs/decisions.md#adr-081---privacylogging-redaction-scope-and-external-sink-requirements), and the Phase 11 gate in [Verification and release](../docs/verification-and-release.md#phase-11-gate-in-progress).
+4. Inspect `app/Repairs/`, `app/Counter/`, `app/Tenancy/`, `app/Sms/`, `app/Tracking/`, `app/Models/`, `tests/Feature/RepairConcurrencyTest.php`, `RepairAtomicityTest.php`, `CounterStatusCommandTest.php`, `OperationReceiptTest.php`, `SmsDispatchTest.php`, `TrackingTokenRotationTest.php`, `BranchRowLevelSecurityTest.php`, and `docs/testing.md`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `73500ac` (`Verify authorization matrix and bind invitations`)
+- HEAD: F11-02 privacy/logging commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F11-01 commit/push.
+- Working tree: expected clean after the F11-02 commit/push.
 
 ## Phase 04 result
 
@@ -79,13 +79,16 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F11-02 requirements
+## F11-03 requirements
 
-- Exercise production-like access logs, exception handling, queued jobs, analytics, provider callbacks, and request tracing with seeded synthetic identifiers.
-- Verify search terms, token paths, customer/device text, phone numbers, SMS payloads, and credentials are redacted or absent.
-- Report where each sensitive field is stored and confirm it does not leak into caches, logs, or external requests.
-- Cover counter API, Filament panels, guest tracking, invitations, SMS jobs, and public routes.
-- Record any gap and fix it with a regression test.
+- Stress duplicate operation IDs and exact/changed replay.
+- Stress concurrent intake display-number allocation.
+- Stress two updates on the same repair and expected-version conflicts.
+- Stress cross-tenant connection reuse/nested context rejection.
+- Stress SMS worker claims/leases and tracking-token rotation.
+- Force a transaction rollback and prove no partial state remains.
+- Prove each invariant holds and the database state stays consistent when processes retry or fail.
+- Run SQL/concurrency checks as the restricted runtime role; record evidence under `reports/recovery/`.
 
 ## Deferred CI gate
 
@@ -112,7 +115,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F11-02 privacy/logging review with sensitive-field storage and leak evidence.
+- F11-03 races and transaction failures across duplicate IDs, concurrent intake/status, tenant reuse, worker claims, rotation, and forced rollback.
 
 ## Broken or risky areas
 
@@ -158,17 +161,17 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added the consolidated authorization matrix and fixed invitation identity binding so a signed-in wrong user cannot create an invited account.
+2026-11-11: reviewed privacy/logging, strengthened redaction, verified encrypted SMS/outbox and UUID-only jobs, private response headers, and the reverse-proxy access-log requirement.
 
 ## Last test
 
-- `composer test`: 316 tests, 2945 assertions passed.
+- `composer test`: 320 tests, 3007 assertions passed.
 - `composer lint`: passed.
 - `npm run typecheck`: passed.
 - `npm run test:unit`: 110 tests passed.
 - `npm run test:e2e`: 14 passed, 1 skipped (gated bandwidth harness).
-- `php artisan test --filter=AuthorizationMatrixTest`: 8 tests, 611 assertions passed.
-- F11-01 evidence: `reports/security/2026-11-11-813996f-authorization-matrix.md`.
+- `php artisan test --filter=PrivacyLoggingTest`: 3 tests, 43 assertions passed.
+- F11-02 evidence: `reports/security/2026-11-11-62edd0a-privacy-logging.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -181,26 +184,27 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Inventory every place sensitive data may enter logs, caches, jobs, analytics, or provider calls.
-2. Seed synthetic identifiers and exercise production-like paths.
-3. Verify redaction/absence of search terms, token paths, customer/device text, phones, SMS payloads, and credentials.
-4. Fix any leak with a regression test and update the storage/flow table.
-5. Run the full suites and continue with F11-03.
+1. Build a race/failure harness around the existing transaction and lock paths.
+2. Stress duplicate IDs, intake counters, same-repair updates, context reuse, worker claims, and rotation.
+3. Force rollback/failure and assert no partial state or duplicate side effects.
+4. Run SQL checks as the restricted runtime role and record the evidence.
+5. Run the full suites and continue with F11-04.
 
 ## Files most relevant to the next action
 
-- `app/Audit/`, `app/Support/` redaction, `bootstrap/app.php`
-- `app/Http/Middleware/`, `app/Jobs/`, `app/Sms/`, `app/Invitations/`
-- `config/logging.php`, `tests/Feature/RequestIdAndRedactionTest.php`, `AuditLoggerTest.php`
-- `tests/Feature/PublicTrackingTest.php`, `InvitationTest.php`, `SmsIntentTest.php`
-- `docs/security.md`, `docs/technical-design.md` sections 4/10
-- `docs/decisions.md` ADR-080
-- `reports/security/2026-11-11-813996f-authorization-matrix.md`
+- `app/Repairs/`, `app/Counter/`, `app/Tenancy/`, `app/Sms/`, `app/Tracking/`
+- `app/Models/`, `database/migrations/`, `database/setup/runtime-grants.sql`
+- `tests/Feature/RepairConcurrencyTest.php`, `RepairAtomicityTest.php`, `CounterStatusCommandTest.php`
+- `tests/Feature/OperationReceiptTest.php`, `SmsDispatchTest.php`, `TrackingTokenRotationTest.php`
+- `docs/technical-design.md` sections 6/7/10
+- `docs/decisions.md` ADR-080, ADR-081
+- `reports/security/2026-11-11-62edd0a-privacy-logging.md`
 - `docs/verification-and-release.md` Phase 11 gate
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F11-02 privacy/logging commit
 - `73500ac` F11-01 authorization matrix and invitation identity binding
 - `6d94163` F10-09 foreground recovery and mobile offline verification
 - `64e7e7c` F10-08 bandwidth harness and report

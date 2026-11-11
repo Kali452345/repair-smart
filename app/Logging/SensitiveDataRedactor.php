@@ -30,6 +30,9 @@ final class SensitiveDataRedactor
         'full_name',
         'email',
         'address',
+        'session',
+        'csrf',
+        'otp',
     ];
 
     /**
@@ -82,8 +85,10 @@ final class SensitiveDataRedactor
             '/([?&](?:q|query|search|term)=)[^&\s]+/i' => '$1'.self::REDACTED,
             '/\+?233[\s-]?\d{2}[\s-]?\d{3}[\s-]?\d{4}\b/' => self::REDACTED,
             '/\b0\d{2}[\s-]?\d{3}[\s-]?\d{4}\b/' => self::REDACTED,
+            '/\+\d[\d\s-]{6,18}\d/' => self::REDACTED,
+            '/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/' => self::REDACTED,
             '/\bBearer\s+[A-Za-z0-9._~+\/=-]{8,}\b/i' => 'Bearer '.self::REDACTED,
-            '/\b(password|password_confirmation|token|secret|api[_-]?key|authorization)\s*[=:]\s*[^\s,;]+/i' => '$1='.self::REDACTED,
+            '/\b(password|password_confirmation|session_id|csrf_token|token|secret|api[_-]?key|authorization|otp)\s*[=:]\s*[^\s,;]+/i' => '$1='.self::REDACTED,
             '/\b[A-Fa-f0-9]{32,}\b/' => self::REDACTED,
         ];
 

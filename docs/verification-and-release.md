@@ -344,11 +344,11 @@ The Phase 10 gate is complete locally. Physical Android/iOS installation, OS bac
 | Gate item | Status | Evidence |
 |---|---|---|
 | Complete authorization matrix | Complete | F11-01; [matrix evidence](../reports/security/2026-11-11-813996f-authorization-matrix.md), ADR-080 |
-| Privacy/logging review | Open | F11-02 |
+| Privacy/logging review | Complete | F11-02; [privacy evidence](../reports/security/2026-11-11-62edd0a-privacy-logging.md), ADR-081 |
 | Race/transaction failure tests | Open | F11-03 |
 | Physical device/real SMS/CI | Open launch gates | F10-09/F09-08/ADR-014 |
 
-F11-01 closed the matrix and fixed the invitation identity-binding gap. The rest of Phase 11 remains open.
+F11-01 closed the matrix and invitation identity binding; F11-02 closed the privacy/logging review and recorded the reverse-proxy access-log requirement. The rest of Phase 11 remains open.
 
 ## Review cadence
 

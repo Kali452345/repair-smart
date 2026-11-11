@@ -3774,3 +3774,57 @@ The consolidated matrix gives one auditable place for actor/path expectations an
 - Invitation reissue/transfer semantics change.
 - Livewire actions move off authorized pages and need explicit policies.
 - A real device/CI matrix is available.
+
+
+## ADR-081 - Privacy/logging redaction scope and external sink requirements
+
+### Decision
+
+Application logging:
+
+- Extend `SensitiveDataRedactor` to cover free-form email addresses, generic international E.164-style phone numbers, and `session_id`/`csrf_token`/OTP keys.
+- Keep keyed redaction for phone/recipient/email/customer/contact/complaint/condition/token/secret/authorization/cookie/API key/address/session/CSRF/OTP fields.
+- Keep exception trace args stripped and API errors bounded; the exception context adds only `request_id`.
+- Audit summaries pass through the same redactor before write.
+- No analytics, error-reporting SDK, session replay, or advertising code without a privacy review and a no-token/no-PII contract.
+
+Data handling:
+
+- SMS recipient and payload stay encrypted in `sms_outbox`; queued jobs carry only shop/message UUIDs.
+- Tracking/invitation tokens stay hashed/encrypted at rest and are redacted from logs.
+- Counter/tracking/invitation responses remain private/no-store; the service worker caches public assets only.
+- IndexedDB remains a local, branch-scoped, lease-bound staff working set; it is cleared on sign-out/401 where applicable and requires a managed device.
+
+External sinks:
+
+- Production reverse-proxy access logs must omit query strings and mask `/s/{shop}/t/*` and `/invite/*`. The application cannot rewrite upstream logs; document the required nginx/Apache/managed-host configuration.
+- Hubtel receives the recipient and SMS body (shop name + tracking URL) over HTTPS; provider retention/DPA is an external input.
+- Password-reset emails go to the configured mail provider; provider retention is an external input.
+- Log/backup retention, access, and incident ownership remain external inputs.
+
+### Context
+
+F11-02 needs evidence that synthetic identifiers do not leak through logs, exceptions, audit events, queued jobs, caches, or provider calls. Existing redaction covered keyed fields and token/search URL patterns but missed free-form emails, non-Ghana phone numbers, and session/CSRF keys. The web server access log is outside Laravel; it can capture token paths and query strings unless the reverse proxy masks them. No analytics are configured, which is safer for the pilot but must remain an explicit decision.
+
+### Alternatives considered
+
+- Redact every free-form string. It would hide useful diagnostics and still not catch arbitrary names; the policy is to not log PII.
+- Add a regex for every possible phone/name format. False positives and maintenance grow; cover known formats and keyed fields.
+- Log provider request/response bodies for debugging. They contain recipient/content; sanitized classifications are sufficient.
+- Rely on the application redactor for access logs. The upstream server writes them before Laravel sees the response; proxy configuration is required.
+- Add analytics for pilot metrics. No analytics is the safer default; add only with a privacy contract.
+- Store SMS plaintext for support. Encrypted payload/recipient plus owner-visible status is sufficient.
+- Keep full exception traces with args. Trace args can contain request data; strip them.
+
+### Why this was selected
+
+The redactor now covers the realistic free-form identifiers while keeping logs useful. Encrypted outbox/job separation keeps queued work PII-free. Private response headers and the worker cache keep staff/token data out of shared caches. The access-log requirement is explicit because it cannot be fixed in-app. No analytics keeps the pilot surface small.
+
+### Revisit when
+
+- A new logger, analytics, error reporter, or provider is added.
+- Reverse-proxy/host access-log configuration is verified in staging.
+- A new phone/name format or free-form field enters logs.
+- IndexedDB retention/encryption policy changes.
+- Provider DPA/retention or mail provider changes.
+- Log/backup retention policy is approved.

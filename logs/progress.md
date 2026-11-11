@@ -4685,3 +4685,58 @@ Added a consolidated authorization matrix across counter API, Filament panels, t
 ### Next AI
 
 Start F11-02. Exercise production-like access logs, exception handling, queued jobs, analytics, provider callbacks, and request tracing with seeded synthetic identifiers. Verify search terms, token paths, customer/device text, phone numbers, SMS payloads, and credentials are redacted or absent. Report where each sensitive field is stored and confirm it does not leak into caches, logs, or external requests.
+
+## 2026-11-11 F11-02 Review privacy and logging
+
+### Worked on
+
+Traced synthetic identifiers through logs, exceptions, audit events, queued jobs, caches, public/staff responses, and outbound provider calls; strengthened redaction and recorded the external access-log requirement.
+
+### Changed
+
+- Enhanced `SensitiveDataRedactor`:
+  - Free-form email addresses.
+  - Generic international E.164-style phone numbers.
+  - `session`/`csrf`/`otp` key fragments and `session_id`/`csrf_token` free-form keys.
+- Extended `RequestIdAndRedactionTest` with emails, international phones, session/CSRF values, and a production-like access-log simulation covering tracking/invitation tokens and search terms.
+- Added `PrivacyLoggingTest`:
+  - SMS recipient/payload are encrypted at rest; the decrypted payload has only template/shop/tracking fields.
+  - The queued job contains shop/message UUIDs only.
+  - Counter, tracking, and invitation responses are private/no-store with no-referrer/nosniff where applicable.
+  - Audit summaries redact emails and international phones.
+- Added `reports/security/2026-11-11-62edd0a-privacy-logging.md` with the sensitive-field storage table and channel checks.
+- Recorded ADR-081 and updated security, technical design, testing, and verification/release docs.
+- Documented the production reverse-proxy access-log requirement (mask token paths, omit query strings) and the no-analytics decision.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=PrivacyLoggingTest` | 3 tests, 43 assertions passed |
+| `php artisan test --filter=RequestIdAndRedactionTest` | 5 tests, 53 assertions passed |
+| `composer test` | 320 tests, 3007 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 110 tests passed |
+| `npm run test:e2e` | 14 passed, 1 skipped (gated bandwidth harness) |
+
+### Verification
+
+- Free-form emails, international phones, session/CSRF values, tracking/invitation tokens, and search terms are redacted in log messages/context.
+- SMS outbox raw columns are encrypted; the queued job payload has no PII.
+- Counter/tracking/invitation responses carry private/no-store headers; tracking also no-referrer/noindex/nosniff.
+- Audit summaries redact email and international phone values.
+- No analytics/error-reporting SDK is configured; no SMS callback route exists.
+- The report records where each sensitive field is stored and the external-sink requirements.
+
+### Remaining
+
+- F11-03 races and transaction failures is next.
+- Reverse-proxy access-log redaction must be verified on staging.
+- Provider/mail retention, backups, and incident ownership remain external inputs.
+- Physical device/install checks and real handset SMS remain launch gates.
+- F01-06 GitHub Actions execution remains deferred under ADR-014.
+
+### Next AI
+
+Start F11-03. Stress duplicate operation IDs, concurrent intake display numbers, updates on the same repair, cross-tenant connection reuse, worker claims, tracking-token rotation, and forced rollbacks. Prove one winner or bounded conflict/retry behavior, no duplicate side effects, and rollback leaves no partial state. Run the SQL/concurrency checks as the restricted runtime role and record evidence under `reports/recovery/`.

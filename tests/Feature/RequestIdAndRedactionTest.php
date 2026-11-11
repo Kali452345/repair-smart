@@ -85,15 +85,22 @@ class RequestIdAndRedactionTest extends TestCase
         $this->assertInstanceOf(TestHandler::class, $handler);
 
         $logger->error(
-            'Synthetic failure for +233200000001 with token=super-secret',
+            'Synthetic failure for +233200000001 / +14155550123 customer@example.test '
+                .'session_id=session-secret csrf_token=csrf-secret token=super-secret',
             [
                 'phone' => '+233200000001',
+                'international_phone' => '+14155550123',
                 'token' => 'super-secret',
+                'session_id' => 'session-secret',
+                'csrf_token' => 'csrf-secret',
                 'complaint' => 'Cracked screen',
                 'customer_name' => 'Synthetic Customer',
                 'email' => 'customer@example.test',
                 'safe' => 'kept',
-                'exception' => new \RuntimeException('Synthetic exception for +233200000001 token=exception-secret'),
+                'exception' => new \RuntimeException(
+                    'Synthetic exception for +233200000001 +14155550123 customer@example.test '
+                        .'token=exception-secret session_id=session-secret',
+                ),
             ],
         );
 
@@ -104,9 +111,16 @@ class RequestIdAndRedactionTest extends TestCase
         $this->assertSame(SensitiveDataRedactor::REDACTED, $record->context['complaint']);
         $this->assertSame(SensitiveDataRedactor::REDACTED, $record->context['customer_name']);
         $this->assertSame(SensitiveDataRedactor::REDACTED, $record->context['email']);
+        $this->assertSame(SensitiveDataRedactor::REDACTED, $record->context['international_phone']);
+        $this->assertSame(SensitiveDataRedactor::REDACTED, $record->context['session_id']);
+        $this->assertSame(SensitiveDataRedactor::REDACTED, $record->context['csrf_token']);
         $this->assertSame('kept', $record->context['safe']);
         $this->assertStringNotContainsString('+233200000001', $record->message);
         $this->assertStringNotContainsString('super-secret', $record->message);
+        $this->assertStringNotContainsString('+14155550123', $record->message);
+        $this->assertStringNotContainsString('customer@example.test', $record->message);
+        $this->assertStringNotContainsString('session-secret', $record->message);
+        $this->assertStringNotContainsString('csrf-secret', $record->message);
         $this->assertStringContainsString('[REDACTED]', $record->message);
 
         $redactedUrl = (new SensitiveDataRedactor)->redactString(
@@ -132,6 +146,50 @@ class RequestIdAndRedactionTest extends TestCase
         $this->assertIsArray($record->context['exception']);
         $this->assertStringNotContainsString('+233200000001', $record->context['exception']['message']);
         $this->assertStringNotContainsString('exception-secret', $record->context['exception']['message']);
+        $this->assertStringNotContainsString('+14155550123', $record->context['exception']['message']);
+        $this->assertStringNotContainsString('customer@example.test', $record->context['exception']['message']);
         $this->assertArrayNotHasKey('args', $record->context['exception']['trace'][0] ?? []);
+    }
+
+    public function test_production_like_access_log_lines_redact_tokens_searches_and_invitations(): void
+    {
+        config([
+            'logging.channels.ondemand' => [
+                'tap' => [RedactSensitiveData::class],
+            ],
+        ]);
+
+        $logger = Log::build([
+            'driver' => 'monolog',
+            'handler' => TestHandler::class,
+            'level' => 'debug',
+        ]);
+        $handler = $logger->getLogger()->getHandlers()[0];
+
+        $this->assertInstanceOf(TestHandler::class, $handler);
+
+        $trackingToken = str_repeat('a', 32);
+        $invitationToken = str_repeat('B', 43);
+
+        $logger->info('production access line', [
+            'method' => 'GET',
+            'url' => 'https://shop.example/s/alpha-repairs/t/'.$trackingToken.'?q=John%20Doe',
+            'invite' => 'https://shop.example/invite/'.$invitationToken,
+            'referer' => 'https://shop.example/account?search=customer@example.test',
+            'remote_addr' => '203.0.113.10',
+        ]);
+
+        $record = $handler->getRecords()[0];
+        $encoded = json_encode($record->context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+
+        $this->assertStringNotContainsString($trackingToken, $encoded);
+        $this->assertStringNotContainsString($invitationToken, $encoded);
+        $this->assertStringNotContainsString('John%20Doe', $encoded);
+        $this->assertStringNotContainsString('customer@example.test', $encoded);
+        $this->assertStringContainsString('/s/alpha-repairs/t/[REDACTED]', $encoded);
+        $this->assertStringContainsString('/invite/[REDACTED]', $encoded);
+        $this->assertStringContainsString('q=[REDACTED]', $encoded);
+        $this->assertStringContainsString('search=[REDACTED]', $encoded);
+        $this->assertSame('203.0.113.10', $record->context['remote_addr']);
     }
 }

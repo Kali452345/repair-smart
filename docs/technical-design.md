@@ -87,6 +87,8 @@ Do not infer access from a selected shop or branch in the UI. Every panel route,
 
 F11-01 adds a consolidated authorization matrix across counter API, panels, tracking/invitation tokens, and restricted-role SQL. It binds invitation redemption to the invited email even when no account exists, adds per-actor panel tests, and checks every denial against a business-table snapshot. Evidence: `reports/security/2026-11-11-813996f-authorization-matrix.md`.
 
+F11-02 reviews privacy/logging across access logs, exceptions, audit events, queued jobs, caches, and provider calls. The redactor now covers free-form emails, international phone numbers, session/CSRF/OTP keys, token paths, and search terms; SMS recipient/payload stay encrypted and jobs carry UUIDs only; counter/tracking/invitation responses stay private/no-store; the worker cache stays public-only. Production reverse-proxy access logs must mask token paths and omit query strings. Evidence: `reports/security/2026-11-11-62edd0a-privacy-logging.md`.
+
 ## 5 Data model and constraints
 
 Use application-generated UUIDs for shop and business records and client-generated UUIDs for counter operation and repair IDs. Enforce uniqueness and foreign keys in PostgreSQL. Framework user IDs may keep Laravel defaults. Expose versions and counters as integers where bounded. Encode 64-bit cursor numbers as decimal strings in JSON. Do not expose database sequence keys as credentials.

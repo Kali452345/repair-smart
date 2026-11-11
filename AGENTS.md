@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 closed the PWA shell through foreground/mobile recovery; physical Android/iOS install and the real SMS handset remain launch checks. Phase 11 has started: F11-01 added the complete authorization matrix and fixed invitation identity binding. Phase 11 continues at F11-02 privacy/logging review. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 closed the PWA shell through foreground/mobile recovery; physical Android/iOS install and the real SMS handset remain launch checks. Phase 11 has started: F11-01 added the authorization matrix/invitation binding, and F11-02 strengthened redaction and recorded privacy sinks. Phase 11 continues at F11-03 races and transaction failures. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -387,10 +387,11 @@ Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are comple
 - F10-08 measured cold core shell assets at 32,128 B gzip, warm static assets at 0 B, intake at 425 B gzip, status at 309 B gzip, guest tracking HTML at 1,168 B gzip, conditional checks at 304/0 B, and an accepted update at only new assets. Production must enable compression and immutable `/build/assets/*` caching. Evidence is in [reports/bandwidth/2026-11-11-2ed27c-bandwidth.md](reports/bandwidth/2026-11-11-2ed27c-bandwidth.md).
 - F10-09 verified foreground-only recovery without Background Sync, cache-eviction fail-closed/recovery, and installed-like offline reopen in Chrome Pixel 7 and WebKit iPhone 13 emulation. The Phase 10 gate is complete locally; physical device/install checks and the real SMS handset remain launch gates. Evidence is in [reports/browser/2026-11-11-d24abea-connectivity-recovery.md](reports/browser/2026-11-11-d24abea-connectivity-recovery.md).
 - F11-01 added the consolidated counter/panel/token/SQL authorization matrix, per-actor panel tests, no-side-effect snapshots, and restricted-role RLS isolation. It fixed an invitation gap where a signed-in wrong user could create an invited account when the email had no existing user. Evidence is in [reports/security/2026-11-11-813996f-authorization-matrix.md](reports/security/2026-11-11-813996f-authorization-matrix.md).
+- F11-02 strengthened redaction for free-form emails, international phones, session/CSRF/OTP values, token paths, and search terms; verified encrypted SMS/outbox and UUID-only job payloads, private/no-store responses, no analytics, no SMS callback route, and the external access-log requirement. Evidence is in [reports/security/2026-11-11-62edd0a-privacy-logging.md](reports/security/2026-11-11-62edd0a-privacy-logging.md).
 
 ### In Progress
 
-- F11-02: privacy/logging review across access logs, exceptions, queued jobs, analytics, provider callbacks, and request tracing with synthetic identifiers.
+- F11-03: races and transaction failures across duplicate operation IDs, concurrent intake/status, tenant reuse, worker claims, token rotation, and forced rollbacks.
 
 ### Not Yet Implemented
 
