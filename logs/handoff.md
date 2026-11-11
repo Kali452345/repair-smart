@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F11-07 deployment compatibility commit
+- HEAD: `3c838ce` (`Verify deployment compatibility and replay`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F11-07 commit/push.
 
@@ -200,7 +200,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F11-07 deployment compatibility commit
+- `3c838ce` F11-07 deployment compatibility
 - `e2ed746` F11-06 performance benchmark and tuning
 - `e1e20e3` F11-04/F11-05 storage recovery and accessibility
 - `908f510` F11-03 race and transaction failure tests
