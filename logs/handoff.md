@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F09-04 dispatch/claiming commit
+- HEAD: `bedb69c` (`Add scheduled SMS dispatch and worker claiming`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F09-04 commit/push.
 
@@ -199,7 +199,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F09-04 dispatch/claiming commit
+- `bedb69c` F09-04 scheduled SMS dispatch and claiming
 - `25a5698` F09-03 SMS templates and provider contract
 - `27f24d3` F09-02 notification intent insertion
 - `c99ee5a` F09-01 tenant-scoped SMS outbox schema
