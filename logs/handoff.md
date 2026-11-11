@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `0fe346b` (`Persist counter bootstrap and offline lease`)
+- HEAD: `c8ca713` (`Add atomic offline counter intake`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F08-03 commit/push.
 
@@ -197,6 +197,8 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
+- `c8ca713` F08-03 atomic offline intake
+- `0fe346b` F08-02 bootstrap/lease persistence
 - `7486352` F08-01 versioned IndexedDB storage
 - `a63b0db` F07-07 mobile/keyboard verification and Phase 07 gate
 - `1c14399` generated E2E fixture passwords
