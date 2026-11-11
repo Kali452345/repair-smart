@@ -6,6 +6,7 @@ import type {
     IntakeDraftPayload,
     PendingIntakeSummary,
     StoredCommand,
+    StoredCounterScope,
     StoredCursor,
     StoredReceipt,
     StoredRepairSummary,
@@ -166,6 +167,12 @@ class SyncStore {
         this.savedBootstrap = bootstrap;
     }
     public async getCursor(): Promise<StoredCursor | null> { return this.cursor; }
+    public async saveLastSession(_session: CounterSession): Promise<void> {}
+    public async getLastSession(): Promise<CounterSession | null> { return null; }
+    public async clearLastSession(): Promise<void> {}
+    public async saveLastScope(_userId: number, _scope: StoredCounterScope): Promise<void> {}
+    public async getLastScope(_userId: number): Promise<StoredCounterScope | null> { return null; }
+    public async clearLastScope(_userId: number): Promise<void> {}
     public async saveOfflineIntake(_command: Omit<StoredCommand, 'key' | 'scopeKey' | 'createdAt'>, _summary: PendingIntakeSummary): Promise<void> {}
     public async putCommand(command: Omit<StoredCommand, 'key' | 'scopeKey' | 'createdAt'>): Promise<void> {
         this.commands.push({ ...command, key: `scope|${command.opId}`, scopeKey: 'scope', createdAt: new Date().toISOString() });

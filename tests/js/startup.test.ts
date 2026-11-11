@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CounterController } from '../../resources/counter/app';
 import { CounterApiError, type CounterApiPort } from '../../resources/counter/api';
-import { CounterStorageError, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type PendingIntakeSummary, type StoredCommand, type StoredCursor, type StoredReceipt, type StoredRepairSummary, type SyncClaim } from '../../resources/counter/storage';
+import { CounterStorageError, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type PendingIntakeSummary, type StoredCommand, type StoredCounterScope, type StoredCursor, type StoredReceipt, type StoredRepairSummary, type SyncClaim } from '../../resources/counter/storage';
 import type { SyncResult, SyncRunnerOptions, SyncRunnerPort } from '../../resources/counter/sync';
 import type { CommandReceipt, CounterBootstrap, CounterChangesPage, CounterCommandPayload, CounterRepairDetail, CounterSession, IntakeCommandPayload, RepairDetail, RepairStatusChoice, RepairSummary, TrackingLinkResponse } from '../../resources/counter/types';
 
@@ -164,13 +164,16 @@ class FakeStore implements CounterStorePort {
     public deleteDraftCalls = 0;
     public savedBootstraps: CounterBootstrap[] = [];
     public cursor: StoredCursor | null = null;
+    public persistedCursor: StoredCursor | null = null;
+    public lastSession: CounterSession | null = null;
+    public lastScope: StoredCounterScope | null = null;
     public openScopeImpl: () => Promise<void> = async () => {};
     public saveBootstrapImpl: () => Promise<void> = async () => {};
     public putDraftImpl: () => Promise<void> = async () => {};
 
     public async openScope(scope: CounterStorageScope): Promise<void> {
         this.openScopeCalls.push(scope);
-        this.cursor = null;
+        this.cursor = this.persistedCursor;
         await this.openScopeImpl();
     }
 
@@ -199,6 +202,30 @@ class FakeStore implements CounterStorePort {
 
     public async getCursor(): Promise<StoredCursor | null> {
         return this.cursor;
+    }
+
+    public async saveLastSession(session: CounterSession): Promise<void> {
+        this.lastSession = session;
+    }
+
+    public async getLastSession(): Promise<CounterSession | null> {
+        return this.lastSession;
+    }
+
+    public async clearLastSession(): Promise<void> {
+        this.lastSession = null;
+    }
+
+    public async saveLastScope(_userId: number, scope: StoredCounterScope): Promise<void> {
+        this.lastScope = scope;
+    }
+
+    public async getLastScope(_userId: number): Promise<StoredCounterScope | null> {
+        return this.lastScope;
+    }
+
+    public async clearLastScope(_userId: number): Promise<void> {
+        this.lastScope = null;
     }
 
     public localSummaries: StoredRepairSummary[] = [];
@@ -1374,6 +1401,70 @@ describe('counter startup', () => {
         expect(controller.getState().storageStatus).toBe('error');
         expect(root.textContent).toContain('This device is out of storage space.');
         expect(root.textContent).toContain('RS-000001');
+    });
+
+    it('remembers the last session and selected scope', async () => {
+        const { controller, store } = makeController();
+        await controller.start();
+
+        expect(store.lastSession?.user.id).toBe(7);
+        expect(store.lastSession?.csrf_token).toBe('csrf-token');
+        expect(store.lastScope).toEqual({
+            shopSlug: 'alpha-repairs',
+            branchId: 'branch-alpha-main',
+        });
+    });
+
+    it('reopens the saved session and branch when the network is unavailable', async () => {
+        const api = new FakeApi();
+        const first = makeController(api);
+        await first.controller.start();
+
+        first.store.persistedCursor = first.store.cursor;
+        api.sessionImpl = async () => {
+            throw new TypeError('Offline.');
+        };
+        api.bootstrapImpl = async () => {
+            throw new CounterApiError(0, 'NETWORK_ERROR', 'Offline.');
+        };
+
+        const second = makeController(api, first.store);
+        await second.controller.start();
+
+        expect(second.controller.getState().status).toBe('ready');
+        expect(second.controller.getState().offline).toBe(true);
+        expect(second.controller.getState().scope?.branch.name).toBe('Alpha Main');
+        expect(second.root.textContent).toContain('Offline working set');
+        expect(second.root.textContent).toContain('RS-000001');
+    });
+
+    it('clears the saved session when the server reports an expired session', async () => {
+        const api = new FakeApi();
+        const first = makeController(api);
+        await first.controller.start();
+
+        api.sessionImpl = async () => {
+            throw new CounterApiError(401, 'UNAUTHENTICATED', 'Sign in again.');
+        };
+
+        const second = makeController(api, first.store);
+        await second.controller.start();
+
+        expect(second.controller.getState().status).toBe('unauthenticated');
+        expect(first.store.lastSession).toBeNull();
+    });
+
+    it('clears the saved session and scope on sign-out', async () => {
+        const { controller, store } = makeController();
+        await controller.start();
+
+        expect(store.lastSession).not.toBeNull();
+        expect(store.lastScope).not.toBeNull();
+
+        await controller.signOut();
+
+        expect(store.lastSession).toBeNull();
+        expect(store.lastScope).toBeNull();
     });
 
     it('opens one device-storage namespace per authorized scope', async () => {

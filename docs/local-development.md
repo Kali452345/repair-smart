@@ -266,7 +266,7 @@ The command prompts for a password twice. To generate one instead, pass `--gener
 - Manifest: `GET /counter/manifest.webmanifest`; icons: `public/pwa/icons/`.
 - Do not add a `public/counter/` directory; it shadows the `/counter` app route on the development server.
 - Install guidance is shown when the counter is not running standalone. Headless Chrome may not emit `beforeinstallprompt`, so the fallback instructions are the normal local behavior.
-- No service worker is registered yet; installability/offline cache work continues in F10-02/F10-03.
+- Production builds register `/counter/sw.js` with scope `/counter`; Vite dev builds skip registration. The worker caches the shell and release-descriptor assets only; private/admin/API/tracking traffic passes through. The shell status strip shows offline readiness/retry/storage warnings. The last session/scope is stored in IndexedDB for cold offline reopen and cleared on sign-out/401. F10-05/F10-06 add release discovery/updates.
 
 ## Counter release descriptor
 

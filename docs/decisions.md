@@ -3340,3 +3340,113 @@ The generator produces a minimal, deterministic, verifiable allowlist from the c
 - Multiple entry points or locales require more roots.
 - Deployment tooling changes the build directory/layout.
 - A different bundler replaces Vite.
+
+
+## ADR-073 - Counter-scoped service worker with descriptor allowlist
+
+### Decision
+
+Serve the worker from `GET /counter/sw.js` using `resources/counter/sw.js` via an app route:
+
+- Headers: JavaScript content type, `Cache-Control: no-cache, private`, `Service-Worker-Allowed: /counter`.
+- Do not create `public/counter/`.
+- Register only in production Vite builds with scope `/counter`; skip dev/HMR.
+
+Caches:
+
+- `repair-smart-counter-shell-v1` for `/counter`.
+- `repair-smart-counter-assets-v1` for release-descriptor assets.
+- `repair-smart-counter-meta-v1` for `/build/counter-release.json`.
+
+Install:
+
+- Fetch the descriptor network-first, fall back to cache offline.
+- Validate release/assets, same-origin `/build/assets/...` paths, SHA-256 shape, and byte counts.
+- Cache the shell only from an HTML 200.
+- Reuse assets only after byte/digest verification; otherwise fetch with `no-store`, verify, and cache.
+- Reject install on any failure so the browser retries; partial caches are safe and re-verified.
+- Support a `RETRY_CACHE` message with `CACHE_READY`/`CACHE_FAILED` replies for F10-04.
+
+Fetch:
+
+- Cache-first for the shell and descriptor-allowed assets; network fallback.
+- Pass through API, guest tracking, auth, Filament/admin, manifest/icons, cross-origin, and non-GET.
+- Do not `skipWaiting`; F10-06 owns update activation.
+
+### Context
+
+F10-03 needs a worker limited to the counter origin/path that can make the shell and immutable assets available offline without caching private JSON, tracking tokens, or admin pages. The F10-02 descriptor provides the exact asset allowlist and digests. The worker must tolerate incomplete initial setup and be safe under repeated installs.
+
+### Alternatives considered
+
+- Put the worker under `public/counter/`. It shadows the `/counter` route.
+- Serve a root-scoped worker. It would intercept the whole origin and risk admin/private traffic.
+- Cache every same-origin response. It would put API/session/token/admin data in Cache Storage.
+- Cache only the shell. Offline navigation would lack JS/CSS.
+- Trust cached assets without digest checks. Partial/corrupt caches could break offline startup.
+- Call `skipWaiting` on install. It could replace assets under open tabs before drafts are persisted.
+- Use release-specific cache names now. F10-06 owns staging/activation and multi-tab coordination.
+- Register in dev. HMR assets and dev URLs should not enter the offline cache.
+
+### Why this was selected
+
+The route/scope keeps interception inside `/counter`, the descriptor allowlist keeps private/admin traffic out, and digest verification makes retries safe. Deferring update activation preserves Phase 10's staged release design. The retry message gives F10-04 a controlled readiness hook without introducing update UI now.
+
+### Revisit when
+
+- F10-04 adds readiness/progress/retry UI.
+- F10-05/F10-06 add release discovery, staging, activation, and multi-tab coordination.
+- Cache names need a release pointer or schema version.
+- The worker must handle background sync (not planned for the pilot).
+- Physical Android/iOS offline checks reveal browser-specific behavior.
+
+
+## ADR-074 - Shell-level offline readiness and saved-session cold reopen
+
+### Decision
+
+Offline readiness:
+
+- Add a shell status strip (`data-counter-offline`) above the counter root, outside auth/bootstrap.
+- States: preparing, caching, ready, storage warning, and error with Retry.
+- `offline.ts` registers the worker, waits for active/controller, checks shell/meta/assets caches against the release descriptor, and sends `RETRY_CACHE` over a `MessageChannel` when incomplete.
+- Retry triggers on the button, `online`, and `controllerchange`.
+- Warn when free storage is under 5 MB or usage exceeds 90%; the warning is a UI signal, not a write block.
+- Production-only; `enabled`/`forceRegistration` options exist for tests.
+
+Cold reopen:
+
+- Store the last `CounterSession` (staff identity, shops/branches, CSRF token) in IndexedDB metadata after a successful online session.
+- Store the selected shop/branch per user in IndexedDB metadata.
+- On a network/5xx session failure, reopen the saved session/scope; the existing bootstrap cursor/lease still gates local data.
+- Clear saved session/scope on sign-out; clear the saved session on `401`/`419`.
+- Do not use saved data when a different live session is available; the new session overwrites the cache.
+
+### Context
+
+F10-03 cached the shell/assets, but staff could not tell whether offline setup succeeded, a dropped cache had no visible recovery, and a cold offline launch failed at the session request before reaching the Phase 08 lease fallback. F10-04 needs readiness feedback that works before sign-in and a device-level way to reopen the last authorized branch offline until the lease expires.
+
+### Alternatives considered
+
+- Put readiness inside the authenticated counter view. It would not show on the shell/sign-in and would couple cache health to auth/bootstrap.
+- Assume the worker install succeeded. A dropped/partial cache would look ready.
+- Reclaim/reload automatically on cache failure. It could loop; explicit retry is safer.
+- Store only the session cookie. It is HttpOnly and unavailable to JS; the app needs user/shop metadata and a CSRF token for offline writes.
+- Do not persist the session. Cold offline launch cannot reach the lease fallback.
+- Persist in sessionStorage. It dies when the page closes.
+- Clear all storage on sign-out. Pending work must remain recoverable by the original user.
+- Block offline writes when the CSRF token is stale. The token is refreshed on the next online session; the worker/sync paths surface auth loss.
+- Use localStorage for the session. IndexedDB already holds the scoped lease/bootstrap and supports structured data.
+
+### Why this was selected
+
+The shell strip gives immediate, auth-independent readiness and a visible retry path. Cache verification against the descriptor avoids false-ready states. Persisting the last session/scope in IndexedDB lets the existing lease protect a cold offline reopen without inventing a new credential. Clearing on sign-out/401 keeps the device handoff predictable.
+
+### Revisit when
+
+- F10-05/F10-06 add release discovery, update activation, and multi-tab coordination.
+- The pilot needs a PIN/device lock for offline reopen.
+- CSRF persistence policy changes or a session-refresh endpoint arrives.
+- Storage quota needs a hard write block rather than a warning.
+- Physical Android/iOS offline behavior is verified.
+- Sign-out should also remove the last scope or all local data under a retention policy.

@@ -82,6 +82,10 @@ The counter shell now includes:
 - Install module: `resources/counter/install.ts`
 - Tests: `tests/js/install.test.ts`, `tests/Feature/CounterShellTest.php`
 
+## Superseding changes
+
+F10-03 adds the production `/counter`-scoped service worker and static cache. The manifest/install metadata in this report are unchanged. See `reports/browser/2026-11-11-49f434e-worker-cache.md`.
+
 ## Open issues
 
 - Actual Android/iOS installation or add-to-home-screen was not performed on a physical device. Headless Chrome verifies manifest validity and the no-prompt fallback only. A manual Android Chrome and iOS Safari check remains before closing the installability gate.

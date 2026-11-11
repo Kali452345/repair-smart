@@ -24,6 +24,20 @@
         @endif
     </head>
     <body class="min-h-screen bg-stone-100 text-stone-900 antialiased">
+        <div data-counter-offline hidden class="border-b border-stone-200 bg-white">
+            <div class="mx-auto flex w-full max-w-3xl items-center justify-between gap-3 px-5 py-2 text-xs sm:px-8">
+                <p data-offline-status role="status" aria-live="polite" class="text-stone-600">Preparing offline…</p>
+                <button
+                    type="button"
+                    data-offline-retry
+                    hidden
+                    class="inline-flex min-h-9 items-center justify-center rounded-md border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-800 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                >
+                    Retry
+                </button>
+            </div>
+        </div>
+
         <main>
             <div id="counter-root" data-state="loading" class="min-h-screen">
                 <noscript>

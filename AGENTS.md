@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 has started: F10-01 added the manifest/icons/install guidance and F10-02 added the build-time release descriptor. Phase 10 continues at F10-03 worker scope and static caching. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 has started: F10-01 manifest/icons/install, F10-02 release descriptor, F10-03 worker/static cache, and F10-04 offline readiness/cold reopen are complete. Phase 10 continues at F10-05 release discovery. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -378,14 +378,16 @@ Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-
 - F09-08 attempted the real staging/handset check; no Hubtel credentials/sender or approved handset/staging host exist, so no real message was sent. The Phase 09 gate is open and recorded in [docs/verification-and-release.md](docs/verification-and-release.md#phase-09-gate).
 - The counter has a data-free `/counter`-scoped manifest, 192/512 normal and maskable icons, a 180 Apple touch icon, and install guidance that uses a deferred prompt only after click and falls back to Android/iOS instructions. Static PWA assets live under `/pwa/` to avoid route shadowing.
 - `npm run build` generates `public/build/counter-release.json` with a deterministic release ID, shell/API metadata, counter-only asset URLs, encoded bytes, and SHA-256 digests. Missing/disallowed/admin assets fail the build.
+- `/counter/sw.js` is a counter-scoped production worker that caches the shell, release descriptor, and descriptor-verified assets only; API, guest token, auth, admin, manifest/icons, cross-origin, and non-GET traffic pass through. A `RETRY_CACHE` message supports readiness retries.
+- A shell status strip shows offline preparation/readiness/retry/storage warnings. The last session/scope persists in IndexedDB for cold offline reopen; sign-out clears it and 401 clears the session.
 
 ### In Progress
 
-- F10-03: same-origin counter service worker, explicit shell/immutable asset allowlist, pass-through routing, and incomplete-cache retry behavior.
+- F10-05: conditional release discovery with a >=30-minute cooldown, one prompt for a newer release, and a stable active pointer.
 
 ### Not Yet Implemented
 
-- Release discovery/serving (F10-05), offline shell gate, real handset SMS evidence, and production launch gates.
+- Update staging/activation and multi-tab coordination (F10-06/F10-07), real handset SMS evidence, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

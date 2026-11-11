@@ -8,7 +8,7 @@ import {
     toStorageError,
     type CounterStorageScope,
 } from '../../resources/counter/storage';
-import type { CounterBootstrap, CounterChangesPage } from '../../resources/counter/types';
+import type { CounterBootstrap, CounterChangesPage, CounterSession } from '../../resources/counter/types';
 
 const alphaMain: CounterStorageScope = {
     userId: 7,
@@ -363,6 +363,36 @@ describe('counter IndexedDB storage', () => {
             .rejects.toMatchObject({ code: 'SYNC_LEASE_LOST' });
     });
 
+    it('persists the last session and scope across reopen and clears them', async () => {
+        await store.openScope(alphaMain);
+        await store.saveLastSession(sessionFor());
+        await store.saveLastScope(7, {
+            shopSlug: 'alpha-repairs',
+            branchId: 'branch-alpha-main',
+        });
+        await store.close();
+
+        const reopened = new CounterStore(factory, databaseName);
+        await reopened.openScope(alphaMain);
+
+        expect((await reopened.getLastSession())?.user.id).toBe(7);
+        expect((await reopened.getLastSession())?.csrf_token).toBe('csrf-token');
+        expect((await reopened.getLastSession())?.shops[0].branches[0].id).toBe('branch-alpha-main');
+        expect(await reopened.getLastScope(7)).toEqual({
+            shopSlug: 'alpha-repairs',
+            branchId: 'branch-alpha-main',
+        });
+        expect(await reopened.getLastScope(8)).toBeNull();
+
+        await reopened.clearLastSession();
+        await reopened.clearLastScope(7);
+
+        expect(await reopened.getLastSession()).toBeNull();
+        expect(await reopened.getLastScope(7)).toBeNull();
+
+        await reopened.close();
+    });
+
     it('applies delta pages idempotently and refuses older projections', async () => {
         await store.openScope(alphaMain);
         await store.saveBootstrap(bootstrapFor());
@@ -637,6 +667,23 @@ describe('counter IndexedDB storage', () => {
         await expect(unavailable.openScope(alphaMain)).rejects.toMatchObject({ code: 'UNAVAILABLE' });
     });
 });
+
+function sessionFor(): CounterSession {
+    return {
+        user: { id: 7, name: 'Counter Owner', is_platform_admin: false },
+        csrf_token: 'csrf-token',
+        shops: [{
+            id: 'shop-alpha',
+            slug: 'alpha-repairs',
+            name: 'Alpha Repairs',
+            role: 'owner',
+            branches: [{
+                id: 'branch-alpha-main',
+                name: 'Alpha Main',
+            }],
+        }],
+    };
+}
 
 function bootstrapFor(): CounterBootstrap {
     return {

@@ -15,6 +15,14 @@ Route::get('/', function () {
     return view('public.home');
 });
 
+Route::get('/counter/sw.js', function () {
+    return response(file_get_contents(resource_path('counter/sw.js')), 200, [
+        'Content-Type' => 'application/javascript; charset=UTF-8',
+        'Cache-Control' => 'no-cache',
+        'Service-Worker-Allowed' => '/counter',
+    ]);
+})->name('counter.service-worker');
+
 Route::get('/counter/manifest.webmanifest', function () {
     return response(file_get_contents(public_path('pwa/manifest.webmanifest')), 200, [
         'Content-Type' => 'application/manifest+json',

@@ -4233,3 +4233,111 @@ Added a deterministic counter release descriptor generated from the compiled Vit
 ### Next AI
 
 Start F10-03. Register a same-origin counter service worker at `/counter/sw.js` via an app route (do not create `public/counter/`), with an explicit shell/immutable asset allowlist from the release descriptor. Pass through API, guest tracking, auth, login, Filament/admin and cross-origin requests. Add retry behavior for incomplete cache setup. Prove Cache Storage contains only allowed public counter assets and that staff JSON/token/admin responses never enter it.
+
+## 2026-11-11 F10-03 Implement worker scope and static caching
+
+### Worked on
+
+Added the counter-scoped service worker, descriptor-based asset caching, private/admin pass-through, and Cache Storage verification.
+
+### Changed
+
+- Added `resources/counter/sw.js` served at `/counter/sw.js` via a route with JS content type, `no-cache`, and `Service-Worker-Allowed: /counter`.
+- Added `resources/counter/pwa.ts` registration, production-only, scope `/counter`; Vite dev skips it.
+- Worker caches:
+  - `repair-smart-counter-shell-v1` for `/counter`.
+  - `repair-smart-counter-assets-v1` for descriptor assets.
+  - `repair-smart-counter-meta-v1` for the release descriptor.
+- Install fetches the descriptor network-first with cache fallback, validates same-origin `/build/assets/...` URLs, verifies bytes/SHA-256, and rejects on failure for browser retry.
+- Fetch routing is cache-first for the shell/allowed assets; API, guest tracking, auth/login, Filament/admin, manifest/icons, cross-origin, and non-GET pass through.
+- Added a `RETRY_CACHE` message with ready/failed replies for F10-04.
+- Added `CounterServiceWorkerTest` and a Playwright Cache Storage allowlist test.
+- Added `reports/browser/2026-11-11-49f434e-worker-cache.md`.
+- Recorded ADR-073 and updated architecture, security, technical design, testing, local-development, and the F10-01 report.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=CounterServiceWorkerTest` | 2 tests, 14 assertions passed |
+| `npm run test:unit` | 94 tests passed |
+| `composer test` | 305 tests, 2303 assertions passed |
+| `composer lint` | Passed |
+| `npm run test:e2e` | 5 Playwright tests passed |
+| `npm run build` | Passed; 2 counter assets, 121407 bytes; release `sha256-46058...ec9a90` |
+
+### Verification
+
+- Worker route has JS content type, no-cache, and counter scope; no `public/counter/` directory exists.
+- Cache Storage: shell, descriptor, and descriptor assets only; all entries are allowed paths.
+- API session, login, guest token path, shop panel, and manifest are not cached.
+- Cache entries match the release descriptor asset URLs and pass digest verification.
+- Production page is controlled by the worker; browser suite passes.
+- Incomplete install rejects for retry; `RETRY_CACHE` provides ready/failed feedback.
+
+### Remaining
+
+- F10-04 offline-ready/readiness UI is next.
+- F10-05/F10-06 release discovery/updates and multi-tab coordination follow.
+- The Phase 09 real SMS gate remains open under F09-08.
+- F01-06 GitHub Actions execution remains deferred under ADR-014.
+
+### Next AI
+
+Start F10-04. Stage and verify the initial counter release, keep offline readiness separate from authentication and branch bootstrap, and show progress/retry/storage-limit feedback. Prove a dropped first setup remains retryable; after a full setup, close the app, disconnect, and reopen into the correct branch with a valid lease. Do not implement release update/activation yet; F10-05/F10-06 own that.
+
+## 2026-11-11 F10-04 Gate the first offline-ready state
+
+### Worked on
+
+Added shell-level offline readiness/retry/storage feedback, saved-session cold reopen, and dropped-cache recovery.
+
+### Changed
+
+- Added `resources/counter/offline.ts`:
+  - Shell status strip states: preparing, caching, ready, storage warning, failure + Retry.
+  - Verifies shell/descriptor/assets caches against the release descriptor.
+  - Retries via `RETRY_CACHE` over a MessageChannel; also on online/controllerchange.
+  - Warns under 5 MB free or over 90% storage usage.
+  - Production-only with test options.
+- Updated `pwa.ts` to return the registration and support forced test registration.
+- Added shell status markup (`data-counter-offline`, status, retry).
+- Worker `RETRY_CACHE` replies over `event.ports[0]` for the readiness check.
+- Added IndexedDB `last_session` and per-user `last_scope` metadata:
+  - Saved on successful online session/scope selection.
+  - Cleared on sign-out; session cleared on 401/419.
+  - Offline network/5xx startup reopens the saved session/scope; the existing lease gates data.
+- Added controller/storage/offline tests and Playwright flows for dropped-cache recovery and cold offline reopen.
+- Added `reports/browser/2026-11-11-377ab93-offline-ready.md`.
+- Recorded ADR-074 and updated architecture, security, technical design, testing, local-development, and the F10-03 report.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run test:unit` | 100 tests passed |
+| `composer test` | 305 tests, 2307 assertions passed |
+| `composer lint` | Passed |
+| `npm run test:e2e` | 6 Playwright tests passed |
+| `npm run build` | Passed; counter CSS 25.57 kB, counter JS 100.98 kB; release `sha256-459963...e0f73d` |
+
+### Verification
+
+- Anonymous shell shows Offline ready after worker/cache setup.
+- Deleting the asset cache and reloading restores it and returns to Offline ready.
+- Storage warning logic is unit-tested.
+- Last session/CSRF/scope persist across storage reopen; sign-out clears them; 401 clears the session.
+- Close online page → go offline → new `/counter` opens Alpha Main with offline banner and queue.
+- No saved session offline shows the bounded error, not another user's data.
+- 360 px status strip/install/counter layout has no overflow.
+
+### Remaining
+
+- F10-05 release discovery/cooldown/prompt is next.
+- F10-06 update staging/activation follows.
+- The Phase 09 real SMS gate remains open under F09-08.
+- F01-06 GitHub Actions execution remains deferred under ADR-014.
+
+### Next AI
+
+Start F10-05. Serve/check the counter release descriptor conditionally at startup and foreground with a cooldown of at least 30 minutes, compare release IDs, prompt once for a newer release, and keep the active release pointer stable when the worker script changes. Prove warm start sends no unchanged asset body bytes and a new release triggers the prompt without replacing the active app. Do not stage/activate yet; F10-06 owns that.

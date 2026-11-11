@@ -19,6 +19,10 @@ class CounterShellTest extends TestCase
             ->assertSee('apple-touch-icon', false)
             ->assertSee('data-counter-install', false)
             ->assertSee('data-install-open', false)
+            ->assertSee('data-counter-offline', false)
+            ->assertSee('data-offline-status', false)
+            ->assertSee('data-offline-retry', false)
+            ->assertSee('Preparing offline…', false)
             ->assertSee('Add to Home screen', false)
             ->assertDontSee('customer')
             ->assertDontSee('token');

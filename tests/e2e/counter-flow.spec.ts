@@ -102,6 +102,101 @@ test('anonymous counter shell asks for sign-in at 360 px', async ({ page }) => {
     await expect(page.locator('[data-install-help]')).toContainText('Add to Home screen');
 });
 
+test('counter service worker caches only allowed public counter assets', async ({ page }) => {
+    await page.goto('/counter');
+    await page.waitForSelector('#counter-root[data-state="unauthenticated"]');
+
+    await page.waitForFunction(
+        () => navigator.serviceWorker.ready.then((registration) => Boolean(registration.active)).catch(() => false),
+        null,
+        { timeout: 20_000 },
+    );
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 20_000 });
+    await expect(page.locator('[data-offline-status]')).toContainText('Offline ready', { timeout: 20_000 });
+
+    await page.evaluate(async () => {
+        await fetch('/api/counter/v1/session', { headers: { Accept: 'application/json' } });
+        await fetch('/login', { credentials: 'same-origin' });
+        await fetch('/s/alpha-repairs/t/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+        await fetch('/shop/alpha-repairs');
+        await fetch('/counter/manifest.webmanifest');
+    });
+
+    const snapshot = await page.evaluate(async () => {
+        const names = await caches.keys();
+        const entries: Record<string, string[]> = {};
+
+        for (const name of names) {
+            const cache = await caches.open(name);
+            entries[name] = (await cache.keys()).map((request) => new URL(request.url).pathname);
+        }
+
+        return { names, entries };
+    });
+
+    expect(snapshot.names).toContain('repair-smart-counter-shell-v1');
+    expect(snapshot.names).toContain('repair-smart-counter-assets-v1');
+    expect(snapshot.names).toContain('repair-smart-counter-meta-v1');
+
+    const allPaths = Object.values(snapshot.entries).flat();
+    const assets = allPaths.filter((path) => path.startsWith('/build/assets/'));
+    const allowed = new Set([...assets, '/counter', '/build/counter-release.json']);
+
+    expect(allPaths).toContain('/counter');
+    expect(allPaths).toContain('/build/counter-release.json');
+    expect(assets.length).toBeGreaterThanOrEqual(2);
+
+    for (const path of allPaths) {
+        expect(allowed.has(path)).toBe(true);
+    }
+
+    expect(allPaths.some((path) => path.startsWith('/api/'))).toBe(false);
+    expect(allPaths.some((path) => path.startsWith('/s/'))).toBe(false);
+    expect(allPaths.some((path) => path.startsWith('/shop/'))).toBe(false);
+    expect(allPaths).not.toContain('/login');
+    expect(allPaths).not.toContain('/counter/manifest.webmanifest');
+
+    await page.evaluate(async () => {
+        await caches.delete('repair-smart-counter-assets-v1');
+    });
+
+    await page.reload();
+    await page.waitForSelector('#counter-root[data-state="unauthenticated"]');
+    await expect(page.locator('[data-offline-status]')).toContainText('Offline ready', { timeout: 20_000 });
+
+    const restoredAssets = await page.evaluate(async () => {
+        const cache = await caches.open('repair-smart-counter-assets-v1');
+
+        return (await cache.keys()).map((request) => new URL(request.url).pathname);
+    });
+
+    expect(restoredAssets.length).toBeGreaterThanOrEqual(2);
+    expect(restoredAssets.every((path) => path.startsWith('/build/assets/'))).toBe(true);
+});
+
+test('counter reopens offline into the remembered branch with a valid lease', async ({ page, context }) => {
+    await signIn(page, fixtures.owner);
+    await page.goto('/counter');
+    await waitForCounter(page);
+    await selectAlphaMain(page);
+    await expect(page.locator('[data-storage-status]')).toContainText('Device storage ready');
+    await expect(page.locator('[data-offline-status]')).toContainText('Offline ready', { timeout: 20_000 });
+    await expect(page.locator('[data-queue-row]').first()).toBeVisible();
+
+    await page.close();
+    await context.setOffline(true);
+
+    const offlinePage = await context.newPage();
+    await offlinePage.goto('/counter');
+    await offlinePage.waitForSelector('#counter-root[data-state="ready"]', { timeout: 20_000 });
+    await expect(offlinePage.locator('[data-counter-scope]')).toContainText('Alpha Main');
+    await expect(offlinePage.locator('[data-offline-banner]')).toBeVisible();
+    await expect(offlinePage.locator('[data-queue-row]').first()).toBeVisible();
+
+    await context.setOffline(false);
+    await offlinePage.close();
+});
+
 test('front desk sees only the granted branch and is denied another branch', async ({ page }) => {
     await signIn(page, fixtures.main_desk);
     await page.goto('/counter');

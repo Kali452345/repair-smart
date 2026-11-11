@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F10-01 and F10-02 are complete.** The counter has manifest/install metadata and a deterministic build-time release descriptor. **Next task: F10-03 Implement worker scope and static caching.**
+**Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F10-01 through F10-04 are complete.** The counter has install metadata, a release descriptor, a scoped static cache, offline readiness, and cold offline reopen. **Next task: F10-05 Add lightweight release discovery.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F10-03 in the [phased plan](../docs/phased-implementation-plan.md#f10-03-implement-worker-scope-and-static-caching).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F10-05 in the [phased plan](../docs/phased-implementation-plan.md#f10-05-add-lightweight-release-discovery).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol), [ADR-071](../docs/decisions.md#adr-071---counter-manifest-static-icon-scope-and-no-prompt-install-guidance), and [ADR-072](../docs/decisions.md#adr-072---build-time-counter-release-descriptor-and-asset-allowlist), then verify current service-worker/cache docs before coding.
-4. Inspect `scripts/generate-counter-release.mjs`, `public/build/counter-release.json`, `resources/views/counter/shell.blade.php`, `routes/web.php`, `resources/counter/main.ts`, `tests/Feature/CounterShellTest.php`, `tests/e2e/counter-flow.spec.ts`, and the F10-02 descriptor report. Remember: do not create a `public/counter/` directory; serve `/counter/sw.js` from a non-conflicting path via an app route.
+3. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol), [ADR-072](../docs/decisions.md#adr-072---build-time-counter-release-descriptor-and-asset-allowlist), [ADR-073](../docs/decisions.md#adr-073---counter-scoped-service-worker-with-descriptor-allowlist), and [ADR-074](../docs/decisions.md#adr-074---shell-level-offline-readiness-and-saved-session-cold-reopen).
+4. Inspect `public/build/counter-release.json`, `scripts/generate-counter-release.mjs`, `resources/counter/offline.ts`, `pwa.ts`, `main.ts`, `sw.js`, `resources/views/counter/shell.blade.php`, `routes/web.php`, `tests/e2e/counter-flow.spec.ts`, and the F10-04 report. Remember: do not create a `public/counter/` directory.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `49f434e` (`Generate counter release descriptor at build`)
+- HEAD: F10-04 offline-ready commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F10-02 commit/push.
+- Working tree: expected clean after the F10-04 commit/push.
 
 ## Phase 04 result
 
@@ -79,16 +79,15 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F10-03 requirements
+## F10-05 requirements
 
-- Register a same-origin service worker at `/counter/sw.js` with counter scope.
-- Serve the worker from a non-conflicting path/route; never create `public/counter/`.
-- Use an explicit shell + immutable asset allowlist from the counter release descriptor.
-- Pass through API, guest tracking, auth/login, Filament/admin, and cross-origin requests.
-- Add retry behavior for an incomplete cache setup.
-- Prove Cache Storage contains only allowed public counter assets.
-- Prove staff JSON, token pages, and admin responses never enter Cache Storage.
-- Do not implement release update/activation yet; F10-05/F10-06 own discovery/updates.
+- Serve/check release metadata conditionally on startup and foreground.
+- Enforce a cooldown of at least 30 minutes between checks.
+- Compare release IDs and prompt once for a newer release; support dismiss.
+- Keep the active release pointer/caches stable when the worker script changes.
+- Prove a warm start sends no unchanged asset body bytes.
+- Prove a new release triggers a prompt without replacing the active app.
+- Do not stage/activate the new release; F10-06 owns that.
 
 ## Deferred CI gate
 
@@ -115,7 +114,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F10-03 same-origin counter service worker, shell/asset allowlist, pass-through routing, and incomplete-cache retry.
+- F10-05 conditional release discovery, cooldown, one prompt, and stable active release.
 
 ## Broken or risky areas
 
@@ -161,15 +160,15 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added a deterministic build-time counter release descriptor with a counter-only asset allowlist, sizes/digests, and changed-build tests.
+2026-11-11: added shell-level offline readiness/retry/storage feedback, saved-session cold reopen, and dropped-cache recovery.
 
 ## Last test
 
-- `composer test`: 303 tests, 2289 assertions passed.
+- `composer test`: 305 tests, 2307 assertions passed.
 - `composer lint`: passed.
-- `npm run test:unit`: 94 tests passed.
-- `npm run test:e2e` (4) and `npm run build`: passed.
-- F10-02 evidence: `reports/browser/2026-11-11-1f9569d-release-descriptor.md`.
+- `npm run test:unit`: 100 tests passed.
+- `npm run test:e2e` (6) and `npm run build`: passed.
+- F10-04 evidence: `reports/browser/2026-11-11-377ab93-offline-ready.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -181,25 +180,26 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add a same-origin `/counter/sw.js` route/worker with counter scope.
-2. Precache/allowlist only the shell and release-descriptor assets; pass through private/admin/API/tracking traffic.
-3. Add incomplete-cache retry behavior.
-4. Prove Cache Storage contents and exclusion of staff JSON/token/admin responses.
-5. Run the full PHP/front-end/e2e suite and continue with F10-04.
+1. Add `/counter/release.json`/conditional metadata serving from the build descriptor.
+2. Check on startup/foreground with a >=30-minute cooldown; compare release IDs.
+3. Prompt once for a newer release with dismiss, without switching the active caches.
+4. Prove warm-start bytes and prompt behavior in the browser suite.
+5. Run the full PHP/front-end/e2e suite and continue with F10-06.
 
 ## Files most relevant to the next action
 
 - `scripts/generate-counter-release.mjs`, `public/build/counter-release.json`
+- `resources/counter/offline.ts`, `pwa.ts`, `main.ts`, `sw.js`
 - `resources/views/counter/shell.blade.php`, `routes/web.php`
-- `resources/counter/main.ts`, `resources/counter/install.ts`
-- `tests/Feature/CounterShellTest.php`, `tests/js/release-descriptor.test.ts`, `tests/e2e/counter-flow.spec.ts`
+- `tests/e2e/counter-flow.spec.ts`, `tests/js/offline.test.ts`, `tests/js/release-descriptor.test.ts`
 - `docs/technical-design.md` section 9
-- `docs/decisions.md` ADR-071, ADR-072
-- `reports/browser/2026-11-11-1f9569d-release-descriptor.md`
+- `docs/decisions.md` ADR-072, ADR-073, ADR-074
+- `reports/browser/2026-11-11-377ab93-offline-ready.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F10-04 offline-ready commit
 - `49f434e` F10-02 counter release descriptor
 - `7d4fe60` F10-01 counter manifest and install guidance
 - `397f225` F09-08 blocked SMS staging gate

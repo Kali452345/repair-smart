@@ -1,4 +1,4 @@
-import type { CounterBootstrap, CounterChangesPage, CounterCommandPayload } from './types';
+import type { CounterBootstrap, CounterChangesPage, CounterCommandPayload, CounterSession } from './types';
 
 export type CounterStorageErrorCode =
     | 'UNAVAILABLE'
@@ -45,6 +45,11 @@ export interface CounterStorageScope {
     shopSlug: string;
     branchId: string;
     branchName: string;
+}
+
+export interface StoredCounterScope {
+    shopSlug: string;
+    branchId: string;
 }
 
 export interface StoredRepairSummary {
@@ -209,6 +214,12 @@ export interface CounterStorePort {
     deleteSummary(repairId: string): Promise<void>;
     prepareIdentity(userId: number): Promise<boolean>;
     discardPendingWork(): Promise<void>;
+    saveLastSession(session: CounterSession): Promise<void>;
+    getLastSession(): Promise<CounterSession | null>;
+    clearLastSession(): Promise<void>;
+    saveLastScope(userId: number, scope: StoredCounterScope): Promise<void>;
+    getLastScope(userId: number): Promise<StoredCounterScope | null>;
+    clearLastScope(userId: number): Promise<void>;
     claimSyncLock(ownerId: string, ttlMs?: number): Promise<SyncClaim | null>;
     isSyncLockCurrent(claim: SyncClaim): Promise<boolean>;
     releaseSyncLock(claim: SyncClaim): Promise<void>;
@@ -259,6 +270,33 @@ export function scopeKeyFor(scope: CounterStorageScope): string {
 
 function recordKey(scopeKey: string, id: string): string {
     return `${scopeKey}|${id}`;
+}
+
+function isCounterSession(value: unknown): value is CounterSession {
+    if (! value || typeof value !== 'object') {
+        return false;
+    }
+
+    const session = value as Partial<CounterSession>;
+
+    if (! session.user
+        || typeof session.user.id !== 'number'
+        || typeof session.user.name !== 'string'
+        || typeof session.user.is_platform_admin !== 'boolean'
+        || typeof session.csrf_token !== 'string'
+        || ! Array.isArray(session.shops)) {
+        return false;
+    }
+
+    return session.shops.every((shop) => shop
+        && typeof shop.id === 'string'
+        && typeof shop.slug === 'string'
+        && typeof shop.name === 'string'
+        && (shop.role === 'owner' || shop.role === 'front_desk')
+        && Array.isArray(shop.branches)
+        && shop.branches.every((branch) => branch
+            && typeof branch.id === 'string'
+            && typeof branch.name === 'string'));
 }
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
@@ -1039,6 +1077,64 @@ export class CounterStore implements CounterStorePort {
             await transactionComplete(transaction);
 
             return record?.value ?? null;
+        });
+    }
+
+    public async saveLastSession(session: CounterSession): Promise<void> {
+        await this.putMetadataValue('last_session', session);
+    }
+
+    public async getLastSession(): Promise<CounterSession | null> {
+        const value = await this.getMetadata('last_session');
+
+        return isCounterSession(value) ? value : null;
+    }
+
+    public async clearLastSession(): Promise<void> {
+        await this.deleteMetadataValue('last_session');
+    }
+
+    public async saveLastScope(userId: number, scope: StoredCounterScope): Promise<void> {
+        await this.putMetadataValue(`last_scope:${userId}`, scope);
+    }
+
+    public async getLastScope(userId: number): Promise<StoredCounterScope | null> {
+        const value = await this.getMetadata(`last_scope:${userId}`);
+
+        if (! value || typeof value !== 'object') {
+            return null;
+        }
+
+        const scope = value as Partial<StoredCounterScope>;
+
+        return typeof scope.shopSlug === 'string' && typeof scope.branchId === 'string'
+            ? { shopSlug: scope.shopSlug, branchId: scope.branchId }
+            : null;
+    }
+
+    public async clearLastScope(userId: number): Promise<void> {
+        await this.deleteMetadataValue(`last_scope:${userId}`);
+    }
+
+    private async putMetadataValue(key: string, value: unknown): Promise<void> {
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.metadata, 'readwrite');
+
+            transaction.objectStore(STORES.metadata).put({ key, value });
+
+            await transactionComplete(transaction);
+        });
+    }
+
+    private async deleteMetadataValue(key: string): Promise<void> {
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.metadata, 'readwrite');
+
+            transaction.objectStore(STORES.metadata).delete(key);
+
+            await transactionComplete(transaction);
         });
     }
 

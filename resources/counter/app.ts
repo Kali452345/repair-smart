@@ -3,7 +3,7 @@ import { BrowserScopeStorage, firstScope, resolveStoredScope, scopeFor, type Sco
 import { blockingCommand, commandCanSend, predictedExpectedVersion, unresolvedCommand } from './commands';
 import { CounterStorageError, CounterStore, leaseState, scopeKeyFor, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type StoredCommand } from './storage';
 import { SyncRunner, type SyncRunnerOptions, type SyncRunnerPort, type SyncResult } from './sync';
-import { createInitialState, type ActiveScope, type CounterBootstrap, type CounterState, type IntakeCommandPayload, type StatusCommandPayload } from './types';
+import { createInitialState, type ActiveScope, type CounterBootstrap, type CounterSession, type CounterState, type IntakeCommandPayload, type StatusCommandPayload } from './types';
 import { renderApp } from './views/app';
 
 type SyncFactory = (options: SyncRunnerOptions) => SyncRunnerPort;
@@ -37,37 +37,76 @@ export class CounterController {
         this.state = { ...createInitialState(), canShare: this.canShare };
         this.render();
 
+        let session: CounterSession | null = null;
+
         try {
-            const session = await this.api.session();
-
-            this.state = {
-                ...this.state,
-                user: session.user,
-                csrfToken: session.csrf_token,
-                shops: session.shops,
-            };
-
-            if (session.shops.length === 0) {
-                this.state = { ...this.state, status: 'no_membership' };
-                this.render();
-
-                return;
-            }
-
-            const scope = resolveStoredScope(session.shops, this.storage.load(session.user.id));
-
-            if (!scope) {
-                this.state = { ...this.state, status: 'no_membership' };
-                this.render();
-
-                return;
-            }
-
-            await this.setScope(scope);
-            await this.loadBootstrap(scope);
+            session = await this.api.session();
         } catch (error) {
+            if (this.isOfflineError(error)) {
+                const saved = await this.store.getLastSession().catch(() => null);
+
+                if (saved) {
+                    await this.startWithSession(saved);
+
+                    return;
+                }
+            }
+
+            if (error instanceof CounterApiError && (error.status === 401 || error.status === 419)) {
+                await this.store.clearLastSession().catch(() => {});
+            }
+
             this.handleError(error);
+
+            return;
         }
+
+        if (!session) {
+            return;
+        }
+
+        try {
+            await this.store.saveLastSession(session);
+        } catch {
+            // The online counter still works when the session cannot be cached.
+        }
+
+        await this.startWithSession(session);
+    }
+
+    private async startWithSession(session: CounterSession): Promise<void> {
+        this.state = {
+            ...this.state,
+            user: session.user,
+            csrfToken: session.csrf_token,
+            shops: session.shops,
+        };
+
+        if (session.shops.length === 0) {
+            this.state = { ...this.state, status: 'no_membership' };
+            this.render();
+
+            return;
+        }
+
+        const persisted = await this.store.getLastScope(session.user.id).catch(() => null);
+        const stored = this.storage.load(session.user.id) ?? persisted;
+        const scope = resolveStoredScope(session.shops, stored);
+
+        if (!scope) {
+            this.state = { ...this.state, status: 'no_membership' };
+            this.render();
+
+            return;
+        }
+
+        await this.setScope(scope);
+        await this.loadBootstrap(scope);
+    }
+
+    private isOfflineError(error: unknown): boolean {
+        return error instanceof TypeError
+            || (error instanceof CounterApiError && (error.status === 0 || error.status >= 500));
     }
 
     public async selectShop(shopSlug: string): Promise<void> {
@@ -555,6 +594,16 @@ export class CounterController {
             this.scopeVersion++;
 
             try {
+                await this.store.clearLastSession();
+
+                if (userId !== undefined) {
+                    await this.store.clearLastScope(userId);
+                }
+            } catch {
+                // Sign-out must still clear the in-memory counter state.
+            }
+
+            try {
                 await this.store.closeScope();
             } catch {
                 // Sign-out must still clear the in-memory counter state.
@@ -609,6 +658,10 @@ export class CounterController {
                 shopSlug: scope.shop.slug,
                 branchId: scope.branch.id,
             });
+            void this.store.saveLastScope(this.state.user.id, {
+                shopSlug: scope.shop.slug,
+                branchId: scope.branch.id,
+            }).catch(() => {});
         }
 
         this.render();
