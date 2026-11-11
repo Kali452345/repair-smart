@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F10-09 recovery/device commit
+- HEAD: `6d94163` (`Verify foreground recovery and mobile offline use`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F10-09 commit/push.
 
@@ -202,7 +202,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F10-09 recovery/device commit
+- `6d94163` F10-09 foreground recovery and mobile offline verification
 - `64e7e7c` F10-08 bandwidth harness and report
 - `820b26b` F10-07 multi-tab coordination and IndexedDB migrations
 - `10cf16c` F10-06 counter update staging/activation
