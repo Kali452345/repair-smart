@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F09-01 SMS outbox commit
+- HEAD: `c99ee5a` (`Add tenant-scoped SMS outbox schema`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F09-01 commit/push.
 
@@ -197,7 +197,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F09-01 SMS outbox schema commit
+- `c99ee5a` F09-01 tenant-scoped SMS outbox schema
 - `ccd1bc2` F08-09 offline state gate
 - `9b2034f` F08-08 auth pause and identity recovery
 - `6209aa3` F08-07 conflict and rejection resolution
