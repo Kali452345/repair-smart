@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F10-04 offline-ready commit
+- HEAD: `b9dc762` (`Add counter worker cache and offline readiness`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F10-04 commit/push.
 
@@ -199,7 +199,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F10-04 offline-ready commit
+- `b9dc762` F10-03/F10-04 counter worker cache and offline readiness
 - `49f434e` F10-02 counter release descriptor
 - `7d4fe60` F10-01 counter manifest and install guidance
 - `397f225` F09-08 blocked SMS staging gate

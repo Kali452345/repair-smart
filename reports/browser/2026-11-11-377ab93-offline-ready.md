@@ -1,7 +1,7 @@
 # F10-04 Offline Readiness and Cold Reopen Verification
 
 - Date: 2026-11-11
-- Implementation commit: `377ab93` (F10-03 checkpoint); F10-04 commit follows
+- Implementation commit: `49f434e` (F10-02 descriptor); F10-03/F10-04 landed in `b9dc762`
 - Environment: Ubuntu 26.04.1 LTS, Node 24.22.2, Google Chrome 156.0.8078.47, compiled production build
 - Owner: Repair Smart engineering
 - Scenario: show shell-level offline progress/retry/storage feedback, recover a dropped cache, and close/reopen the counter offline into the remembered branch with a valid lease.
