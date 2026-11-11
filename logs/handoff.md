@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F17-01 catalog foundation commit
+- HEAD: `786c5b6` (`Add optional device catalog foundation`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: clean after the F17-01 commit/push.
 
@@ -238,7 +238,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F17-01 device catalog foundation commit
+- `786c5b6` F17-01 optional device catalog foundation
 - `e00ff54` F12-03 deployment automation, current-release guard, and rollback verification
 - `c7acbc5` F12-01 deployment target record (blocked)
 - `3ef5acc` F11-08 Phase 11 regression gate
