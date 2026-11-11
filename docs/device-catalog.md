@@ -33,6 +33,7 @@ F17-01 added the global catalog tables and an optional `devices.catalog_device_i
 
 - **F17-01:** global `device_catalog_entries`/`catalog_images`, nullable `devices.catalog_device_id`, models, and text-snapshot compatibility test.
 - **F17-03:** the draft-only importer and authenticated catalog endpoint are implemented; see the sections below.
+- **F17-04:** the optional counter picker is implemented. It loads at most 50 published entries, caches them in an additive IndexedDB v3 `catalog` store for 24 hours, filters locally, prefills type/make/model, and keeps free-text fallback. Manual edits clear the optional link. Old drafts and queued v1 commands remain compatible.
 - **F17-02:** `CatalogImageProcessor` validates JPEG/PNG/WebP up to 5 MiB/3,000 px, strips metadata by re-encoding, stores a private original plus 640/128 WebP derivatives, and keeps board images on the private disk. Product images are public after review; board images and originals are private.
 - Platform admin resources: `/platform/device-catalog` and `/platform/catalog-images`. Publish requires a source and at least one active image; retire keeps the entry; delete nulls device links and removes image files.
 - Image preview is limited to platform admins with `private, no-store`; takedown deletes files and keeps the metadata row for audit.
@@ -120,6 +121,17 @@ JSON shape:
 - The response contains no customer/repair data and is not part of bootstrap, changes, public tracking, or the PWA precache.
 - Product images are served from `/catalog-images/{id}` with immutable caching; board images remain platform-admin previews only.
 
+## Counter picker (F17-04)
+
+- On opening intake, the counter loads `GET /api/counter/v1/catalog?limit=50` and caches the text/spec/image metadata in IndexedDB v3. It does not cache image blobs.
+- Search is local over make/model/variant/spec text; selecting an entry prefills the type, brand, and model fields and stores the optional `catalog_device_id`.
+- Manual edits to those fields clear the link but keep the typed text. The free-text form works with no catalog, offline with no cache, or when the catalog request fails.
+- The intake command includes `catalog_device_id` **only** when an entry is selected. The frozen v1 command shape/digest is unchanged when it is absent.
+- The picker shows a small product image when available; board images are never exposed.
+- `IndexedDB` moves to version 3 with an additive `catalog` store; v2 stores and queued commands are preserved.
+
+Verification: `reports/browser/2026-11-11-f17-04-catalog-picker.md`.
+
 ## Curation and seeding
 
 - Import from a versioned local JSON/CSV bundle; **never fetch remote image URLs** during import (SSRF risk).
@@ -135,7 +147,7 @@ JSON shape:
 | **F17-01** | Catalog tables, optional device FK, models, compatibility test — **complete** |
 | **F17-02** | Media processor, platform catalog/image curation, license/attribution/takedown — **complete** |
 | **F17-03** | Versioned import command, draft validation, read-only catalog endpoint — **complete** |
-| **F17-04** | Counter picker + additive IndexedDB v3 catalog cache; free-text fallback |
+| **F17-04** | Counter picker + additive IndexedDB v3 catalog cache; free-text fallback — **complete** |
 | **F17-05** | Global repair KB (articles, faults, part numbers, private board media) |
 | **F17-06** | Shop-private KB (conditional; separate RLS tables) |
 | **F17-07** | Starter device/photo dataset and licensing sign-off |

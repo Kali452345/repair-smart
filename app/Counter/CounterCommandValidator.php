@@ -188,7 +188,7 @@ final class CounterCommandValidator
      */
     private function device(array $device): array
     {
-        $allowed = ['id', 'type', 'brand', 'model', 'lock_state'];
+        $allowed = ['id', 'type', 'brand', 'model', 'lock_state', 'catalog_device_id'];
 
         if (array_diff(array_keys($device), $allowed) !== []) {
             throw ValidationException::withMessages([
@@ -213,13 +213,22 @@ final class CounterCommandValidator
             'brand' => ['required', 'string', 'max:40'],
             'model' => ['required', 'string', 'max:40'],
             'lock_state' => ['sometimes', 'nullable', 'in:unknown,locked,unlocked'],
+            'catalog_device_id' => ['sometimes', 'nullable', 'uuid'],
         ])->validate();
 
-        return [
+        $normalized = [
             'device_type' => $device['type'],
             'make' => $device['brand'],
             'model' => $device['model'],
             'lock_state' => $device['lock_state'] ?? 'unknown',
         ];
+
+        // Only include the optional catalog key when the client selected one.
+        // This keeps frozen v1 command digests unchanged.
+        if (array_key_exists('catalog_device_id', $device) && $device['catalog_device_id'] !== null) {
+            $normalized['catalog_device_id'] = $device['catalog_device_id'];
+        }
+
+        return $normalized;
     }
 }

@@ -1,4 +1,4 @@
-import type { CommandReceipt, CounterBootstrap, CounterChangesPage, CounterCommandPayload, CounterRepairDetail, CounterSession, RepairConflict, TrackingLinkResponse } from './types';
+import type { CommandReceipt, CounterBootstrap, CounterCatalogResponse, CounterChangesPage, CounterCommandPayload, CounterRepairDetail, CounterSession, RepairConflict, TrackingLinkResponse } from './types';
 
 export class CounterApiError extends Error {
     public constructor(
@@ -23,6 +23,7 @@ export class CounterApiError extends Error {
 
 export interface CounterApiPort {
     session(): Promise<CounterSession>;
+    catalog(): Promise<CounterCatalogResponse>;
     bootstrap(shopSlug: string, branchId: string): Promise<CounterBootstrap>;
     repair(shopSlug: string, branchId: string, repairId: string): Promise<CounterRepairDetail>;
     changes(shopSlug: string, branchId: string, after: string): Promise<CounterChangesPage>;
@@ -34,6 +35,10 @@ export interface CounterApiPort {
 export class CounterApi implements CounterApiPort {
     public async session(): Promise<CounterSession> {
         return this.request<CounterSession>('/api/counter/v1/session');
+    }
+
+    public async catalog(): Promise<CounterCatalogResponse> {
+        return this.request<CounterCatalogResponse>('/api/counter/v1/catalog?limit=50');
     }
 
     public async bootstrap(shopSlug: string, branchId: string): Promise<CounterBootstrap> {

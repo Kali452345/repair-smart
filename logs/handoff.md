@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. Phase 11 is complete locally; launch is not approved. F12-01 is blocked on owner vendor/cost approval and PostgreSQL role-capability proof. F12-03 provider-agnostic deployment automation is complete locally. The owner also approved a post-launch Phase 17 device catalog/repair KB; F17-01 foundation, F17-02 media/curation, and F17-03 import/API are complete.** **Next task: F17-04 counter picker after the owner supplies the first 20–50 device list and photos/permissions; F12-04/F12-05 runbooks remain provider-agnostic and blocked on F12-01 for live evidence.**
+**Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. Phase 11 is complete locally; launch is not approved. F12-01 is blocked on owner vendor/cost approval and PostgreSQL role-capability proof. F12-03 provider-agnostic deployment automation is complete locally. The owner also approved a post-launch Phase 17 device catalog/repair KB; F17-01 foundation, F17-02 media/curation, F17-03 import/API, and F17-04 counter picker are complete.** **Next task: F17-05 repair knowledge base after the owner supplies the first 20–50 device list and photos/permissions; F12-04/F12-05 runbooks remain provider-agnostic and blocked on F12-01 for live evidence.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F17-04 in the [phased plan](../docs/phased-implementation-plan.md#f17-04-add-the-counter-picker).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F17-05 in the [phased plan](../docs/phased-implementation-plan.md#f17-05-add-the-repair-knowledge-base).
 2. Read [Device catalog and repair knowledge base](../docs/device-catalog.md), [ADR-090](../docs/decisions.md#adr-090---optional-curated-device-catalog-and-private-repair-knowledge-base), and the deployment runbook.
 3. Read [Deployment runbook](../docs/deployment-runbook.md), [Deployment target](../docs/deployment-target.md), [ADR-088](../docs/decisions.md#adr-088---managed-paas-preference-with-a-custom-postgresql-role-gate), [ADR-089](../docs/decisions.md#adr-089---immutable-release-artifacts-with-asset-first-descriptor-last-deployment), [External inputs](../docs/external-inputs.md), and the Phase 12 gate in [Verification and release](../docs/verification-and-release.md#phase-12-gate-in-progress).
-4. Inspect `app/Catalog/CatalogBundleImporter.php`, `app/Console/Commands/ImportDeviceCatalog.php`, `app/Http/Controllers/Counter/CounterCatalogController.php`, `app/Http/Controllers/CatalogImageController.php`, `routes/counter.php`, `tests/Feature/CatalogImportCommandTest.php`, `tests/Feature/CounterCatalogApiTest.php`, and `docs/device-catalog.md`.
+4. Inspect `resources/counter/catalog.ts`, `resources/counter/views/intake.ts`, `resources/counter/app.ts`, `resources/counter/storage.ts`, `app/Repairs/IntakeValidator.php`, `app/Counter/CounterCommandValidator.php`, `tests/js/catalog.test.ts`, `tests/Feature/CounterCatalogCommandTest.php`, `tests/e2e/counter-flow.spec.ts`, and `reports/browser/2026-11-11-f17-04-catalog-picker.md`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `bb6165c` (`Add catalog import and staff catalog API`)
+- HEAD: F17-04 counter picker commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: clean after the F17-03 commit/push.
+- Working tree: clean after the F17-04 commit/push.
 
 ## Phase 04 result
 
@@ -134,13 +134,24 @@ Provider-agnostic deployment automation is implemented and verified locally:
 - Tests: `CatalogImportCommandTest` (4), `CounterCatalogApiTest` (4), plus the earlier catalog suites; 19 catalog tests / 103 assertions.
 - No production catalog data or counter picker yet.
 
-## F17-04 requirements
+## F17-04 result
 
-- Add an optional searchable device picker above the existing intake fields.
-- Fetch the bounded catalog endpoint; cache text/specs in an additive IndexedDB v3 store.
-- Keep free-text/offline fallback and do not add catalog data to bootstrap/public tracking/precache.
-- Add the optional `catalog_device_id` to the intake command only when selected; never change old command digests.
-- Verify 360 px, keyboard, offline, v2→v3 migration, and queued-command compatibility.
+- Optional catalog search/picker on intake; local filtering, product image preview, selected-device card, manual clear.
+- IndexedDB v3 additive `catalog` store with a 24-hour text/spec cache; no image blobs.
+- Offline cached catalog works without the API; empty/error catalogs fall back to free text.
+- Selecting a published entry prefills type/brand/model and sends `catalog_device_id`; manual edits clear it.
+- Frozen v1 command shape/digest remains `a6d4ab47...` when no catalog is selected.
+- Draft/retired catalog IDs are rejected; the selected device stores the optional FK.
+- Tests: `catalog.test.ts` (3), picker/startup tests, storage v3 cache, `CounterCatalogCommandTest` (3), seeded-catalog E2E at 360 px.
+- Evidence: `reports/browser/2026-11-11-f17-04-catalog-picker.md`.
+
+## F17-05 requirements
+
+- Add global KB articles linked to catalog entries, common faults, part numbers, and private board media.
+- Platform-admin curation; authorized staff read; board media private/no-store.
+- Keep KB content out of bootstrap, public tracking, and PWA cache.
+- Defer shop-private KB to F17-06 with separate RLS tables.
+- Test publish/read authorization, private media, and public-surface omission.
 
 ## Deferred CI gate
 
@@ -168,11 +179,12 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - Optional global device catalog foundation with license/attribution image metadata, nullable device link, and text-snapshot compatibility test.
 - Catalog image pipeline and platform-admin curation with sanitized WebP derivatives, private originals/board media, takedown, public-safe preview, and platform policies.
 - Draft-only JSON/CSV catalog importer and authenticated, published-only catalog endpoint with public product images.
+- Optional counter catalog picker with local search/image preview, additive IndexedDB v3 cache, optional catalog link, and frozen-v1 digest compatibility.
 
 ## In progress
 
 - F12-04/F12-05 monitoring and backup/restore runbooks (provider-agnostic; live staging evidence blocked on F12-01).
-- Phase 17 F17-04 counter picker after the owner supplies the first 20–50 device list and photos/permissions.
+- Phase 17 F17-05 repair knowledge base after the owner supplies the first 20–50 device list and photos/permissions.
 
 ## Blocked
 
@@ -223,18 +235,18 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added the draft-only catalog importer, authenticated catalog endpoint, and public product-image route, with validation and tests.
+2026-11-11: added the optional counter catalog picker, IndexedDB v3 cache, optional command link, and frozen-v1 compatibility tests.
 
 ## Last test
 
-- `composer test`: 347 tests, 3143 assertions passed.
+- `composer test`: 350 tests, 3161 assertions passed.
 - `composer lint`: passed.
 - `npm run typecheck`: passed.
-- `npm run test:unit`: 112 tests passed.
-- `npm run build`: passed; counter release `sha256-53c1bbd...`.
-- Catalog suites: 19 tests, 103 assertions passed.
+- `npm run test:unit`: 118 tests passed.
+- `npm run build`: passed; counter release `sha256-97d22f5...`, JS 121.15 kB / 27.12 kB gzip.
+- `npm run test:e2e`: 19 passed, 1 skipped (gated bandwidth harness), including the catalog picker at 360 px.
+- Catalog suites: 22 tests (foundation/image/panel/import/API/command) plus JS/startup/storage coverage.
 - Preview panel check: catalog/image pages loaded; image preview returned `image/webp` with `no-store, private`.
-- `npm run test:e2e` was last green at F11-08 (18 passed, 1 skipped); F12-03/F17 changes are backend/schema/Filament only.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -248,25 +260,26 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 ## Recommended next action
 
 1. Get the owner's first 20–50 device list and photo/permission plan.
-2. Build F17-04 counter picker + additive IndexedDB v3 cache.
-3. Then F17-05 global KB.
+2. Build F17-05 global repair KB with private board media.
+3. Then F17-06 shop-private KB only if approved.
 4. Keep F12-04/F12-05 runbooks provider-agnostic; do not provision while F12-01 is blocked.
 5. Do not scrape or ingest copyrighted images/schematics.
 
 ## Files most relevant to the next action
 
 - `docs/device-catalog.md`, `docs/phased-implementation-plan.md` Phase 17
-- `app/Catalog/CatalogBundleImporter.php`, `CatalogImageProcessor.php`
-- `app/Console/Commands/ImportDeviceCatalog.php`
-- `app/Http/Controllers/Counter/CounterCatalogController.php`, `CatalogImageController.php`
-- `routes/counter.php`, `routes/web.php`, `config/counter.php`
-- `tests/Feature/CatalogImportCommandTest.php`, `CounterCatalogApiTest.php`
-- `tests/Feature/DeviceCatalogFoundationTest.php`, `CatalogImageProcessorTest.php`, `CatalogPanelAccessTest.php`
-- `docs/device-catalog.md`, `docs/technical-design.md` section 7, `docs/decisions.md` ADR-090
+- `resources/counter/catalog.ts`, `views/intake.ts`, `app.ts`, `storage.ts`, `api.ts`, `types.ts`
+- `app/Counter/CounterCommandValidator.php`, `app/Repairs/IntakeValidator.php`, `CreateRepair.php`
+- `tests/js/catalog.test.ts`, `startup.test.ts`, `storage.test.ts`
+- `tests/Feature/CounterCatalogCommandTest.php`, `tests/e2e/counter-flow.spec.ts`
+- `tests/e2e/seed.php`
+- `reports/browser/2026-11-11-f17-04-catalog-picker.md`
+- `docs/device-catalog.md`, `docs/technical-design.md` sections 7/8, `docs/testing.md`, ADR-090
 - `logs/errors.md`, `logs/progress.md`, `logs/handoff.md`
 
 ## Checkpoints
 
+- F17-04 counter catalog picker commit
 - `bb6165c` F17-03 catalog import and staff API
 - `83f8267` F17-02 catalog media and platform curation
 - `786c5b6` F17-01 optional device catalog foundation

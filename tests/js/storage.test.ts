@@ -407,8 +407,21 @@ describe('counter IndexedDB storage', () => {
         expect(commands[0].opId).toBe('op-old-schema');
         expect(commands[0].state).toBe('pending');
         expect(drafts).toBeNull();
-        expect(await migrated.getMetadata('schema_version')).toBe(2);
+        expect(await migrated.getMetadata('schema_version')).toBe(DATABASE_VERSION);
         expect(await migrated.getMetadata('schema_migrated_from')).toBe(1);
+
+        await migrated.putCatalog([{
+            id: 'catalog-after-migration',
+            slug: 'catalog-after-migration',
+            device_type: 'phone',
+            make: 'Example',
+            model: 'Migrated Catalog',
+            variant: null,
+            key_specs: {},
+            image: null,
+        }]);
+
+        expect((await migrated.getCatalog())?.entries[0].model).toBe('Migrated Catalog');
 
         await migrated.putCommand({
             opId: 'op-after-migration',

@@ -3,9 +3,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CounterController } from '../../resources/counter/app';
 import { CounterApiError, type CounterApiPort } from '../../resources/counter/api';
-import { CounterStorageError, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type PendingIntakeSummary, type StoredCommand, type StoredCounterScope, type StoredCursor, type StoredReceipt, type StoredRepairSummary, type SyncClaim } from '../../resources/counter/storage';
+import { CounterStorageError, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type PendingIntakeSummary, type StoredCatalogCache, type StoredCommand, type StoredCounterScope, type StoredCursor, type StoredReceipt, type StoredRepairSummary, type SyncClaim } from '../../resources/counter/storage';
 import type { SyncResult, SyncRunnerOptions, SyncRunnerPort } from '../../resources/counter/sync';
-import type { CommandReceipt, CounterBootstrap, CounterChangesPage, CounterCommandPayload, CounterRepairDetail, CounterSession, IntakeCommandPayload, RepairDetail, RepairStatusChoice, RepairSummary, TrackingLinkResponse } from '../../resources/counter/types';
+import type { CommandReceipt, CounterBootstrap, CounterCatalogResponse, CounterChangesPage, CounterCommandPayload, CounterRepairDetail, CounterSession, IntakeCommandPayload, RepairDetail, RepairStatusChoice, RepairSummary, TrackingLinkResponse } from '../../resources/counter/types';
 
 const statuses: RepairStatusChoice[] = [
     { key: 'received', staff_label: 'Received', public_label: 'Received', sort_order: 10 },
@@ -63,6 +63,8 @@ class FakeApi implements CounterApiPort {
     public repairCalls: Array<{ shopSlug: string; branchId: string; repairId: string }> = [];
     public trackingLinkCalls: Array<{ shopSlug: string; branchId: string; repairId: string }> = [];
     public sessionImpl: () => Promise<CounterSession> = async () => session;
+    public catalogCalls = 0;
+    public catalogImpl: () => Promise<CounterCatalogResponse> = async () => ({ data: [], meta: { count: 0, limit: 20 } });
     public bootstrapImpl: (shopSlug: string, branchId: string) => Promise<CounterBootstrap> = async (shopSlug, branchId) => bootstrapFor(shopSlug, branchId);
     public repairImpl: (repairId: string) => Promise<CounterRepairDetail> = async (repairId) => ({
         settings_revision: 1,
@@ -75,6 +77,12 @@ class FakeApi implements CounterApiPort {
 
     public async session(): Promise<CounterSession> {
         return this.sessionImpl();
+    }
+
+    public async catalog(): Promise<CounterCatalogResponse> {
+        this.catalogCalls++;
+
+        return this.catalogImpl();
     }
 
     public async bootstrap(shopSlug: string, branchId: string): Promise<CounterBootstrap> {
@@ -170,6 +178,16 @@ class FakeStore implements CounterStorePort {
     public openScopeImpl: () => Promise<void> = async () => {};
     public saveBootstrapImpl: () => Promise<void> = async () => {};
     public putDraftImpl: () => Promise<void> = async () => {};
+
+    public catalogCache: StoredCatalogCache | null = null;
+
+    public async getCatalog(): Promise<StoredCatalogCache | null> {
+        return this.catalogCache;
+    }
+
+    public async putCatalog(entries: StoredCatalogCache['entries']): Promise<void> {
+        this.catalogCache = { entries, fetchedAt: new Date().toISOString() };
+    }
 
     public async openScope(scope: CounterStorageScope): Promise<void> {
         this.openScopeCalls.push(scope);
@@ -1309,6 +1327,122 @@ describe('counter startup', () => {
         expect(root.textContent).toContain('saved on this device');
         expect(root.querySelector('[data-detail-share-url]')).toBeNull();
         expect(controller.getState().offline).toBe(true);
+    });
+
+    it('loads catalog results, prefills the device, and sends the optional catalog id', async () => {
+        const api = new FakeApi();
+        api.catalogImpl = async () => ({
+            data: [{
+                id: 'catalog-1',
+                slug: 'catalog-demo',
+                device_type: 'phone',
+                make: 'Example',
+                model: 'Catalog Demo',
+                variant: '128 GB',
+                key_specs: { display: '6.1 in' },
+                image: null,
+            }],
+            meta: { count: 1, limit: 20 },
+        });
+        const { controller, root } = makeController(api);
+
+        await controller.start();
+        await controller.openIntake();
+        await vi.waitFor(() => expect(root.textContent).toContain('Catalog Demo'));
+
+        root.querySelector<HTMLButtonElement>('[data-catalog-select]')?.click();
+
+        expect(root.querySelector<HTMLInputElement>('[name="device_type"]')?.value).toBe('phone');
+        expect(root.querySelector<HTMLInputElement>('[name="device_brand"]')?.value).toBe('Example');
+        expect(root.querySelector<HTMLInputElement>('[name="device_model"]')?.value).toBe('Catalog Demo');
+        expect(root.querySelector<HTMLInputElement>('[name="catalog_device_id"]')?.value).toBe('catalog-1');
+        expect(root.textContent).toContain('Selected catalog device');
+
+        fillIntake(root, {
+            customer_name: 'Catalog Customer',
+            complaint: 'Will not charge',
+        });
+        submitForm(root);
+
+        await vi.waitFor(() => expect(api.commandCalls).toHaveLength(1));
+
+        expect(intakeCall(api).data.device).toMatchObject({
+            type: 'phone',
+            brand: 'Example',
+            model: 'Catalog Demo',
+            catalog_device_id: 'catalog-1',
+        });
+    });
+
+    it('uses a cached catalog offline without calling the catalog API', async () => {
+        const api = new FakeApi();
+        const store = new FakeStore();
+        store.catalogCache = {
+            entries: [{
+                id: 'cached-1',
+                slug: 'cached-demo',
+                device_type: 'phone',
+                make: 'Cached',
+                model: 'Offline Demo',
+                variant: null,
+                key_specs: {},
+                image: null,
+            }],
+            fetchedAt: new Date().toISOString(),
+        };
+        const { controller, root } = makeController(api, store);
+
+        await controller.start();
+        api.bootstrapImpl = async () => {
+            throw new CounterApiError(0, 'NETWORK_ERROR', 'Offline.');
+        };
+        await controller.retry();
+        await controller.openIntake();
+
+        await vi.waitFor(() => expect(root.textContent).toContain('Offline Demo'));
+        expect(api.catalogCalls).toBe(0);
+        expect(controller.getState().catalogStatus).toBe('ready');
+    });
+
+    it('clears the catalog link when the selected device is edited manually', async () => {
+        const api = new FakeApi();
+        api.catalogImpl = async () => ({
+            data: [{
+                id: 'catalog-2',
+                slug: 'catalog-edit',
+                device_type: 'phone',
+                make: 'Example',
+                model: 'Edited Demo',
+                variant: null,
+                key_specs: {},
+                image: null,
+            }],
+            meta: { count: 1, limit: 20 },
+        });
+        const { controller, root } = makeController(api);
+
+        await controller.start();
+        await controller.openIntake();
+        await vi.waitFor(() => expect(root.textContent).toContain('Edited Demo'));
+        root.querySelector<HTMLButtonElement>('[data-catalog-select]')?.click();
+
+        const model = root.querySelector<HTMLInputElement>('[name="device_model"]');
+
+        if (model) {
+            model.value = 'Manual Edit';
+            model.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        expect(root.querySelector<HTMLInputElement>('[name="catalog_device_id"]')?.value).toBe('');
+
+        fillIntake(root, {
+            customer_name: 'Manual Customer',
+            complaint: 'No power',
+        });
+        submitForm(root);
+
+        await vi.waitFor(() => expect(api.commandCalls).toHaveLength(1));
+        expect(intakeCall(api).data.device).not.toHaveProperty('catalog_device_id');
     });
 
     it('falls back to a local command when the online intake request is retryable', async () => {

@@ -7,6 +7,7 @@ use App\Enums\DeviceLockState;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Device;
+use App\Models\DeviceCatalogEntry;
 use App\Models\Shop;
 use App\Models\User;
 use App\Tenancy\ShopAccessResolver;
@@ -59,6 +60,7 @@ final class IntakeValidator
                 'device.make' => ['sometimes', 'string', 'max:40'],
                 'device.model' => ['sometimes', 'string', 'max:40'],
                 'device.lock_state' => ['sometimes', 'nullable', 'in:unknown,locked,unlocked'],
+                'device.catalog_device_id' => ['sometimes', 'nullable', 'uuid'],
                 'complaint' => ['required', 'string', 'max:500'],
                 'condition_note' => ['sometimes', 'nullable', 'string', 'max:250'],
                 'sms_opt_in' => ['required', 'boolean'],
@@ -126,6 +128,7 @@ final class IntakeValidator
             $deviceType = null;
             $deviceMake = null;
             $deviceModel = null;
+            $deviceCatalogId = null;
             $lockState = null;
 
             if ($existingDeviceId) {
@@ -159,6 +162,22 @@ final class IntakeValidator
 
                 $lockState = DeviceLockState::tryFrom((string) ($deviceInput['lock_state'] ?? DeviceLockState::Unknown->value))
                     ?? DeviceLockState::Unknown;
+                $catalogId = $deviceInput['catalog_device_id'] ?? null;
+
+                if ($catalogId !== null) {
+                    $catalogEntry = DeviceCatalogEntry::query()
+                        ->whereKey($catalogId)
+                        ->where('status', DeviceCatalogEntry::STATUS_PUBLISHED)
+                        ->first();
+
+                    if (! $catalogEntry) {
+                        throw ValidationException::withMessages([
+                            'device.catalog_device_id' => 'Select a published catalog device.',
+                        ]);
+                    }
+
+                    $deviceCatalogId = $catalogEntry->id;
+                }
             }
 
             $smsOptIn = (bool) $validated['sms_opt_in'];
@@ -179,6 +198,7 @@ final class IntakeValidator
                 deviceType: $deviceType,
                 deviceMake: $deviceMake,
                 deviceModel: $deviceModel,
+                deviceCatalogId: $deviceCatalogId,
                 lockState: $lockState,
                 complaint: trim($validated['complaint']),
                 conditionNote: blank($validated['condition_note'] ?? null)

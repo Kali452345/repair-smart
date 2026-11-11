@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 closed the PWA shell through foreground/mobile recovery; physical Android/iOS install and the real SMS handset remain launch checks. Phase 11 closed authorization, privacy/logging, race/rollback, device/data failures, accessibility, performance, deployment compatibility, and the full regression gate locally. Phase 12 has started: F12-01 recorded a managed Laravel/PaaS preference, but paid provisioning is not approved and custom PostgreSQL migrator/runtime role support is unproven, so F12-01 is **blocked**. F12-03 provider-agnostic deployment automation is complete and verified locally; next is F12-04/F12-05 runbook work, with live staging evidence blocked on F12-01. Separately, the owner approved a post-launch Phase 17 device catalog/repair knowledge base; F17-01 foundation, F17-02 media/platform curation, and F17-03 import/API are complete, and F17-04 counter picker is next. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 closed the PWA shell through foreground/mobile recovery; physical Android/iOS install and the real SMS handset remain launch checks. Phase 11 closed authorization, privacy/logging, race/rollback, device/data failures, accessibility, performance, deployment compatibility, and the full regression gate locally. Phase 12 has started: F12-01 recorded a managed Laravel/PaaS preference, but paid provisioning is not approved and custom PostgreSQL migrator/runtime role support is unproven, so F12-01 is **blocked**. F12-03 provider-agnostic deployment automation is complete and verified locally; next is F12-04/F12-05 runbook work, with live staging evidence blocked on F12-01. Separately, the owner approved a post-launch Phase 17 device catalog/repair knowledge base; F17-01 foundation, F17-02 media/platform curation, F17-03 import/API, and F17-04 counter picker are complete, and F17-05 repair knowledge base is next. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -398,16 +398,17 @@ Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are comple
 - F12-03 added provider-agnostic build/migrate/publish/rollback/smoke scripts, a release manifest, and the [deployment runbook](docs/deployment-runbook.md). Two clean builds of the same commit, a live deploy, and a rollback were verified locally. Evidence is in [reports/release/2026-11-11-6b45a02-deployment-automation.md](reports/release/2026-11-11-6b45a02-deployment-automation.md).
 - F17-01 added the optional global device catalog foundation: entries, image/license metadata, nullable `devices.catalog_device_id`, models, and a compatibility test. Free-text device snapshots remain authoritative. No third-party data or images were ingested. See [docs/device-catalog.md](docs/device-catalog.md) and ADR-090.
 - F17-02 added the catalog image pipeline and platform curation: sanitized WebP derivatives, private originals/board media, license/attribution metadata, takedown, platform-admin policies/preview, and platform resources for entries and images.
-- F17-03 added a draft-only JSON/CSV catalog importer and a bounded authenticated catalog endpoint for staff, plus a public product-image route. No counter picker, repair KB, or production catalog data yet.
+- F17-03 added a draft-only JSON/CSV catalog importer and a bounded authenticated catalog endpoint for staff, plus a public product-image route.
+- F17-04 added the optional counter catalog picker, local search/image preview, additive IndexedDB v3 cache, optional catalog link on new-device commands, and frozen-v1 digest compatibility. No repair KB or production catalog data yet.
 
 ### In Progress
 
 - F12-04/F12-05 provider-agnostic monitoring and backup/restore runbooks. Live staging evidence remains blocked on F12-01 (vendor/plan/cost and PostgreSQL role proof).
-- Phase 17 F17-04 counter picker, F17-05 KB. The owner must supply the first 20–50 device list and photos or written permissions.
+- Phase 17 F17-05 repair knowledge base. The owner must supply the first 20–50 device list and photos or written permissions.
 
 ### Not Yet Implemented
 
-- Staging/production provisioning, physical Android/iOS install/home-screen checks, old-release cache cleanup, real handset SMS evidence, CI execution, production launch gates, counter catalog picker, repair KB, and parts inventory.
+- Staging/production provisioning, physical Android/iOS install/home-screen checks, old-release cache cleanup, real handset SMS evidence, CI execution, production launch gates, repair KB, shop-private KB, and parts inventory.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

@@ -20,6 +20,7 @@ final class ValidatedIntake
         public readonly ?string $deviceType,
         public readonly ?string $deviceMake,
         public readonly ?string $deviceModel,
+        public readonly ?string $deviceCatalogId,
         public readonly ?DeviceLockState $lockState,
         public readonly string $complaint,
         public readonly ?string $conditionNote,

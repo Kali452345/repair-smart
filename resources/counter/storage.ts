@@ -1,4 +1,4 @@
-import type { CounterBootstrap, CounterChangesPage, CounterCommandPayload, CounterSession } from './types';
+import type { CounterBootstrap, CounterCatalogEntry, CounterChangesPage, CounterCommandPayload, CounterSession } from './types';
 
 export type CounterStorageErrorCode =
     | 'UNAVAILABLE'
@@ -97,9 +97,15 @@ export interface IntakeDraftPayload {
     deviceModel: string;
     deviceLockState: string;
     deviceId: string;
+    deviceCatalogId?: string;
     complaint: string;
     conditionNote: string;
     smsOptIn: boolean;
+}
+
+export interface StoredCatalogCache {
+    entries: CounterCatalogEntry[];
+    fetchedAt: string;
 }
 
 export interface StoredDraft {
@@ -245,9 +251,11 @@ export interface CounterStorePort {
     applyChanges(page: CounterChangesPage): Promise<{ applied: number; skipped: number }>;
     putDraft(draftId: string, payload: IntakeDraftPayload): Promise<void>;
     deleteDraft(draftId: string): Promise<void>;
+    getCatalog(): Promise<StoredCatalogCache | null>;
+    putCatalog(entries: CounterCatalogEntry[]): Promise<void>;
 }
 
-export const DATABASE_VERSION = 2;
+export const DATABASE_VERSION = 3;
 const DATABASE_NAME = 'repair-smart-counter';
 
 const STORES = {
@@ -258,6 +266,7 @@ const STORES = {
     commands: 'commands',
     receipts: 'receipts',
     cursors: 'cursors',
+    catalog: 'catalog',
 } as const;
 
 const SCOPED_STORES = [
@@ -500,6 +509,49 @@ export class CounterStore implements CounterStorePort {
             const transaction = database.transaction(STORES.drafts, 'readwrite');
 
             transaction.objectStore(STORES.drafts).delete(recordKey(scopeKey, draftId));
+
+            await transactionComplete(transaction);
+        });
+    }
+
+    public async getCatalog(): Promise<StoredCatalogCache | null> {
+        const scope = this.activeScope;
+
+        if (!scope) {
+            throw new CounterStorageError('SCOPE_REQUIRED', 'Open a shop and branch before using device storage.');
+        }
+
+        return this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.catalog, 'readonly');
+            const record = await requestResult(
+                transaction.objectStore(STORES.catalog).get(`catalog|${scope.userId}`),
+            ) as { entries?: CounterCatalogEntry[]; fetchedAt?: string } | undefined;
+
+            await transactionComplete(transaction);
+
+            return record && Array.isArray(record.entries) && typeof record.fetchedAt === 'string'
+                ? { entries: record.entries, fetchedAt: record.fetchedAt }
+                : null;
+        });
+    }
+
+    public async putCatalog(entries: CounterCatalogEntry[]): Promise<void> {
+        const scope = this.activeScope;
+
+        if (!scope) {
+            throw new CounterStorageError('SCOPE_REQUIRED', 'Open a shop and branch before using device storage.');
+        }
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.catalog, 'readwrite');
+
+            transaction.objectStore(STORES.catalog).put({
+                key: `catalog|${scope.userId}`,
+                entries,
+                fetchedAt: new Date().toISOString(),
+            });
 
             await transactionComplete(transaction);
         });
@@ -1254,6 +1306,12 @@ export class CounterStore implements CounterStorePort {
 
                     if (!database.objectStoreNames.contains(STORES.cursors)) {
                         database.createObjectStore(STORES.cursors, { keyPath: 'scopeKey' });
+                    }
+
+                    // Version 3: additive catalog cache only. Existing stores
+                    // and queued commands are never dropped.
+                    if (!database.objectStoreNames.contains(STORES.catalog)) {
+                        database.createObjectStore(STORES.catalog, { keyPath: 'key' });
                     }
 
                     // Version 2: additive indexes only. Existing commands,

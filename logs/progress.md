@@ -5218,3 +5218,55 @@ Added a draft-only local bundle importer and a bounded catalog endpoint for auth
 ### Next AI
 
 Start F17-04. Add an optional searchable device picker above the existing intake fields, fetch the bounded catalog endpoint, cache text/specs in an additive IndexedDB v3 store, and keep free-text/offline fallback. Never include catalog data in bootstrap/public tracking or send `catalog_device_id => null` for old commands.
+
+## 2026-11-11 F17-04 Add the counter catalog picker
+
+### Worked on
+
+Added the optional catalog picker to counter intake, an additive IndexedDB v3 cache, and the optional catalog link on new-device commands.
+
+### Changed
+
+- Counter API/client:
+  - `CounterApi.catalog()` loads `GET /api/counter/v1/catalog?limit=50`.
+  - Catalog types/image metadata added to `types.ts` and `api.ts`.
+- Picker UI:
+  - New optional search section above the device fields.
+  - Local filtering over make/model/variant/spec text; product image preview; selected-device card; clear action.
+  - Selecting prefills type/brand/model and the hidden catalog ID.
+  - Manual edits to those fields clear the link; existing-device mode also clears it.
+  - Free-text fallback remains for empty/error/offline catalogs.
+- IndexedDB v3:
+  - Additive `catalog` store; v2 stores/drafts/queued commands preserved.
+  - 24-hour text/spec cache; no image blobs cached.
+- Command compatibility:
+  - Optional `catalog_device_id` accepted only for a new device and included only when selected.
+  - `IntakeValidator` requires a published catalog entry; draft/retired IDs are rejected.
+  - `CreateRepair` stores the optional device link; text snapshot remains authoritative.
+  - Frozen v1 normalization/digest test (`a6d4ab47...`) proves old commands are unchanged.
+- E2E seed now creates a synthetic published catalog entry/image; Chrome flow selects it at 360 px.
+- Added `tests/js/catalog.test.ts`, `tests/Feature/CounterCatalogCommandTest.php`, picker tests in `startup.test.ts`, storage v3 cache test, and the E2E flow.
+- Added `reports/browser/2026-11-11-f17-04-catalog-picker.md`; updated device-catalog, technical-design, testing, and ADR-090.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `composer test` | 350 tests, 3161 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 118 tests passed |
+| `npm run test:e2e` | 19 passed, 1 skipped (gated bandwidth harness) |
+| `npm run build` | Passed; counter JS 121.15 kB / 27.12 kB gzip; release `sha256-97d22f5...` |
+
+### Remaining
+
+- F17-05 global repair knowledge base (articles, faults, part numbers, private board media).
+- F17-06 optional shop-private KB.
+- F17-08 regression/bandwidth/accessibility gate for Phase 17.
+- Real catalog data/photos still require owner input; E2E/preview data is synthetic.
+- Launch gates are unchanged.
+
+### Next AI
+
+Start F17-05. Add global KB articles linked to catalog entries, common faults, part numbers, and private board media, with platform-admin curation and authorized staff reads. Keep board media private, keep KB out of public tracking/PWA cache, and defer shop-private KB to F17-06.

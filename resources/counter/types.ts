@@ -62,6 +62,33 @@ export interface CommandReceipt {
     accepted_at: string;
 }
 
+
+export interface CounterCatalogImage {
+    url: string;
+    alt_text: string;
+    attribution: string | null;
+    license: string | null;
+}
+
+export interface CounterCatalogEntry {
+    id: string;
+    slug: string;
+    device_type: string;
+    make: string;
+    model: string;
+    variant: string | null;
+    key_specs: Record<string, unknown>;
+    image: CounterCatalogImage | null;
+}
+
+export interface CounterCatalogResponse {
+    data: CounterCatalogEntry[];
+    meta: {
+        count: number;
+        limit: number;
+    };
+}
+
 export interface IntakeCommandPayload {
     op_id: string;
     type: 'intake';
@@ -69,7 +96,7 @@ export interface IntakeCommandPayload {
     expected_version: null;
     data: {
         customer: { id: string } | { name: string; phone: string | null };
-        device: { id: string } | { type: string; brand: string; model: string; lock_state: string };
+        device: { id: string } | { type: string; brand: string; model: string; lock_state: string; catalog_device_id?: string };
         complaint: string;
         condition_note: string | null;
         sms_opt_in: boolean;
@@ -190,6 +217,11 @@ export interface CounterState {
     lastSyncedAt: string | null;
     issues: StoredCommand[];
     intakePrefill: IntakeDraftPayload | null;
+    catalog: CounterCatalogEntry[];
+    catalogStatus: 'idle' | 'loading' | 'ready' | 'error';
+    catalogError: string | null;
+    intakeCatalogQuery: string;
+    intakeCatalogId: string | null;
     authPaused: boolean;
     syncPaused: boolean;
 }
@@ -226,6 +258,11 @@ export function createInitialState(): CounterState {
         lastSyncedAt: null,
         issues: [],
         intakePrefill: null,
+        catalog: [],
+        catalogStatus: 'idle',
+        catalogError: null,
+        intakeCatalogQuery: '',
+        intakeCatalogId: null,
         authPaused: false,
         syncPaused: false,
     };

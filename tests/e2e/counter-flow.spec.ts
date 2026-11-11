@@ -901,6 +901,28 @@ test('owner completes intake, status update, tracking link and logout', async ({
     await expect(page.getByRole('link', { name: 'Staff sign-in' })).toHaveAttribute('href', '/login');
 });
 
+test('catalog picker searches and prefills a device at 360 px', async ({ page }) => {
+    await signIn(page, fixtures.owner);
+    await page.goto('/counter');
+    await waitForCounter(page);
+    await selectAlphaMain(page);
+
+    await page.click('[data-counter-new-intake]');
+    await expect(page.locator('[data-intake-form]')).toBeVisible();
+    await page.fill('[data-catalog-search]', 'Seeded Catalog');
+    await expect(page.locator('[data-catalog-select]')).toContainText('Seeded Catalog Phone', { timeout: 20_000 });
+    await expect(page.locator('[data-catalog-select] img')).toBeVisible();
+
+    await page.locator('[data-catalog-select]').click();
+
+    await expect(page.locator('[name="device_type"]')).toHaveValue('phone');
+    await expect(page.locator('[name="device_brand"]')).toHaveValue('Example');
+    await expect(page.locator('[name="device_model"]')).toHaveValue('Seeded Catalog Phone');
+    await expect(page.locator('[name="catalog_device_id"]')).toHaveValue(/^[0-9a-f-]{36}$/);
+    await expect(page.locator('[data-catalog-selected]')).toContainText('Selected catalog device');
+    await expectNoHorizontalOverflow(page);
+});
+
 test('accessibility smoke: roles, focus, contrast and non-color status text', async ({ page }) => {
     await signIn(page, fixtures.owner);
     await page.goto('/counter');

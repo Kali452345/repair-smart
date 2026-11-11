@@ -85,6 +85,7 @@ final class CreateRepair
                         'device_type' => $intake->deviceType,
                         'make' => $intake->deviceMake,
                         'model' => $intake->deviceModel,
+                        'catalog_device_id' => $intake->deviceCatalogId,
                         'lock_state' => $intake->lockState,
                     ]);
                 }

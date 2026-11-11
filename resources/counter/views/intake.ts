@@ -1,3 +1,4 @@
+import { catalogResultsHtml, selectedCatalogHtml } from '../catalog';
 import type { CounterState } from '../types';
 
 function escapeHtml(value: string): string {
@@ -55,6 +56,20 @@ export function renderIntake(state: CounterState): string {
                         </label>
                         <p class="mt-1 text-xs text-stone-600">Use an authorized customer ID. Online lookup arrives in a later counter task.</p>
                     </div>
+                </section>
+
+                <section class="rounded-lg border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
+                    <h2 class="text-lg font-semibold">Find a device <span class="text-sm font-normal text-stone-600">(optional)</span></h2>
+                    <p class="mt-1 text-sm text-stone-600">Search the shop catalog. You can still enter the device manually.</p>
+
+                    <label class="mt-4 block text-sm font-medium text-stone-700">
+                        Search phones or laptops
+                        <input data-catalog-search type="search" maxlength="80" autocomplete="off" placeholder="e.g. Samsung A15 or HP EliteBook" class="mt-1 block min-h-11 w-full rounded-md border border-stone-300 px-3 text-base focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30">
+                    </label>
+
+                    <div data-catalog-selected>${selectedCatalogHtml(state.catalog.find((entry) => entry.id === state.intakeCatalogId) ?? null)}</div>
+                    <div data-catalog-results aria-live="polite">${catalogResultsHtml(state.catalog, state.intakeCatalogQuery, state.catalogStatus, state.catalogError)}</div>
+                    <input type="hidden" name="catalog_device_id" value="${state.intakeCatalogId === null ? '' : state.intakeCatalogId}">
                 </section>
 
                 <section class="rounded-lg border border-stone-200 bg-white p-4 shadow-sm sm:p-5">

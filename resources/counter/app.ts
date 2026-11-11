@@ -3,7 +3,8 @@ import { BrowserScopeStorage, firstScope, resolveStoredScope, scopeFor, type Sco
 import { blockingCommand, commandCanSend, predictedExpectedVersion, unresolvedCommand } from './commands';
 import { CounterStorageError, CounterStore, leaseState, scopeKeyFor, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type StoredCommand } from './storage';
 import { SyncRunner, type SyncRunnerOptions, type SyncRunnerPort, type SyncResult } from './sync';
-import { createInitialState, type ActiveScope, type CounterBootstrap, type CounterSession, type CounterState, type IntakeCommandPayload, type StatusCommandPayload } from './types';
+import { createInitialState, type ActiveScope, type CounterBootstrap, type CounterCatalogEntry, type CounterSession, type CounterState, type IntakeCommandPayload, type StatusCommandPayload } from './types';
+import { catalogResultsHtml, selectedCatalogHtml } from './catalog';
 import { renderApp } from './views/app';
 
 type SyncFactory = (options: SyncRunnerOptions) => SyncRunnerPort;
@@ -176,8 +177,11 @@ export class CounterController {
             intakeSubmitting: false,
             draftStatus: 'idle',
             intakePrefill: null,
+            intakeCatalogQuery: '',
+            intakeCatalogId: null,
         };
         this.render();
+        void this.loadCatalog();
     }
 
     public backToQueue(): void {
@@ -199,6 +203,8 @@ export class CounterController {
             shareFeedback: null,
             draftStatus: 'idle',
             intakePrefill: null,
+            intakeCatalogQuery: '',
+            intakeCatalogId: null,
         };
         this.render();
         void this.refreshIssues();
@@ -373,6 +379,7 @@ export class CounterController {
             deviceModel: existingDevice ? '' : device.model,
             deviceLockState: existingDevice ? 'unknown' : device.lock_state,
             deviceId: existingDevice ? device.id : '',
+            deviceCatalogId: existingDevice ? '' : (device.catalog_device_id ?? ''),
             complaint: command.payload.data.complaint,
             conditionNote: command.payload.data.condition_note ?? '',
             smsOptIn: command.payload.data.sms_opt_in,
@@ -403,8 +410,10 @@ export class CounterController {
         setValue('device_model', prefill.deviceModel);
         setValue('device_lock_state', prefill.deviceLockState);
         setValue('device_id', prefill.deviceId);
+        setValue('catalog_device_id', prefill.deviceCatalogId ?? '');
         setValue('complaint', prefill.complaint);
         setValue('condition_note', prefill.conditionNote);
+        this.state = { ...this.state, intakeCatalogId: prefill.deviceCatalogId || null };
 
         const sms = form.querySelector<HTMLInputElement>('[name="sms_opt_in"]');
 
@@ -424,6 +433,134 @@ export class CounterController {
         }
 
         this.toggleIntakeModes();
+    }
+
+    private async loadCatalog(): Promise<void> {
+        if (!this.state.scope || !this.state.user || this.state.catalogStatus === 'loading') {
+            return;
+        }
+
+        const ttlMs = 24 * 60 * 60 * 1000;
+        let cached: { entries: CounterCatalogEntry[]; fetchedAt: string } | null = null;
+
+        if (this.state.storageStatus === 'ready') {
+            try {
+                cached = await this.store.getCatalog();
+            } catch {
+                cached = null;
+            }
+        }
+
+        if (cached && Date.now() - Date.parse(cached.fetchedAt) < ttlMs) {
+            this.state = { ...this.state, catalog: cached.entries, catalogStatus: 'ready', catalogError: null };
+            this.renderCatalogResults();
+
+            return;
+        }
+
+        if (this.state.offline) {
+            this.state = {
+                ...this.state,
+                catalog: cached?.entries ?? this.state.catalog,
+                catalogStatus: cached ? 'ready' : 'error',
+                catalogError: cached ? null : 'The device list is unavailable offline. Type the device manually.',
+            };
+            this.renderCatalogResults();
+
+            return;
+        }
+
+        this.state = { ...this.state, catalogStatus: 'loading', catalogError: null };
+        this.renderCatalogResults();
+
+        try {
+            const response = await this.api.catalog();
+            const entries = response.data;
+
+            this.state = { ...this.state, catalog: entries, catalogStatus: 'ready', catalogError: null };
+
+            if (this.state.storageStatus === 'ready') {
+                void this.store.putCatalog(entries).catch(() => undefined);
+            }
+        } catch {
+            this.state = {
+                ...this.state,
+                catalog: cached?.entries ?? this.state.catalog,
+                catalogStatus: cached ? 'ready' : 'error',
+                catalogError: cached ? null : 'The device list is unavailable. Type the device manually.',
+            };
+        }
+
+        this.renderCatalogResults();
+    }
+
+    private renderCatalogResults(): void {
+        const results = this.root.querySelector<HTMLElement>('[data-catalog-results]');
+
+        if (results) {
+            results.innerHTML = catalogResultsHtml(
+                this.state.catalog,
+                this.state.intakeCatalogQuery,
+                this.state.catalogStatus,
+                this.state.catalogError,
+            );
+        }
+
+        const selected = this.root.querySelector<HTMLElement>('[data-catalog-selected]');
+
+        if (selected) {
+            selected.innerHTML = selectedCatalogHtml(
+                this.state.catalog.find((entry) => entry.id === this.state.intakeCatalogId) ?? null,
+            );
+        }
+    }
+
+    private selectCatalogEntry(id: string): void {
+        const entry = this.state.catalog.find((candidate) => candidate.id === id);
+        const form = this.root.querySelector<HTMLFormElement>('[data-intake-form]');
+
+        if (!entry || !form) {
+            return;
+        }
+
+        const setValue = (name: string, value: string): void => {
+            const field = form.querySelector<HTMLInputElement>(`[name="${name}"]`);
+
+            if (field) {
+                field.value = value;
+            }
+        };
+
+        setValue('device_type', entry.device_type);
+        setValue('device_brand', entry.make);
+        setValue('device_model', entry.model);
+        setValue('catalog_device_id', entry.id);
+
+        this.state = {
+            ...this.state,
+            intakeCatalogId: entry.id,
+            intakeCatalogQuery: [entry.make, entry.model, entry.variant].filter(Boolean).join(' '),
+        };
+
+        const search = this.root.querySelector<HTMLInputElement>('[data-catalog-search]');
+
+        if (search) {
+            search.value = this.state.intakeCatalogQuery;
+        }
+
+        this.renderCatalogResults();
+    }
+
+    private clearCatalogSelection(): void {
+        const form = this.root.querySelector<HTMLFormElement>('[data-intake-form]');
+        const hidden = form?.querySelector<HTMLInputElement>('[name="catalog_device_id"]');
+
+        if (hidden) {
+            hidden.value = '';
+        }
+
+        this.state = { ...this.state, intakeCatalogId: null };
+        this.renderCatalogResults();
     }
 
     public async prepareForUpdate(): Promise<void> {
@@ -1733,6 +1870,39 @@ export class CounterController {
 
         this.root.querySelectorAll<HTMLInputElement>('[data-customer-mode], [data-device-mode]')
             .forEach((input) => input.addEventListener('change', () => this.toggleIntakeModes()));
+
+        form.querySelector<HTMLInputElement>('[data-catalog-search]')
+            ?.addEventListener('input', (event) => {
+                this.state = {
+                    ...this.state,
+                    intakeCatalogQuery: (event.currentTarget as HTMLInputElement).value,
+                };
+                this.renderCatalogResults();
+            });
+
+        form.querySelector<HTMLElement>('[data-catalog-results]')
+            ?.addEventListener('click', (event) => {
+                const button = (event.target as Element).closest<HTMLButtonElement>('[data-catalog-select]');
+
+                if (button) {
+                    this.selectCatalogEntry(button.dataset.catalogSelect ?? '');
+                }
+            });
+
+        form.addEventListener('click', (event) => {
+            if ((event.target as Element).closest('[data-catalog-clear]')) {
+                this.clearCatalogSelection();
+            }
+        });
+
+        ['device_type', 'device_brand', 'device_model'].forEach((name) => {
+            form.querySelector<HTMLInputElement>(`[name="${name}"]`)
+                ?.addEventListener('input', () => {
+                    if (this.state.intakeCatalogId !== null) {
+                        this.clearCatalogSelection();
+                    }
+                });
+        });
     }
 
     private toggleIntakeModes(): void {
@@ -1747,6 +1917,10 @@ export class CounterController {
         if (customerExisting) customerExisting.hidden = customerMode !== 'existing';
         if (deviceNew) deviceNew.hidden = deviceMode !== 'new';
         if (deviceExisting) deviceExisting.hidden = deviceMode !== 'existing';
+
+        if (deviceMode === 'existing' && this.state.intakeCatalogId !== null) {
+            this.clearCatalogSelection();
+        }
     }
 
     private async submitIntake(form: HTMLFormElement): Promise<void> {
@@ -1772,6 +1946,7 @@ export class CounterController {
         const deviceBrand = value('device_brand');
         const deviceModel = value('device_model');
         const deviceId = value('device_id');
+        const catalogDeviceId = value('catalog_device_id');
         const complaint = value('complaint');
         const conditionNote = value('condition_note');
         const smsOptIn = data.get('sms_opt_in') === 'on';
@@ -1827,6 +2002,7 @@ export class CounterController {
                         brand: deviceBrand,
                         model: deviceModel,
                         lock_state: String(data.get('device_lock_state') ?? 'unknown'),
+                        ...(catalogDeviceId === '' ? {} : { catalog_device_id: catalogDeviceId }),
                     },
                 complaint,
                 condition_note: conditionNote === '' ? null : conditionNote,
@@ -2191,6 +2367,7 @@ function readIntakeDraft(form: HTMLFormElement): IntakeDraftPayload {
         deviceModel: value('device_model'),
         deviceLockState: value('device_lock_state') || 'unknown',
         deviceId: value('device_id'),
+        deviceCatalogId: value('catalog_device_id'),
         complaint: value('complaint'),
         conditionNote: value('condition_note'),
         smsOptIn: data.get('sms_opt_in') === 'on',

@@ -12,9 +12,15 @@ import type {
     StoredRepairSummary,
     SyncClaim,
 } from '../../resources/counter/storage';
-import type { CommandReceipt, CounterBootstrap, CounterChangesPage, CounterCommandPayload, CounterRepairDetail, CounterSession, TrackingLinkResponse } from '../../resources/counter/types';
+import type { CommandReceipt, CounterBootstrap, CounterCatalogResponse, CounterChangesPage, CounterCommandPayload, CounterRepairDetail, CounterSession, TrackingLinkResponse } from '../../resources/counter/types';
 
 class SyncStore {
+    public async getCatalog(): Promise<null> {
+        return null;
+    }
+
+    public async putCatalog(): Promise<void> {}
+
     public commands: StoredCommand[] = [];
     public receipts: StoredReceipt[] = [];
     public summaries: StoredRepairSummary[] = [];
@@ -190,6 +196,10 @@ class SyncApi implements CounterApiPort {
         reference: 'RS-000010',
         accepted_at: '2026-11-11T00:00:00+00:00',
     });
+
+    public async catalog(): Promise<CounterCatalogResponse> {
+        return { data: [], meta: { count: 0, limit: 20 } };
+    }
 
     public async command(_shopSlug: string, _branchId: string, payload: CounterCommandPayload): Promise<CommandReceipt> {
         this.calls.push({ payload, opId: payload.op_id });
