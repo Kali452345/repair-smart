@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 08 are complete. F09-01 and F09-02 are complete: the tenant-scoped SMS outbox schema, transactional intake/ready intents, deterministic event keys, suppression handling, and the audited owner opt-out are in place. Phase 09 continues at F09-03 templates and the provider contract. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 08 are complete. F09-01 through F09-03 are complete: the tenant-scoped SMS outbox, transactional intake/ready intents, suppression and owner opt-out, deterministic templates, and the typed provider contract/fake are in place. Phase 09 continues at F09-04 scheduled discovery and worker claiming. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -370,14 +370,15 @@ Phase 00 through Phase 08 are complete. F09-01 and F09-02 are complete: the tena
 - The Phase 08 gate covers pending/sending/synced/auth-paused/invalid/conflict states, unavailable/lost/replayed/retained/quota/reset/revocation paths, and foreground-only startup/online/focus/manual sync. Full offline navigation/installability remains Phase 10.
 - `sms_outbox` is tenant-scoped with forced RLS, encrypted/hidden recipient and payload, a unique repair/event key, delivery/attempt/lease fields, partial due/expired-lease indexes, and internal-only due discovery.
 - Intake and the first Ready transition write notification intents inside the repair transaction; ineligible collection messages are suppressed with a reason, and replay/second-Ready stays one event per type. Owners can turn off future repair SMS with an audited action, and disabling collection messaging suppresses queued ready rows.
+- Deterministic intake/Ready templates contain only the shop name and trusted tracking URL. The typed provider contract distinguishes accepted, failed, and ambiguous outcomes, carries bounded provider IDs/errors, and has a deterministic test fake.
 
 ### In Progress
 
-- F09-03: deterministic plain-text templates and the typed SMS provider contract with acceptance/failure classification and a test-only fake.
+- F09-04: scheduled due-work sweep, short claim/lease transactions, tenant context inside the job, provider I/O outside locks, and duplicate/restart proof.
 
 ### Not Yet Implemented
 
-- SMS provider delivery, PWA installability, and production launch gates.
+- Real SMS provider delivery (F09-06), PWA installability, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

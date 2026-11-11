@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 08 are complete. F09-01 and F09-02 are complete.** The tenant-scoped SMS outbox, transactional intake/ready intents, deterministic event keys, suppression handling, and audited owner opt-out are in place. **Next task: F09-03 Define templates and the provider contract.**
+**Phase 00 through Phase 08 are complete. F09-01 through F09-03 are complete.** The SMS outbox, transactional intents, owner opt-out, deterministic templates, and typed provider contract/fake are in place. **Next task: F09-04 Add scheduled discovery and worker claiming.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F09-03 in the [phased plan](../docs/phased-implementation-plan.md#f09-03-define-templates-and-provider-contract).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F09-04 in the [phased plan](../docs/phased-implementation-plan.md#f09-04-add-scheduled-discovery-and-worker-claiming).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [SMS outbox and delivery](../docs/technical-design.md#10-sms-outbox-and-delivery), [ADR-064](../docs/decisions.md#adr-064---tenant-scoped-sms-outbox-with-encrypted-delivery-content), and [ADR-065](../docs/decisions.md#adr-065---transactional-sms-intents-and-audited-repair-opt-out).
-4. Inspect `app/Sms/`, `app/Models/SmsOutboxMessage.php`, `app/Enums/SmsDeliveryState.php`, `config/services.php`, `tests/Feature/SmsIntentTest.php`, and `docs/external-inputs.md`.
+3. Read [SMS outbox and delivery](../docs/technical-design.md#10-sms-outbox-and-delivery), [ADR-065](../docs/decisions.md#adr-065---transactional-sms-intents-and-audited-repair-opt-out), and [ADR-066](../docs/decisions.md#adr-066---deterministic-sms-templates-and-typed-provider-boundary).
+4. Inspect `app/Sms/`, `app/Models/SmsOutboxMessage.php`, `app/Enums/SmsDeliveryState.php`, `routes/console.php`, `bootstrap/app.php`, `app/Console/`, `tests/Support/FakeSmsProvider.php`, and `tests/Feature/SmsOutboxSchemaTest.php`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `27f24d3` (`Record SMS intents from repair actions`)
+- HEAD: F09-03 templates/provider commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F09-02 commit/push.
+- Working tree: expected clean after the F09-03 commit/push.
 
 ## Phase 04 result
 
@@ -79,16 +79,15 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F09-03 requirements
+## F09-04 requirements
 
-- Add deterministic plain-text templates for intake and Ready for Collection.
-- Keep phone normalization separate from provider-specific formatting.
-- Add a typed SMS provider contract with a normalized send result.
-- Classify accepted, known failure, and ambiguous outcomes; carry a provider message ID where accepted.
-- Add a deterministic test-only fake.
-- Prove templates include the correct shop name and trusted tracking URL with no private repair content.
-- Prove tests distinguish accepted, known failure, and ambiguous outcomes.
-- Do not add worker claiming or real provider calls yet; F09-04 owns claiming and provider I/O.
+- Schedule a due-work sweep and an optional after-commit dispatch.
+- Claim eligible work in a short tenant transaction with a lease.
+- Establish explicit tenant context inside the job.
+- Run provider I/O outside the claim lock.
+- Prove duplicate queue jobs, concurrent workers, and a restart leave one active claim.
+- Prove a lost after-commit dispatch is recovered by the scheduled sweep.
+- Do not add retry/ambiguous recovery yet; F09-05 owns backoff and failure mapping.
 
 ## Deferred CI gate
 
@@ -115,7 +114,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F09-03 deterministic templates, typed provider contract, normalized result classification, and the test-only fake.
+- F09-04 scheduled due-work sweep, short claim/lease transactions, tenant context in the job, provider I/O outside locks, and duplicate/restart proof.
 
 ## Broken or risky areas
 
@@ -161,16 +160,15 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added transactional intake/ready SMS intents, deterministic event keys, suppression handling, and the audited owner repair opt-out.
+2026-11-11: added deterministic SMS templates, the typed provider contract with accepted/failed/ambiguous outcomes, and a test-only fake provider.
 
 ## Last test
 
-- `composer test`: 252 tests, 1927 assertions passed.
+- `composer test`: 260 tests, 1981 assertions passed.
 - `composer lint`: passed.
-- `php artisan test --filter=SmsIntentTest`: 10 tests, 58 assertions passed.
-- `php artisan test --filter=SmsOutboxSchemaTest`: 5 tests, 19 assertions passed.
+- `php artisan test --filter=SmsTemplateProviderTest`: 8 tests, 54 assertions passed.
 - `npm run test:e2e` (4) and `npm run build`: passed.
-- F09-02 evidence: `reports/sms/2026-11-11-c99ee5a-intent-insertion.md`.
+- F09-03 evidence: `reports/sms/2026-11-11-94d8c63-templates-provider.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -181,26 +179,26 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add deterministic intake/ready templates with shop name and trusted link only.
-2. Add the typed provider contract and normalized acceptance/failure/ambiguous result.
-3. Add the deterministic fake and keep phone normalization separate from provider formatting.
-4. Prove template privacy and all three outcome classes.
-5. Run the full PHP/front-end/e2e suite and continue with F09-04.
+1. Add a scheduled due-work sweep and optional after-commit dispatch.
+2. Claim due rows in a short tenant transaction with a lease; set tenant context explicitly in the job.
+3. Run provider I/O outside the claim lock and release/expire leases correctly.
+4. Prove duplicate jobs, concurrent workers, and restart yield one claim; prove the sweep recovers a lost dispatch.
+5. Run the full PHP/front-end/e2e suite and continue with F09-05.
 
 ## Files most relevant to the next action
 
-- `app/Sms/SmsIntentRecorder.php`, `RepairSmsPreferences.php`
+- `app/Sms/SmsProvider.php`, `SmsSendResult.php`, `SmsTemplates.php`, `SmsMessage.php`
 - `app/Models/SmsOutboxMessage.php`, `app/Enums/SmsDeliveryState.php`
-- `config/services.php`, `app/Providers/`
-- `tests/Feature/SmsIntentTest.php`, `SmsOutboxSchemaTest.php`
+- `routes/console.php`, `bootstrap/app.php`, `app/Console/`
+- `tests/Support/FakeSmsProvider.php`, `tests/Feature/SmsOutboxSchemaTest.php`
 - `docs/technical-design.md` section 10
-- `docs/decisions.md` ADR-064, ADR-065
-- `reports/sms/2026-11-11-c99ee5a-intent-insertion.md`
-- `docs/external-inputs.md`
+- `docs/decisions.md` ADR-065, ADR-066
+- `reports/sms/2026-11-11-94d8c63-templates-provider.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F09-03 templates/provider commit
 - `27f24d3` F09-02 notification intent insertion
 - `c99ee5a` F09-01 tenant-scoped SMS outbox schema
 - `ccd1bc2` F08-09 offline state gate

@@ -2945,3 +2945,61 @@ Recording intent in the same transaction as the repair gives the outbox the same
 - The pilot needs a re-enable flow or a new Ready event after a suppressed first attempt.
 - Shop settings gain an explicit intake-messaging toggle.
 - The owner panel gets a dedicated repair detail instead of the Tracking links list.
+
+
+## ADR-066 - Deterministic SMS templates and typed provider boundary
+
+### Decision
+
+Templates:
+
+- `SmsTemplates` supports exactly `intake` and `ready_for_collection`.
+- Bodies are plain text containing only the shop name and the trusted tracking URL:
+  - `<shop>: We received your repair. Track progress: <url>`
+  - `<shop>: Your repair is ready for collection. Track progress: <url>`
+- Collapse whitespace in the shop name, require an absolute tracking URL, reject unknown keys/blank names, and keep fixture bodies within 320 characters.
+- Template keys match the outbox intent keys.
+
+Provider boundary:
+
+- `SmsMessage` accepts a normalized E.164 recipient and a non-empty body. Phone normalization remains in `PhoneNormalizer`; provider-specific formatting belongs in the adapter.
+- `SmsProvider` exposes `send(SmsMessage): SmsSendResult` and optional `lookupStatus(string): ?SmsStatusResult`.
+- `SmsSendOutcome` is `accepted`, `failed`, or `ambiguous`.
+- `SmsSendResult`:
+  - Accepted requires a non-empty provider message ID up to 120 characters and means provider acceptance, not handset delivery.
+  - Failed requires a bounded error code, keeps a bounded error message, and may carry a non-negative retry delay.
+  - Ambiguous keeps a bounded classification and never implies a safe resend.
+- `SmsProviderStatus`/`SmsStatusResult` provide an optional receipt-lookup shape.
+- `tests/Support/FakeSmsProvider.php` deterministically queues outcomes, records sent messages, and stubs status lookups.
+
+Do not implement the real provider or worker yet. F09-04 adds claiming/provider I/O; F09-06 adds the Hubtel adapter and verified transport behavior.
+
+### Context
+
+F09-02 stores a minimal payload (`template_key`, shop name, tracking URL), but nothing renders it or defines provider outcomes. The worker needs a deterministic body and a clear boundary between "provider accepted" and "we do not know", because a timeout must never become a blind resend. Phone normalization already exists and should not leak into provider formatting. The pilot also needs testable behavior without an SMS account.
+
+### Alternatives considered
+
+- Put template strings directly in the worker. That mixes presentation with delivery state and makes privacy tests harder.
+- Include customer/device/complaint text. It violates the template privacy rule and widens the encrypted payload.
+- Put provider calls directly in the outbox model. The worker needs a mockable boundary and explicit outcomes.
+- Treat any exception as retryable. A timeout after possible acceptance would cause duplicate customer messages.
+- Treat any exception as failed. A transient failure would not retry, while an ambiguous outcome would be misclassified.
+- Use the existing `SmsDeliveryState` as the provider result. Internal queue states include pending/sending/suppressed, which providers do not return.
+- Normalize or reformat phone numbers inside the provider contract. E.164 should be stable; provider formatting belongs at the edge.
+- Depend on the real provider in unit tests. Credentials/sender approval are pending and tests must be deterministic.
+- Add per-shop sender fields to `SmsMessage` now. Sender/credential configuration is F09-06 and may change the adapter signature.
+
+### Why this was selected
+
+The templates are deterministic, privacy-bounded, and directly renderable from the stored payload. The provider contract separates known acceptance, known failure, and uncertain outcomes, which is the core safety property for retries. The fake makes F09-04 worker tests deterministic without external accounts. Keeping E.164 at the boundary protects the normalization rules already tested in Phase 04.
+
+### Revisit when
+
+- F09-04 adds claiming/provider I/O and may add sender/shop context to the message.
+- F09-05 maps outcomes to retry/ambiguous states and uses `retryAfterSeconds`.
+- F09-06 implements Hubtel and verifies real response shapes/sender rules.
+- F09-07 uses status lookup/callback reconciliation.
+- F09-08 measures real segmentation and sender behavior on an approved handset.
+- The pilot needs a different provider or multi-segment template.
+- Provider credential/sender approval changes the configuration model.

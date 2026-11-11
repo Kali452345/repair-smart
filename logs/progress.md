@@ -3820,3 +3820,54 @@ Wired transactional intake and first Ready for Collection intents, deterministic
 ### Next AI
 
 Start F09-03. Add deterministic plain-text templates and the typed provider adapter with acceptance, provider message ID, and error classification. Add a test-only fake and keep phone normalization separate from provider formatting. Prove the template includes the shop name and trusted link with no private repair content, and tests distinguish accepted, known failure, and ambiguous outcomes.
+
+## 2026-11-11 F09-03 Define templates and provider contract
+
+### Worked on
+
+Added deterministic SMS templates, the typed provider boundary, normalized send/status results, and a test-only fake.
+
+### Changed
+
+- Added `SmsTemplates`:
+  - `intake` and `ready_for_collection` keys.
+  - Shop name plus trusted tracking URL only; whitespace collapsed; no private repair content.
+  - Rejects unknown keys, blank names, and non-absolute URLs.
+- Added `SmsMessage` with E.164 validation and a non-empty body; provider formatting stays at the adapter edge.
+- Added provider contract types:
+  - `SmsProvider` (`send`, optional `lookupStatus`).
+  - `SmsSendOutcome`, `SmsSendResult`, `SmsProviderStatus`, `SmsStatusResult`.
+  - Accepted requires a bounded provider message ID; failed/ambiguous keep bounded classifications and optional retry delay.
+- Added `tests/Support/FakeSmsProvider.php` with queued results, sent capture, and status stubs.
+- Added `tests/Unit/SmsTemplateProviderTest.php`.
+- Added `reports/sms/2026-11-11-94d8c63-templates-provider.md`.
+- Recorded ADR-066 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=SmsTemplateProviderTest` | 8 tests, 54 assertions passed |
+| `composer test` | 260 tests, 1981 assertions passed |
+| `composer lint` | Passed |
+| `npm run test:e2e` | 4 Playwright tests passed |
+| `npm run build` | Passed; counter CSS 24.49 kB, counter JS 94.54 kB |
+
+### Verification
+
+- Intake/Ready templates include the shop and tracking URL only; no customer/device/complaint text or newlines.
+- Template keys match the outbox intent keys.
+- Invalid template inputs and malformed E.164 recipients are rejected.
+- Accepted/failed/ambiguous results are distinct; IDs/errors are bounded; negative retry delays fail.
+- The fake queues outcomes, preserves normalized recipients, and stubs provider status.
+- An outbox-shaped payload renders and sends safely through the fake.
+
+### Remaining
+
+- F09-04 scheduled discovery and worker claiming is next.
+- F09-06 owns the real Hubtel adapter and credentials/sender.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F09-04. Schedule a due-work sweep and optional after-commit dispatch, claim eligible rows in a short tenant transaction with a lease, establish tenant context inside the job, and run provider I/O outside locks. Prove duplicate jobs, concurrent workers, and a restart leave one active claim, and that a lost after-commit dispatch is recovered by the sweep.
