@@ -274,7 +274,7 @@ The command prompts for a password twice. To generate one instead, pass `--gener
 - Output: `public/build/counter-release.json` with the release ID, shell URL, API version, asset URLs, encoded bytes, SHA-256 digests, and total bytes.
 - The descriptor is generated, gitignored, and must match the compiled assets. Do not hand-edit it.
 - It rejects missing files, non-counter imports, Filament/admin assets, and unsupported API/shell values.
-- `/counter/release.json` serving/discovery is F10-05; the worker/cache is F10-03.
+- `/counter/release.json` serves the descriptor with ETag/Last-Modified and 304 support. The counter checks it at startup/foreground with a 30-minute cooldown and shows a dismissible update banner; F10-06 owns update staging/activation.
 
 ## Public web entry
 

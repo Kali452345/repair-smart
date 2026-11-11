@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CounterReleaseController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\PublicLogoController;
 use App\Http\Controllers\PublicShopController;
@@ -22,6 +23,8 @@ Route::get('/counter/sw.js', function () {
         'Service-Worker-Allowed' => '/counter',
     ]);
 })->name('counter.service-worker');
+
+Route::get('/counter/release.json', CounterReleaseController::class)->name('counter.release');
 
 Route::get('/counter/manifest.webmanifest', function () {
     return response(file_get_contents(public_path('pwa/manifest.webmanifest')), 200, [

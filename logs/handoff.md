@@ -2,16 +2,16 @@
 
 ## Current phase
 
-**Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F10-01 through F10-04 are complete.** The counter has install metadata, a release descriptor, a scoped static cache, offline readiness, and cold offline reopen. **Next task: F10-05 Add lightweight release discovery.**
+**Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F10-01 through F10-05 are complete.** The counter has install metadata, a release descriptor, a scoped static cache, offline readiness/cold reopen, and a one-time release prompt. **Next task: F10-06 Stage and activate an accepted update.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F10-05 in the [phased plan](../docs/phased-implementation-plan.md#f10-05-add-lightweight-release-discovery).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F10-06 in the [phased plan](../docs/phased-implementation-plan.md#f10-06-stage-and-activate-an-accepted-update).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol), [ADR-072](../docs/decisions.md#adr-072---build-time-counter-release-descriptor-and-asset-allowlist), [ADR-073](../docs/decisions.md#adr-073---counter-scoped-service-worker-with-descriptor-allowlist), and [ADR-074](../docs/decisions.md#adr-074---shell-level-offline-readiness-and-saved-session-cold-reopen).
-4. Inspect `public/build/counter-release.json`, `scripts/generate-counter-release.mjs`, `resources/counter/offline.ts`, `pwa.ts`, `main.ts`, `sw.js`, `resources/views/counter/shell.blade.php`, `routes/web.php`, `tests/e2e/counter-flow.spec.ts`, and the F10-04 report. Remember: do not create a `public/counter/` directory.
+3. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol), [ADR-073](../docs/decisions.md#adr-073---counter-scoped-service-worker-with-descriptor-allowlist), [ADR-074](../docs/decisions.md#adr-074---shell-level-offline-readiness-and-saved-session-cold-reopen), and [ADR-075](../docs/decisions.md#adr-075---conditional-release-discovery-and-one-time-update-prompt).
+4. Inspect `resources/counter/release.ts`, `offline.ts`, `pwa.ts`, `main.ts`, `sw.js`, `storage.ts`, `sync.ts`, `app.ts`, `resources/views/counter/shell.blade.php`, `routes/web.php`, `app/Http/Controllers/CounterReleaseController.php`, `tests/e2e/counter-flow.spec.ts`, and the F10-05 report.
 
 ## Current checkout
 
@@ -19,7 +19,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 - Branch: `main`, tracking `origin/main`
 - HEAD: `b9dc762` (`Add counter worker cache and offline readiness`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F10-04 commit/push.
+- Working tree: expected clean after the F10-05 commit/push.
 
 ## Phase 04 result
 
@@ -79,15 +79,16 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F10-05 requirements
+## F10-06 requirements
 
-- Serve/check release metadata conditionally on startup and foreground.
-- Enforce a cooldown of at least 30 minutes between checks.
-- Compare release IDs and prompt once for a newer release; support dismiss.
-- Keep the active release pointer/caches stable when the worker script changes.
-- Prove a warm start sends no unchanged asset body bytes.
-- Prove a new release triggers a prompt without replacing the active app.
-- Do not stage/activate the new release; F10-06 owns that.
+- Accept an update only after explicit user action.
+- Persist drafts and pause new sync claims before staging.
+- Fetch only missing assets from the new descriptor; verify every file.
+- Switch the active release pointer atomically and reload through the worker.
+- On failure retain the old build, resume safe work, and show a retryable error.
+- Prove an unsynced job plus an open draft survives the update and syncs once.
+- Prove a failed download leaves the old app usable.
+- Do not implement multi-tab acknowledgement/migrations yet; F10-07 owns that.
 
 ## Deferred CI gate
 
@@ -114,7 +115,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F10-05 conditional release discovery, cooldown, one prompt, and stable active release.
+- F10-06 update acceptance/staging/activation, draft/claim pause, atomic pointer switch, and failure retention.
 
 ## Broken or risky areas
 
@@ -160,15 +161,15 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added shell-level offline readiness/retry/storage feedback, saved-session cold reopen, and dropped-cache recovery.
+2026-11-11: added conditional release metadata/304s, 30-minute discovery cooldown, and a one-time dismissible update prompt without switching the active cache.
 
 ## Last test
 
-- `composer test`: 305 tests, 2307 assertions passed.
+- `composer test`: 307 tests, 2323 assertions passed.
 - `composer lint`: passed.
 - `npm run test:unit`: 100 tests passed.
-- `npm run test:e2e` (6) and `npm run build`: passed.
-- F10-04 evidence: `reports/browser/2026-11-11-377ab93-offline-ready.md`.
+- `npm run test:e2e` (8) and `npm run build`: passed.
+- F10-05 evidence: `reports/browser/2026-11-11-a5b3c7d-release-discovery.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -180,25 +181,26 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add `/counter/release.json`/conditional metadata serving from the build descriptor.
-2. Check on startup/foreground with a >=30-minute cooldown; compare release IDs.
-3. Prompt once for a newer release with dismiss, without switching the active caches.
-4. Prove warm-start bytes and prompt behavior in the browser suite.
-5. Run the full PHP/front-end/e2e suite and continue with F10-06.
+1. Add an explicit accept action to the update banner.
+2. Persist drafts, pause new claims, fetch only missing assets, and verify all files.
+3. Switch the active release pointer atomically and reload through the worker.
+4. Prove queued work/draft survival, one sync after reload, and old-build retention on failure.
+5. Run the full PHP/front-end/e2e suite and continue with F10-07.
 
 ## Files most relevant to the next action
 
-- `scripts/generate-counter-release.mjs`, `public/build/counter-release.json`
-- `resources/counter/offline.ts`, `pwa.ts`, `main.ts`, `sw.js`
-- `resources/views/counter/shell.blade.php`, `routes/web.php`
-- `tests/e2e/counter-flow.spec.ts`, `tests/js/offline.test.ts`, `tests/js/release-descriptor.test.ts`
+- `resources/counter/release.ts`, `offline.ts`, `pwa.ts`, `main.ts`, `sw.js`
+- `resources/counter/storage.ts`, `sync.ts`, `app.ts`
+- `app/Http/Controllers/CounterReleaseController.php`, `routes/web.php`
+- `tests/e2e/counter-flow.spec.ts`, `tests/js/release-descriptor.test.ts`, `offline.test.ts`
 - `docs/technical-design.md` section 9
-- `docs/decisions.md` ADR-072, ADR-073, ADR-074
-- `reports/browser/2026-11-11-377ab93-offline-ready.md`
+- `docs/decisions.md` ADR-073, ADR-074, ADR-075
+- `reports/browser/2026-11-11-a5b3c7d-release-discovery.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F10-05 release discovery commit
 - `b9dc762` F10-03/F10-04 counter worker cache and offline readiness
 - `49f434e` F10-02 counter release descriptor
 - `7d4fe60` F10-01 counter manifest and install guidance

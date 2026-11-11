@@ -3450,3 +3450,52 @@ The shell strip gives immediate, auth-independent readiness and a visible retry 
 - Storage quota needs a hard write block rather than a warning.
 - Physical Android/iOS offline behavior is verified.
 - Sign-out should also remove the last scope or all local data under a retention policy.
+
+
+## ADR-075 - Conditional release discovery and one-time update prompt
+
+### Decision
+
+Serve `GET /counter/release.json` through `CounterReleaseController`:
+
+- Read `config('counter.release_path')` or `public/build/counter-release.json`.
+- Return JSON with `Cache-Control: no-cache, private`, a strong ETag from the contents, and Last-Modified from file mtime.
+- Return 304 for matching If-None-Match/If-Modified-Since; 404 when missing.
+
+Client discovery (`release.ts`):
+
+- Check on startup, focus, visibility-visible, and online.
+- Enforce a 30-minute cooldown in localStorage (`repair-smart.counter.release-check`).
+- Send conditional validators; update ETag/Last-Modified/checkedAt on 200/304.
+- Read the active release from the cached `/build/counter-release.json`.
+- If the server release differs, show one shell banner with a `Later` dismiss.
+- Persist `promptedRelease` and `dismissedRelease`; do not repeat the same prompt.
+- Do not switch caches, call `skipWaiting`, or replace the active app.
+
+### Context
+
+F10-03/F10-04 make the counter offline-capable; users need a lightweight way to learn that a newer release exists without losing unsaved work. Frequent checks would waste bandwidth and annoy staff. The server build descriptor already contains the release ID, so a conditional request can confirm freshness with an empty 304 response. Update staging/activation is deliberately separate (F10-06).
+
+### Alternatives considered
+
+- Poll the full descriptor on every focus/startup. It wastes bandwidth and battery.
+- Use only a timer. Background timers are throttled and miss foreground opportunities.
+- Compare build times instead of release IDs. Hashes are content-derived and safer.
+- Replace caches when a newer release is seen. It could break open forms/queued work.
+- Show a modal on every check. Repeated prompts interrupt the counter.
+- Put release state only in memory. A reload would re-prompt/dismiss unpredictably.
+- Use IndexedDB for check metadata. localStorage is sufficient for public, tiny UI state; the active release remains in Cache Storage.
+- Auto-reload. It would discard in-progress work and conflicts with the user-controlled update design.
+
+### Why this was selected
+
+Conditional GET gives zero body bytes on an unchanged release and a clear release ID when changed. The cooldown and one-time prompt keep the counter quiet, while the banner leaves the active cache untouched. Keeping activation out of this task preserves the staged/multi-tab design.
+
+### Revisit when
+
+- F10-06 adds the accept/stage/activate path.
+- F10-07 adds multi-tab acknowledgement and migrations.
+- The pilot wants a persistent update indicator instead of one prompt.
+- Cooldown/prompt policy needs tuning.
+- The descriptor grows or release metadata moves to a different endpoint.
+- Physical device testing shows different foreground/visibility behavior.

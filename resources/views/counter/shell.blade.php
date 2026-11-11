@@ -38,6 +38,21 @@
             </div>
         </div>
 
+        <div data-counter-update hidden class="border-b border-amber-200 bg-amber-50">
+            <div class="mx-auto flex w-full max-w-3xl items-center justify-between gap-3 px-5 py-2 text-xs sm:px-8">
+                <p data-update-status role="status" aria-live="polite" class="text-amber-950">
+                    A new counter version is available. It will install after you finish current work.
+                </p>
+                <button
+                    type="button"
+                    data-update-dismiss
+                    class="inline-flex min-h-9 items-center justify-center rounded-md border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                >
+                    Later
+                </button>
+            </div>
+        </div>
+
         <main>
             <div id="counter-root" data-state="loading" class="min-h-screen">
                 <noscript>

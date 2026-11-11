@@ -23,6 +23,9 @@ class CounterShellTest extends TestCase
             ->assertSee('data-offline-status', false)
             ->assertSee('data-offline-retry', false)
             ->assertSee('Preparing offline…', false)
+            ->assertSee('data-counter-update', false)
+            ->assertSee('data-update-status', false)
+            ->assertSee('data-update-dismiss', false)
             ->assertSee('Add to Home screen', false)
             ->assertDontSee('customer')
             ->assertDontSee('token');

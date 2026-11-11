@@ -174,6 +174,100 @@ test('counter service worker caches only allowed public counter assets', async (
     expect(restoredAssets.every((path) => path.startsWith('/build/assets/'))).toBe(true);
 });
 
+test('counter warm start revalidates release metadata without asset bodies', async ({ page }) => {
+    await page.goto('/counter');
+    await page.waitForSelector('#counter-root[data-state="unauthenticated"]');
+    await expect(page.locator('[data-offline-status]')).toContainText('Offline ready', { timeout: 20_000 });
+
+    await page.evaluate(() => {
+        const key = 'repair-smart.counter.release-check';
+        const state = JSON.parse(localStorage.getItem(key) ?? '{}');
+        state.checkedAt = 0;
+        localStorage.setItem(key, JSON.stringify(state));
+    });
+
+    const assetResponses: Array<{ url: string; fromServiceWorker: boolean }> = [];
+    const releaseResponse = page.waitForResponse((response) => response.url().includes('/counter/release.json'), {
+        timeout: 20_000,
+    });
+
+    page.on('response', (response) => {
+        if (response.url().includes('/build/assets/')) {
+            assetResponses.push({ url: response.url(), fromServiceWorker: response.fromServiceWorker() });
+        }
+    });
+
+    await page.reload();
+    await page.waitForSelector('#counter-root[data-state="unauthenticated"]');
+    await expect(page.locator('[data-offline-status]')).toContainText('Offline ready', { timeout: 20_000 });
+
+    expect((await releaseResponse).status()).toBe(304);
+    expect(assetResponses.every((response) => response.fromServiceWorker)).toBe(true);
+});
+
+test('counter prompts once for a newer release without changing the active cache', async ({ page }) => {
+    await page.goto('/counter');
+    await page.waitForSelector('#counter-root[data-state="unauthenticated"]');
+    await expect(page.locator('[data-offline-status]')).toContainText('Offline ready', { timeout: 20_000 });
+
+    const before = await page.evaluate(async () => {
+        const cache = await caches.open('repair-smart-counter-assets-v1');
+
+        return (await cache.keys()).map((request) => new URL(request.url).pathname).sort();
+    });
+
+    await page.route('**/counter/release.json', (route) => route.fulfill({
+        status: 200,
+        headers: {
+            'Content-Type': 'application/json',
+            ETag: '"new-release"',
+        },
+        body: JSON.stringify({
+            release: `sha256-${'b'.repeat(64)}`,
+            shell_url: '/counter',
+            api_version: 'v1',
+            assets: [],
+            total_bytes: 0,
+        }),
+    }));
+
+    await page.evaluate(() => {
+        const key = 'repair-smart.counter.release-check';
+        const state = JSON.parse(localStorage.getItem(key) ?? '{}');
+        state.checkedAt = 0;
+        localStorage.setItem(key, JSON.stringify(state));
+    });
+
+    await page.reload();
+    await page.waitForSelector('#counter-root[data-state="unauthenticated"]');
+    await expect(page.locator('[data-counter-update]')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('[data-update-status]')).toContainText('A new counter version is available');
+
+    const after = await page.evaluate(async () => {
+        const cache = await caches.open('repair-smart-counter-assets-v1');
+
+        return (await cache.keys()).map((request) => new URL(request.url).pathname).sort();
+    });
+
+    expect(after).toEqual(before);
+
+    await page.locator('[data-update-dismiss]').click();
+    await expect(page.locator('[data-counter-update]')).toBeHidden();
+
+    await page.evaluate(() => {
+        const key = 'repair-smart.counter.release-check';
+        const state = JSON.parse(localStorage.getItem(key) ?? '{}');
+        state.checkedAt = 0;
+        localStorage.setItem(key, JSON.stringify(state));
+    });
+
+    await page.reload();
+    await page.waitForSelector('#counter-root[data-state="unauthenticated"]');
+    await expect(page.locator('[data-counter-update]')).toBeHidden();
+
+    await page.unroute('**/counter/release.json');
+});
+
 test('counter reopens offline into the remembered branch with a valid lease', async ({ page, context }) => {
     await signIn(page, fixtures.owner);
     await page.goto('/counter');

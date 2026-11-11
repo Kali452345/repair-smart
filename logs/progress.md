@@ -4341,3 +4341,55 @@ Added shell-level offline readiness/retry/storage feedback, saved-session cold r
 ### Next AI
 
 Start F10-05. Serve/check the counter release descriptor conditionally at startup and foreground with a cooldown of at least 30 minutes, compare release IDs, prompt once for a newer release, and keep the active release pointer stable when the worker script changes. Prove warm start sends no unchanged asset body bytes and a new release triggers the prompt without replacing the active app. Do not stage/activate yet; F10-06 owns that.
+
+## 2026-11-11 F10-05 Add lightweight release discovery
+
+### Worked on
+
+Added conditional release metadata serving, cooldown-based discovery, a one-time update prompt, and stable active-cache proof.
+
+### Changed
+
+- Added `CounterReleaseController` and `/counter/release.json`:
+  - JSON descriptor with strong ETag/Last-Modified.
+  - 304 for matching conditional requests; 404 if missing.
+  - Configurable test path via `counter.release_path`.
+- Added `resources/counter/release.ts`:
+  - Checks on startup/focus/visibility/online with a 30-minute cooldown.
+  - Sends conditional validators; stores checkedAt/ETag/Last-Modified/prompt/dismiss state in localStorage.
+  - Reads the active release from the cached build descriptor.
+  - Shows a single dismissible shell banner for a newer release; never switches caches or calls skipWaiting.
+- Added the update banner markup and shell/test assertions.
+- Added `CounterReleaseTest` and Playwright warm-start/new-release/dismiss tests.
+- Added `reports/browser/2026-11-11-a5b3c7d-release-discovery.md`.
+- Recorded ADR-075 and updated architecture, security, technical design, testing, and local-development docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=CounterReleaseTest` | 2 tests, 13 assertions passed |
+| `npm run test:unit` | 100 tests passed |
+| `composer test` | 307 tests, 2323 assertions passed |
+| `composer lint` | Passed |
+| `npm run test:e2e` | 8 Playwright tests passed |
+| `npm run build` | Passed; counter CSS 25.76 kB, counter JS 103.06 kB; release `sha256-9ac35...6cca` |
+
+### Verification
+
+- Release route returns 200 with ETag/Last-Modified and 304 for validators; missing file 404.
+- Warm start sends a conditional request and receives 304; asset responses stay service-worker/cache-backed.
+- A simulated new release shows the banner while asset cache URLs remain unchanged.
+- Dismiss hides the banner; reloading with the same release does not re-prompt.
+- 360 px layout remains usable.
+
+### Remaining
+
+- F10-06 update staging/activation is next.
+- F10-07 multi-tab coordination/migrations follow.
+- The Phase 09 real SMS gate remains open under F09-08.
+- F01-06 GitHub Actions execution remains deferred under ADR-014.
+
+### Next AI
+
+Start F10-06. On an accepted update, persist drafts and pause new sync claims, fetch only missing assets from the new descriptor, verify every file, switch the active release pointer atomically, and reload through the worker. On any failure retain the old build, resume safe work, and report a retryable error. Prove one unsynced job plus an open draft syncs once after the update, and a failed download leaves the old app usable.
