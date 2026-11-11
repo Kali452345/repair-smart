@@ -90,6 +90,7 @@ fi
 release_require_dir "$TARGET_DIR"
 release_require_file "$TARGET_DIR/release-manifest.json"
 release_validate_manifest "$TARGET_DIR/release-manifest.json"
+php "$SCRIPT_DIR/verify-release-assets.php" --root="$TARGET_DIR" >/dev/null
 
 TARGET_ID="$(release_manifest_value "$TARGET_DIR/release-manifest.json" release_id)"
 TARGET_COUNTER_RELEASE="$(release_manifest_value "$TARGET_DIR/release-manifest.json" counter.release)"
