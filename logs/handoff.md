@@ -17,9 +17,9 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F12-03 deployment automation commit
+- HEAD: `234bda1` (`Guard against redeploying the current release id`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F12-03 commit/push.
+- Working tree: clean after the F12-03 commit/push.
 
 ## Phase 04 result
 
@@ -184,7 +184,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added and verified provider-agnostic immutable build, separate migrations, asset-first/descriptor-last publish, atomic switch, worker restart, smoke test, and code-only rollback.
+2026-11-11: added and verified provider-agnostic immutable build, separate migrations, asset-first/descriptor-last publish, atomic switch, worker restart, smoke test, and code-only rollback; final artifact built from the F12-03 commit.
 
 ## Last test
 
@@ -195,7 +195,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `npm run build`: passed; counter release `sha256-53c1bbd...`.
 - Deployment: two clean builds of `6b45a02`, live deploy on the isolated test DB, rollback, and smoke tests passed.
 - `npm run test:e2e` was last green at F11-08 (18 passed, 1 skipped); F12-03 changed scripts/docs only.
-- F12-03 evidence: `reports/release/2026-11-11-6b45a02-deployment-automation.md`.
+- F12-03 evidence: `reports/release/2026-11-11-6b45a02-deployment-automation.md`; final artifact `20261111T151915Z-7e3b976d6bb2`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -224,7 +224,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F12-03 deployment automation commit
+- `234bda1` F12-03 deployment automation and current-release guard
 - `c7acbc5` F12-01 deployment target record (blocked)
 - `3ef5acc` F11-08 Phase 11 regression gate
 - `3c838ce` F11-07 deployment compatibility

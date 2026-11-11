@@ -5060,6 +5060,8 @@ Built and verified a provider-agnostic deployment pipeline: immutable artifact b
 - `queue:work --stop-when-empty` booted and exited cleanly; `schedule:list` listed both per-minute commands.
 - `composer test`: 328 tests / 3040 assertions passed.
 - `composer lint`, `npm run typecheck`, `npm run test:unit` (112), and `npm run build` passed.
+- Final artifact `20261111T151915Z-7e3b976d6bb2` built from F12-03 commit `7e3b976`; verified descriptor/assets and manifest.
+- `234bda1` guards against redeploying an already-current release ID.
 
 ### Remaining
 
