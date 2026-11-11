@@ -3625,3 +3625,62 @@ Positive acknowledgement from every known tab is simple, bounded, and prevents t
 - A rollback-capable release process or dual-schema bundle is designed.
 - Background Sync or multi-device coordination is considered.
 - Physical Android/iOS multi-tab behavior is verified.
+
+
+## ADR-078 - Measured counter bandwidth budgets and caching requirements
+
+### Decision
+
+Measure the F10-08 budgets with a gated Playwright harness (`tests/e2e/bandwidth.spec.ts`, `COUNTER_BANDWIDTH=1`):
+
+- Use browser-context `request.sizes()` plus `response.body()`; compute gzip with Node `zlib.gzipSync(level 9)`.
+- Treat Playwright's negative sizes for service-worker/cache hits as zero network bytes.
+- Report static/application bodies separately from headers, TLS, and initial branch data.
+- Write `test-results/bandwidth.json` and print `BANDWIDTH_REPORT=` for the evidence report.
+
+Measured budgets on build `sha256-2ed27c...e32c`:
+
+| Measure | Observed | Target |
+|---|---|---|
+| Cold core shell assets | 32,128 B gzip (raw 143,065 B) | <= 200 KB |
+| Warm static assets | 0 B network (service worker) | 0 |
+| Intake command | 425 B gzip | <= 10 KB |
+| Status command | 309 B gzip | <= 10 KB |
+| Guest tracking HTML | 1,168 B gzip | <= 10 KB |
+| Conditional release check | 304, 0 B | 0 unchanged bytes |
+| Accepted update | New asset 9,154 B + shell 1,540 B gzip; 0 existing assets re-fetched | Missing assets only |
+
+Deployment requirements recorded as launch checks:
+
+- Enable gzip or brotli for dynamic/HTML responses. The local PHP server sends no content encoding; the raw cold core (143 KB) still meets 200 KB, but production compression must be verified.
+- Serve content-hashed `/build/assets/*` with `Cache-Control: public, max-age=31536000, immutable`. Without it, the local guest refresh re-downloads the 9,154 B gzip public CSS; the combined refresh is 10,322 B gzip, a documented 322 B exception over the 10 KB text budget. With immutable caching, the refresh transfers only the 1,168 B gzip HTML.
+
+The measurement harness is excluded from the default E2E run (skipped unless `COUNTER_BANDWIDTH=1`). The budget report is `reports/bandwidth/2026-11-11-2ed27c-bandwidth.md`.
+
+### Context
+
+F10-08 needs encoded application-body numbers, not a Lighthouse score or a full HAR guess. The local development server does not compress or set immutable cache headers, so a naive browser measurement would conflate server configuration with application size. The counter already has a production build descriptor and service worker, so the harness can isolate cold/warm/action/update phases and report each separately.
+
+### Alternatives considered
+
+- Lighthouse only. It reports a single page-load score, not per-action command bytes or conditional/update behavior.
+- Server access logs. They miss service-worker cache hits, request bodies, and gzip computed sizes; headers are mixed in.
+- A full HAR only. Useful later, but harder to assert per phase and less stable for a repeated gate.
+- Count raw bytes only. The budget is encoded bodies; raw understates the production difference.
+- Count headers/TLS in the budget. The launch boundaries explicitly exclude them.
+- Enable compression in the local PHP server. It would test a development configuration, not the production reverse proxy; record it as a deployment check instead.
+- Add a Laravel static-asset route for cache headers. It bypasses the real web server behavior and creates an app route for static files.
+- Include the public CSS in the guest text-action budget. It is a static asset; report it separately and require immutable caching.
+
+### Why this was selected
+
+The harness is repeatable, phase-specific, and directly asserts the published budgets. It captures worker-originated fetches at the context level and normalizes cache-hit sizes, so warm/update results reflect real network behavior. Separating static assets, initial data, and headers keeps the budget interpretation honest. The two deployment requirements are explicit and testable on staging.
+
+### Revisit when
+
+- Staging/production reverse-proxy behavior is measured with a HAR and real compression/caching.
+- F10-09 adds device/network profiles; rerun the harness there.
+- A release exceeds the action/update budget; record a specific exception and acceptance test.
+- The public CSS or core bundle grows materially.
+- The guest page gains a logo or other static assets.
+- Background Sync or provider callbacks add new request types.

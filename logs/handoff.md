@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F10-01 through F10-07 are complete.** The counter has install metadata, a release descriptor, a scoped static cache, offline readiness/cold reopen, release discovery, verified update staging/activation, and multi-tab coordination/migrations. **Next task: F10-08 Measure the bandwidth budget.**
+**Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F10-01 through F10-08 are complete.** The counter has install metadata, a release descriptor, a scoped static cache, offline readiness/cold reopen, release discovery, verified update staging/activation, multi-tab coordination/migrations, and measured bandwidth budgets. **Next task: F10-09 Validate connectivity recovery on devices.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F10-08 in the [phased plan](../docs/phased-implementation-plan.md#f10-08-measure-the-bandwidth-budget).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F10-09 in the [phased plan](../docs/phased-implementation-plan.md#f10-09-validate-connectivity-recovery-on-devices).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol), [ADR-075](../docs/decisions.md#adr-075---conditional-release-discovery-and-one-time-update-prompt), [ADR-076](../docs/decisions.md#adr-076---pointer-based-update-staging-and-atomic-activation), and [ADR-077](../docs/decisions.md#adr-077---multi-tab-update-acknowledgement-and-forward-only-indexeddb-migrations).
-4. Inspect `scripts/generate-counter-release.mjs`, `public/build/counter-release.json`, `resources/counter/sw.js`, `release.ts`, `tabs.ts`, `storage.ts`, `tests/e2e/counter-flow.spec.ts`, `tests/js/`, `docs/verification-and-release.md`, and `reports/bandwidth/`.
+3. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol), [ADR-077](../docs/decisions.md#adr-077---multi-tab-update-acknowledgement-and-forward-only-indexeddb-migrations), and [ADR-078](../docs/decisions.md#adr-078---measured-counter-bandwidth-budgets-and-caching-requirements).
+4. Inspect `resources/counter/sw.js`, `offline.ts`, `pwa.ts`, `app.ts`, `sync.ts`, `storage.ts`, `tests/e2e/counter-flow.spec.ts`, `tests/js/offline.test.ts`, `reports/bandwidth/2026-11-11-2ed27c-bandwidth.md`, and `docs/verification-and-release.md`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `820b26b` (`Coordinate counter tabs and migrate local storage`)
+- HEAD: F10-08 bandwidth commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F10-07 commit/push.
+- Working tree: expected clean after the F10-08 commit/push.
 
 ## Phase 04 result
 
@@ -79,14 +79,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F10-08 requirements
+## F10-09 requirements
 
-- Measure encoded application bodies separately from headers, TLS, and initial branch data.
-- Cover cold first setup, warm start, one intake, one status update, guest refresh, conditional release check, and accepted upgrade.
-- Report initial core assets against 200 KB, unchanged warm assets against zero, and normal text actions against 10 KB.
-- Fix or document a specific budget exception before launch.
-- Record the method and raw sizes under `reports/bandwidth/`.
-- Do not represent deferred CI as bandwidth evidence.
+- Test supported mobile browsers and install modes for foreground recovery.
+- If Background Sync is used, keep it an enhancement with the same auth/queue rules; do not rely on it for the cross-browser guarantee.
+- Prove a device without Background Sync still sends pending jobs when reopened on working internet.
+- Prove cache eviction returns to connected setup without showing a false offline-ready state.
+- Complete the Phase 10 gate: installed offline navigation, update consent, no data loss during upgrade, and measured bandwidth.
+- Record device/browser limitations honestly if a physical device is unavailable.
 
 ## Deferred CI gate
 
@@ -113,7 +113,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F10-08 bandwidth budget measurement and any specific exception/fix.
+- F10-09 device connectivity recovery, cache eviction, and the Phase 10 gate.
 
 ## Broken or risky areas
 
@@ -159,7 +159,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added multi-tab idle acknowledgement before staging/activation, activation broadcasts, retained previous release assets, and additive IndexedDB v2 migrations with fail-closed stale tabs.
+2026-11-11: measured the counter bandwidth budgets, added a gated Playwright harness, and documented the compression/immutable-caching deployment requirements.
 
 ## Last test
 
@@ -167,8 +167,9 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `composer lint`: passed.
 - `npm run typecheck`: passed.
 - `npm run test:unit`: 110 tests passed.
-- `npm run test:e2e` (12) and `npm run build`: passed.
-- F10-07 evidence: `reports/browser/2026-11-11-10cf16c-multitab-migrations.md`.
+- `npm run test:e2e`: 12 passed, 1 skipped (gated bandwidth harness).
+- `COUNTER_BANDWIDTH=1 npm run test:e2e -- --grep "bandwidth budget"`: 1 passed.
+- F10-08 evidence: `reports/bandwidth/2026-11-11-2ed27c-bandwidth.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -180,26 +181,26 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Measure cold/warm setup, intake, status, guest refresh, release check, and update bodies.
-2. Record encoded bytes separately from headers/TLS/data and compare to budgets.
-3. Fix or document any specific budget exception.
-4. Save the report under `reports/bandwidth/` and update the Phase 10 gate.
-5. Run the relevant suites and continue with F10-09.
+1. Exercise foreground recovery and installed offline navigation on supported browsers/modes.
+2. Prove a browser without Background Sync still syncs pending jobs when reopened online.
+3. Prove cache eviction returns to connected setup without a false offline-ready state.
+4. Record device/browser limitations and complete the Phase 10 gate.
+5. Run the full suites and record the gate.
 
 ## Files most relevant to the next action
 
-- `scripts/generate-counter-release.mjs`, `public/build/counter-release.json`
-- `resources/counter/sw.js`, `release.ts`, `tabs.ts`, `storage.ts`
-- `resources/views/counter/shell.blade.php`, `routes/web.php`
-- `tests/e2e/counter-flow.spec.ts`, `tests/js/`
+- `resources/counter/sw.js`, `offline.ts`, `pwa.ts`, `app.ts`, `sync.ts`, `storage.ts`
+- `tests/e2e/counter-flow.spec.ts`, `tests/e2e/bandwidth.spec.ts`, `tests/js/`
+- `docs/verification-and-release.md` Phase 10 gate, `docs/testing.md`
 - `docs/technical-design.md` section 9
-- `docs/decisions.md` ADR-075, ADR-076, ADR-077
+- `docs/decisions.md` ADR-077, ADR-078
+- `reports/bandwidth/2026-11-11-2ed27c-bandwidth.md`
 - `reports/browser/2026-11-11-10cf16c-multitab-migrations.md`
-- `docs/verification-and-release.md`, `docs/testing.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F10-08 bandwidth harness/report commit
 - `820b26b` F10-07 multi-tab coordination and IndexedDB migrations
 - `10cf16c` F10-06 counter update staging/activation
 - `6fa750e` F10-05 counter release discovery and update prompt

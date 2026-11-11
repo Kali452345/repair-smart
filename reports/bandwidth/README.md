@@ -44,6 +44,13 @@ Use this template for the F10-08 bandwidth report and any later remeasurement. T
 - Screenshot or recording:
 ```
 
+## Harness
+
+- Run `COUNTER_BANDWIDTH=1 npm run test:e2e -- --grep "bandwidth budget"`.
+- The Playwright harness writes `test-results/bandwidth.json` and prints `BANDWIDTH_REPORT=`.
+- The default E2E run skips this gated test.
+- The harness uses the seeded E2E database and the production Vite build; it does not measure headers/TLS as application bodies.
+
 ## Rules
 
 - Measure a production build, not the development server.

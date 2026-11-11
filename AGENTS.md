@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 has started: F10-01 manifest/icons/install, F10-02 release descriptor, F10-03 worker/static cache, F10-04 offline readiness/cold reopen, F10-05 release discovery, F10-06 update staging/activation, and F10-07 multi-tab updates/migrations are complete. Phase 10 continues at F10-08 bandwidth measurement. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 has started: F10-01 manifest/icons/install, F10-02 release descriptor, F10-03 worker/static cache, F10-04 offline readiness/cold reopen, F10-05 release discovery, F10-06 update staging/activation, F10-07 multi-tab updates/migrations, and F10-08 bandwidth measurement are complete. Phase 10 continues at F10-09 device connectivity recovery. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -384,14 +384,15 @@ Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-
 - An accepted update saves an open draft, pauses new sync claims, stages only missing/changed assets with byte/SHA-256 verification, switches `/counter/active-release.json` atomically, and reloads. Failures keep the old pointer/build and resume sync. Per-release shell caches isolate old/new shells.
 - Every known counter tab must acknowledge as idle before staging and before the pointer switch; busy/unresponsive tabs defer the update, closed tabs do not. Activation broadcasts to other tabs, which reload onto the same release. Old shells/assets are retained and the pointer records the previous release.
 - IndexedDB is at version 2; migrations are additive, preserve queued commands, and stale connections fail closed with `SCHEMA_OUTDATED` and reload guidance.
+- F10-08 measured cold core shell assets at 32,128 B gzip, warm static assets at 0 B, intake at 425 B gzip, status at 309 B gzip, guest tracking HTML at 1,168 B gzip, conditional checks at 304/0 B, and an accepted update at only new assets. Production must enable compression and immutable `/build/assets/*` caching. Evidence is in [reports/bandwidth/2026-11-11-2ed27c-bandwidth.md](reports/bandwidth/2026-11-11-2ed27c-bandwidth.md).
 
 ### In Progress
 
-- F10-08: bandwidth budget measurement for cold/warm setup, intake, status, guest refresh, conditional release check, and accepted upgrade.
+- F10-09: device connectivity recovery, installed offline navigation, cache eviction, and foreground/Background Sync behavior.
 
 ### Not Yet Implemented
 
-- Device connectivity recovery (F10-09), old-release cache cleanup policy, real handset SMS evidence, and production launch gates.
+- Old-release cache cleanup policy, real handset SMS evidence, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

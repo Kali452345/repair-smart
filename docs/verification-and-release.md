@@ -319,6 +319,24 @@ Phase 07 closed the online counter interface before local persistence. Phase 08 
 
 Phase 09 automated implementation is complete locally, but the Phase 09 gate is **not green**: no real Hubtel send or approved handset delivery has been performed. Phase 10 may start, but the real SMS check must pass before launch/F12-08. Do not describe SMS delivery as verified from mocked or local tests alone.
 
+## Phase 10 gate (in progress)
+
+| Gate item | Status | Evidence |
+|---|---|---|
+| Counter manifest and install guidance | Complete | F10-01; `CounterShellTest`, `install.test.ts`, ADR-071 |
+| Build-time release descriptor | Complete | F10-02; `release-descriptor.test.ts`, ADR-072 |
+| Counter-scoped worker/static cache | Complete | F10-03; `CounterServiceWorkerTest`, Playwright Cache Storage flow, ADR-073 |
+| Offline readiness/cold reopen | Complete | F10-04; `offline.test.ts`, `startup.test.ts`, Playwright flows, ADR-074 |
+| Conditional release discovery | Complete | F10-05; `CounterReleaseTest`, Playwright flows, ADR-075 |
+| Update staging/activation | Complete | F10-06; Playwright update/failure flows, ADR-076 |
+| Multi-tab coordination/migrations | Complete | F10-07; `tabs.test.ts`, `storage.test.ts`, Playwright flows, ADR-077 |
+| Bandwidth budget | Complete | F10-08; [bandwidth evidence](../reports/bandwidth/2026-11-11-2ed27c-bandwidth.md), ADR-078 |
+| Device connectivity recovery/install gate | Open | F10-09 |
+| Real staging/handset SMS delivery | Open - blocked | F09-08; EXT-004/006/007/008 pending |
+| Deferred CI | Open launch gate | ADR-014 |
+
+Phase 10 automated implementation is complete through F10-08. The device/install gate (F10-09), real handset SMS delivery, and CI execution remain open. Staging must also verify HTTP compression and immutable `/build/assets/*` caching.
+
 ## Review cadence
 
 - Review this ownership record at every phase gate.

@@ -275,6 +275,7 @@ The command prompts for a password twice. To generate one instead, pass `--gener
 - The descriptor is generated, gitignored, and must match the compiled assets. Do not hand-edit it.
 - It rejects missing files, non-counter imports, Filament/admin assets, and unsupported API/shell values.
 - `/counter/release.json` serves the descriptor with ETag/Last-Modified and 304 support. The counter checks it at startup/foreground with a 30-minute cooldown and shows a dismissible update banner. Accepting an update saves drafts, pauses new claims, stages/verifies missing assets, switches `/counter/active-release.json`, and reloads; failures keep the old build. Other open tabs must acknowledge as idle before staging/activation; an unresponsive tab defers the update. IndexedDB is at version 2; migrations are additive and preserve queued commands, and stale tabs ask for a reload.
+- Bandwidth evidence: `COUNTER_BANDWIDTH=1 npm run test:e2e -- --grep "bandwidth budget"` writes `test-results/bandwidth.json`. The default E2E run skips this harness. Staging/production must enable gzip or brotli and serve `/build/assets/*` with immutable caching; the local PHP server does neither.
 
 ## Public web entry
 

@@ -4518,3 +4518,61 @@ Added cross-tab update acknowledgement, release retention, and forward-only Inde
 ### Next AI
 
 Start F10-08. Measure encoded application bodies separately from headers/TLS/initial data for cold first setup, warm start, one intake, one status update, guest refresh, conditional release check, and accepted upgrade. Report initial core assets against 200 KB, unchanged warm assets against zero, and normal text actions against 10 KB; fix or document a specific exception before launch. Record the measurement method and raw sizes in `reports/bandwidth/`.
+
+## 2026-11-11 F10-08 Measure the bandwidth budget
+
+### Worked on
+
+Measured the published bandwidth budgets with a repeatable browser harness and recorded the staging/deployment requirements.
+
+### Changed
+
+- Added `tests/e2e/bandwidth.spec.ts`, gated by `COUNTER_BANDWIDTH=1`:
+  - Cold first setup, warm start, signed-in bootstrap, intake, status, guest first load/refresh, conditional release check, and accepted update.
+  - Context-level request capture so worker-originated fetches are included.
+  - Playwright negative cache-hit sizes normalized to zero network bytes.
+  - Writes `test-results/bandwidth.json` and prints `BANDWIDTH_REPORT=`.
+- Added `reports/bandwidth/2026-11-11-2ed27c-bandwidth.md`.
+- Recorded ADR-078 and updated technical design, testing, local-development, verification-and-release, and the bandwidth README.
+- Documented production requirements: gzip/brotli and immutable caching for `/build/assets/*`.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `COUNTER_BANDWIDTH=1 npm run test:e2e -- --grep "bandwidth budget"` | 1 test passed |
+| `composer test` | 307 tests, 2328 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 110 tests passed |
+| `npm run test:e2e` | 12 passed, 1 skipped (bandwidth harness) |
+| `npm run build` | Passed; release `sha256-2ed27c...e32c` |
+
+### Measurements
+
+- Cold core shell assets: 32,128 B gzip / 143,065 B raw (target <= 200 KB).
+- Warm static assets: 0 B network; only the 133 B session response.
+- Intake command: 425 B gzip total (target <= 10 KB).
+- Status command: 309 B gzip total (target <= 10 KB).
+- Guest tracking HTML: 1,168 B gzip; refresh 1,168 B.
+- Conditional release check: 304, 0 B.
+- Accepted update: new asset 9,154 B + new shell 1,540 B gzip; 0 existing counter assets re-fetched.
+
+### Verification
+
+- The bandwidth harness passes and writes the JSON artifact.
+- The default E2E suite skips the gated harness and still passes 12 flows.
+- All PHP/unit/typecheck/lint/build checks pass.
+- The report records the two deployment requirements: compression and immutable build-asset caching.
+
+### Remaining
+
+- F10-09 device connectivity recovery is next.
+- Staging must verify compression, immutable asset caching, TLS, and a real HAR.
+- Old-release cache cleanup is deferred.
+- The Phase 09 real SMS gate remains open under F09-08.
+- F01-06 GitHub Actions execution remains deferred under ADR-014.
+
+### Next AI
+
+Start F10-09. Test supported mobile browsers and install modes for foreground recovery, cache eviction, and installed offline navigation. If Background Sync is used, keep it an enhancement with the same auth/queue rules. Prove a device without Background Sync still sends pending jobs when reopened online, and cache eviction returns to connected setup without a false offline-ready state. Complete the Phase 10 gate.
