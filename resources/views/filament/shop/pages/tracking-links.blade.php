@@ -61,7 +61,13 @@
                                 @endif
                             </td>
                             <td class="py-3 pr-4">
-                                @if ($repair['sms_enabled'])
+                                @if ($repair['sms_issue'])
+                                    <span class="font-medium text-amber-700">{{ ucfirst($repair['sms_issue']['state']) }}</span>
+                                    <p class="mt-1 text-xs text-gray-500">{{ $repair['sms_issue']['error_code'] }}</p>
+                                    @if ($repair['sms_issue']['error_message'])
+                                        <p class="mt-1 text-xs text-gray-500">{{ \Illuminate\Support\Str::limit($repair['sms_issue']['error_message'], 80) }}</p>
+                                    @endif
+                                @elseif ($repair['sms_enabled'])
                                     <span class="text-green-700">On</span>
                                     @if ($repair['sms_queued'] > 0)
                                         <span class="ml-1 text-gray-500">({{ $repair['sms_queued'] }} queued)</span>
@@ -89,6 +95,26 @@
                                             wire:confirm="Revoke this repair's tracking link?"
                                         >
                                             Revoke
+                                        </x-filament::button>
+                                    @endif
+
+                                    @if ($repair['sms_issue'] && $repair['sms_issue']['state'] === 'ambiguous')
+                                        <x-filament::button
+                                            size="sm"
+                                            color="warning"
+                                            wire:click="retrySms('{{ $repair['sms_issue']['id'] }}')"
+                                            wire:confirm="Approve one more send attempt for this ambiguous SMS?"
+                                        >
+                                            Retry SMS
+                                        </x-filament::button>
+
+                                        <x-filament::button
+                                            size="sm"
+                                            color="danger"
+                                            wire:click="markSmsFailed('{{ $repair['sms_issue']['id'] }}')"
+                                            wire:confirm="Close this ambiguous SMS as failed after review?"
+                                        >
+                                            Mark failed
                                         </x-filament::button>
                                     @endif
 

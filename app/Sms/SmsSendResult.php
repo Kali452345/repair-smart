@@ -19,6 +19,7 @@ final class SmsSendResult
         public readonly ?string $errorCode = null,
         public readonly ?string $errorMessage = null,
         public readonly ?int $retryAfterSeconds = null,
+        public readonly bool $retryable = false,
     ) {}
 
     public static function accepted(string $providerMessageId): self
@@ -33,8 +34,12 @@ final class SmsSendResult
         );
     }
 
-    public static function failed(string $errorCode, string $errorMessage, ?int $retryAfterSeconds = null): self
-    {
+    public static function failed(
+        string $errorCode,
+        string $errorMessage,
+        ?int $retryAfterSeconds = null,
+        bool $retryable = false,
+    ): self {
         if ($retryAfterSeconds !== null && $retryAfterSeconds < 0) {
             throw new InvalidArgumentException('The SMS retry delay cannot be negative.');
         }
@@ -44,6 +49,7 @@ final class SmsSendResult
             errorCode: $errorCode,
             errorMessage: $errorMessage,
             retryAfterSeconds: $retryAfterSeconds,
+            retryable: $retryable,
         );
     }
 
@@ -66,6 +72,7 @@ final class SmsSendResult
         string $errorCode,
         string $errorMessage,
         ?int $retryAfterSeconds = null,
+        bool $retryable = false,
     ): self {
         $errorCode = trim($errorCode);
 
@@ -78,6 +85,7 @@ final class SmsSendResult
             errorCode: $errorCode,
             errorMessage: Str::limit(trim($errorMessage), 500, ''),
             retryAfterSeconds: $retryAfterSeconds,
+            retryable: $retryable,
         );
     }
 }

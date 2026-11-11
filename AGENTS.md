@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 08 are complete. F09-01 through F09-04 are complete: the tenant-scoped SMS outbox, transactional intents, suppression/opt-out, templates, provider contract/fake, and the scheduled claim/lease worker are in place. Phase 09 continues at F09-05 retries and ambiguous recovery. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 08 are complete. F09-01 through F09-05 are complete: the tenant-scoped SMS outbox, transactional intents, suppression/opt-out, templates, provider contract/fake, scheduled claim/lease worker, retries, and ambiguous recovery are in place. Phase 09 continues at F09-06 the real provider adapter. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -372,14 +372,15 @@ Phase 00 through Phase 08 are complete. F09-01 through F09-04 are complete: the 
 - Intake and the first Ready transition write notification intents inside the repair transaction; ineligible collection messages are suppressed with a reason, and replay/second-Ready stays one event per type. Owners can turn off future repair SMS with an audited action, and disabling collection messaging suppresses queued ready rows.
 - Deterministic intake/Ready templates contain only the shop name and trusted tracking URL. The typed provider contract distinguishes accepted, failed, and ambiguous outcomes, carries bounded provider IDs/errors, and has a deterministic test fake.
 - `sms:dispatch-due` sweeps enabled shops every minute; jobs claim due rows with a 60-second owner/lease, send outside the lock, and record accepted/failed/ambiguous under a stale-owner fence. The unconfigured provider fails closed until F09-06.
+- Retryable failures back off 1/5/30 minutes up to four attempts; provider Retry-After can lengthen a delay. Ambiguous/abandoned sends never auto-resend. Pre-I/O eligibility rechecks suppress stale consent/shop/branch/status, and owners can explicitly retry or close ambiguous deliveries from the Tracking links page.
 
 ### In Progress
 
-- F09-05: retry/backoff and ambiguous recovery, four-attempt cap, pre-I/O consent/shop recheck, sanitized operator visibility, and controlled reconciliation.
+- F09-06: Hubtel Business SMS adapter, config-bound credentials/sender, HTTP timeouts, verified response fixtures, and sanitized transport error classification.
 
 ### Not Yet Implemented
 
-- Real SMS provider delivery (F09-06), PWA installability, and production launch gates.
+- Provider status reconciliation (F09-07), real handset verification (F09-08), PWA installability, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

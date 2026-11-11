@@ -78,6 +78,22 @@ class SmsOutboxMessage extends Model
             });
     }
 
+    /**
+     * Expired sending leases. The worker must mark these ambiguous, not resend.
+     *
+     * @param  Builder<SmsOutboxMessage>  $query
+     * @return Builder<SmsOutboxMessage>
+     */
+    public function scopeAbandonedSending(Builder $query): Builder
+    {
+        return $query
+            ->where('state', SmsDeliveryState::Sending)
+            ->where(function (Builder $expired) {
+                $expired->whereNull('send_lease_expires_at')
+                    ->orWhere('send_lease_expires_at', '<=', now());
+            });
+    }
+
     public function shop(): BelongsTo
     {
         return $this->belongsTo(Shop::class);

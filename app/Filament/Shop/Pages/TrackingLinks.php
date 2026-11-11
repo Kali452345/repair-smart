@@ -9,6 +9,7 @@ use App\Models\RepairTrackingToken;
 use App\Models\Shop;
 use App\Models\SmsOutboxMessage;
 use App\Sms\RepairSmsPreferences;
+use App\Sms\SmsReconciliation;
 use App\Tenancy\TenantContext;
 use App\Tracking\TrackingLinks as TrackingLinkBuilder;
 use App\Tracking\TrackingTokenManager;
@@ -81,6 +82,46 @@ class TrackingLinks extends Page
         Notification::make()->success()->title('Future SMS turned off')->send();
     }
 
+    public function retrySms(string $messageId): void
+    {
+        $message = $this->findMessage($messageId);
+
+        try {
+            $approved = app(SmsReconciliation::class)->retry($message, auth()->user());
+        } catch (AuthorizationException) {
+            Notification::make()->danger()->title('Only an owner can reconcile SMS delivery.')->send();
+
+            return;
+        }
+
+        $this->message = $approved
+            ? 'SMS retry approved. The worker will make one more attempt.'
+            : 'This SMS is no longer ambiguous.';
+        $this->loadRepairs();
+
+        Notification::make()->success()->title($approved ? 'SMS retry approved' : 'No change')->send();
+    }
+
+    public function markSmsFailed(string $messageId): void
+    {
+        $message = $this->findMessage($messageId);
+
+        try {
+            $closed = app(SmsReconciliation::class)->markFailed($message, auth()->user());
+        } catch (AuthorizationException) {
+            Notification::make()->danger()->title('Only an owner can reconcile SMS delivery.')->send();
+
+            return;
+        }
+
+        $this->message = $closed
+            ? 'Ambiguous SMS closed as failed after review.'
+            : 'This SMS is no longer ambiguous.';
+        $this->loadRepairs();
+
+        Notification::make()->success()->title($closed ? 'SMS closed as failed' : 'No change')->send();
+    }
+
     public function revoke(string $repairId): void
     {
         $repair = $this->findRepair($repairId);
@@ -138,6 +179,19 @@ class TrackingLinks extends Page
                 ->groupBy('repair_id')
                 ->pluck('aggregate', 'repair_id');
 
+            $smsIssues = SmsOutboxMessage::query()
+                ->where('shop_id', $tenant->id)
+                ->whereIn('repair_id', $repairs->pluck('id')->all())
+                ->whereIn('state', [
+                    SmsDeliveryState::Failed->value,
+                    SmsDeliveryState::Ambiguous->value,
+                ])
+                ->orderByDesc('updated_at')
+                ->orderByDesc('id')
+                ->get()
+                ->unique('repair_id')
+                ->keyBy('repair_id');
+
             return $repairs->map(fn (Repair $repair): array => [
                 'id' => $repair->id,
                 'reference' => $repair->reference,
@@ -147,9 +201,28 @@ class TrackingLinks extends Page
                 'has_current' => in_array($repair->id, $current, true),
                 'sms_enabled' => (bool) $repair->sms_opt_in,
                 'sms_queued' => (int) ($queuedSms[$repair->id] ?? 0),
+                'sms_issue' => ($issue = $smsIssues->get($repair->id)) ? [
+                    'id' => $issue->id,
+                    'state' => $issue->state->value,
+                    'error_code' => $issue->last_error_code,
+                    'error_message' => $issue->last_error_message,
+                ] : null,
                 'updated_at' => $repair->updated_at?->format('j M Y, H:i'),
             ])->all();
         });
+    }
+
+    private function findMessage(string $messageId): SmsOutboxMessage
+    {
+        $tenant = $this->tenant();
+
+        return app(TenantContext::class)->run(
+            $tenant->id,
+            fn () => SmsOutboxMessage::query()
+                ->where('shop_id', $tenant->id)
+                ->whereKey($messageId)
+                ->firstOrFail(),
+        );
     }
 
     private function findRepair(string $repairId): Repair

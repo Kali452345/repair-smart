@@ -95,12 +95,13 @@ class SmsTemplateProviderTest extends TestCase
 
     public function test_failed_and_ambiguous_results_keep_bounded_classification(): void
     {
-        $failed = SmsSendResult::failed('rate_limited', str_repeat('Too many requests. ', 40), 30);
+        $failed = SmsSendResult::failed('rate_limited', str_repeat('Too many requests. ', 40), 30, true);
         $ambiguous = SmsSendResult::ambiguous('timeout', 'The provider did not respond.');
 
         $this->assertSame(SmsSendOutcome::Failed, $failed->outcome);
         $this->assertSame('rate_limited', $failed->errorCode);
         $this->assertSame(30, $failed->retryAfterSeconds);
+        $this->assertTrue($failed->retryable);
         $this->assertSame(500, strlen((string) $failed->errorMessage));
         $this->assertSame(SmsSendOutcome::Ambiguous, $ambiguous->outcome);
         $this->assertNull($ambiguous->providerMessageId);

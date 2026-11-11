@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Sms\SmsDeliveryService;
+use App\Sms\SmsEligibility;
 use App\Sms\SmsMessage;
 use App\Sms\SmsProvider;
 use App\Sms\SmsSendResult;
@@ -39,6 +40,7 @@ final class ProcessSmsOutboxMessage implements ShouldQueue
 
     public function handle(
         SmsDeliveryService $delivery,
+        SmsEligibility $eligibility,
         SmsProvider $provider,
         SmsTemplates $templates,
     ): void {
@@ -46,6 +48,14 @@ final class ProcessSmsOutboxMessage implements ShouldQueue
         $message = $delivery->claim($this->shopId, $this->messageId, $ownerId);
 
         if (! $message) {
+            return;
+        }
+
+        $suppressionReason = $eligibility->suppressionReason($message);
+
+        if ($suppressionReason !== null) {
+            $delivery->suppress($message, $ownerId, $suppressionReason);
+
             return;
         }
 

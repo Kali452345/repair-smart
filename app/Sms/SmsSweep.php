@@ -28,13 +28,24 @@ final class SmsSweep
             ->orderBy('id')
             ->pluck('id')
             ->each(function (string $shopId) use ($limitPerShop, &$dispatched): void {
-                $ids = $this->tenantContext->run($shopId, fn (): array => SmsOutboxMessage::query()
-                    ->dueForDispatch()
-                    ->orderBy('next_attempt_at')
-                    ->orderBy('id')
-                    ->limit($limitPerShop)
-                    ->pluck('id')
-                    ->all());
+                $ids = $this->tenantContext->run($shopId, function () use ($limitPerShop): array {
+                    $due = SmsOutboxMessage::query()
+                        ->dueForDispatch()
+                        ->orderBy('next_attempt_at')
+                        ->orderBy('id')
+                        ->limit($limitPerShop)
+                        ->pluck('id')
+                        ->all();
+                    $abandoned = SmsOutboxMessage::query()
+                        ->abandonedSending()
+                        ->orderBy('send_lease_expires_at')
+                        ->orderBy('id')
+                        ->limit($limitPerShop)
+                        ->pluck('id')
+                        ->all();
+
+                    return array_slice(array_values(array_unique([...$due, ...$abandoned])), 0, $limitPerShop);
+                });
 
                 foreach ($ids as $id) {
                     ProcessSmsOutboxMessage::dispatch($shopId, $id);

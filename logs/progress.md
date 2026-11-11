@@ -3928,3 +3928,64 @@ Added the due-work sweep, idempotent dispatch jobs, short claim/lease transactio
 ### Next AI
 
 Start F09-05. Map send outcomes to retry_wait/failed/ambiguous transitions with 1/5/30-minute backoff and a four-attempt cap. Recheck consent, shop state, and suppression immediately before provider I/O. Treat possible acceptance or an abandoned send as ambiguous, never blind-resend, and expose sanitized operator status with a controlled reconciliation decision. Prove temporary failures retry, permanent failures stop, lost responses do not resend, and SMS failure never invalidates the repair.
+
+## 2026-11-11 F09-05 Implement retries and ambiguous recovery
+
+### Worked on
+
+Added retry/backoff, pre-I/O eligibility rechecks, ambiguous abandoned-send handling, and owner-controlled reconciliation for ambiguous SMS.
+
+### Changed
+
+- Added `retryable` to failed provider results.
+- Added `SmsRetryPolicy`:
+  - Four total attempts with 60s/5m/30m backoff.
+  - Provider Retry-After can lengthen but not shorten.
+  - Ambiguous and non-retryable failures never retry.
+- `SmsDeliveryService`:
+  - Retryable failure → `retry_wait` with next attempt; permanent/capped failure → `failed`.
+  - Expired `sending` lease → `ambiguous`/`lease_expired`, never reclaimed for resend.
+  - Suspended shop suppresses pending/retry work.
+  - Added fenced `suppress()`.
+- Added `SmsEligibility` pre-I/O checks for shop, branch, consent, recipient presence/match, collection setting, and Ready status; failures suppress with bounded reasons.
+- `ProcessSmsOutboxMessage` runs eligibility after claim and before rendering/provider I/O.
+- `SmsSweep` now includes expired sending rows for ambiguous recovery.
+- Added `SmsReconciliation`:
+  - Owner retry resets attempts/errors, requeues, audits `sms.delivery.retry_approved`.
+  - Owner close sets failed/operator_closed and audits `sms.delivery.failed_confirmed`.
+- Tracking links page shows ambiguous/failed SMS state, sanitized error code/message, and Retry/Mark failed only for ambiguous rows.
+- Added `tests/Feature/SmsRetryTest.php`; updated the dispatch ambiguity/eligibility tests and provider retryable assertion.
+- Added `reports/sms/2026-11-11-bedb69c-retries-ambiguous.md`.
+- Recorded ADR-068 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=SmsRetryTest` | 15 tests, 79 assertions passed |
+| Combined SMS filters | 45 tests, 255 assertions passed |
+| `composer test` | 282 tests, 2105 assertions passed |
+| `composer lint` | Passed |
+| `npm run test:e2e` | 4 Playwright tests passed |
+| `npm run build` | Passed; counter CSS 24.65 kB, counter JS 94.54 kB |
+
+### Verification
+
+- Temporary failure retries with 60s; a longer provider Retry-After wins; a later attempt accepts.
+- Permanent failure stops; fourth retryable failure hits the cap and stops.
+- Lost provider response becomes ambiguous and is not sent again.
+- Expired sending lease becomes ambiguous `lease_expired`; the sweep recovers it.
+- Consent/branch/shop/status changes suppress without a provider call.
+- Repair status/version/events remain unchanged through SMS failure.
+- Owner retry resets the cycle, audits, and accepts on the next job; owner close records operator_closed.
+- Front desk is denied; the owner panel shows sanitized ambiguous state and retries.
+
+### Remaining
+
+- F09-06 real Hubtel adapter is next; external credentials/sender remain pending.
+- F09-07 provider status reconciliation follows.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F09-06. Read the current official Hubtel Business SMS documentation before coding, then implement a config-bound adapter with HTTP timeouts, sanitized error classification, and fixtures from verified response shapes. Keep credentials/sender outside the repository. Mock the transport for success, throttling, auth failure, invalid number, and uncertain response; prove no credentials or personal data appear in logs. Record external-input blockers if the account/sender is still unavailable.

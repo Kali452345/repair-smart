@@ -9,6 +9,7 @@ use App\Repairs\CreateRepair;
 use App\Repairs\IntakeValidator;
 use App\Repairs\RepairIntakeResult;
 use App\Sms\SmsDeliveryService;
+use App\Sms\SmsEligibility;
 use App\Sms\SmsProvider;
 use App\Sms\SmsSendResult;
 use App\Sms\SmsSweep;
@@ -53,7 +54,7 @@ class SmsDispatchTest extends TestCase
         $this->assertNull($second);
     }
 
-    public function test_stale_worker_cannot_record_after_a_lease_is_reclaimed(): void
+    public function test_abandoned_send_becomes_ambiguous_without_resend(): void
     {
         $fixtures = TenantFixtures::create();
         $message = $this->createRepairAndMessage($fixtures);
@@ -73,30 +74,18 @@ class SmsDispatchTest extends TestCase
 
         $second = $service->claim($shopId, $message->id, $secondOwner);
 
-        $this->assertNotNull($second);
-        $this->assertSame(2, $second->attempts);
-        $this->assertSame($secondOwner, $second->send_lease_owner);
-
-        $this->assertFalse($service->record($first, $firstOwner, SmsSendResult::accepted('stale-provider-id')));
-
-        app(TenantContext::class)->run($shopId, function () use ($message, $secondOwner): void {
-            $row = SmsOutboxMessage::query()->whereKey($message->id)->sole();
-
-            $this->assertSame(SmsDeliveryState::Sending, $row->state);
-            $this->assertSame($secondOwner, $row->send_lease_owner);
-            $this->assertNull($row->provider_message_id);
-        });
-
-        $this->assertTrue($service->record($second, $secondOwner, SmsSendResult::accepted('provider-123')));
+        $this->assertNull($second);
+        $this->assertFalse($service->record($first, $firstOwner, SmsSendResult::accepted('late-provider-id')));
 
         app(TenantContext::class)->run($shopId, function () use ($message): void {
             $row = SmsOutboxMessage::query()->whereKey($message->id)->sole();
 
-            $this->assertSame(SmsDeliveryState::Accepted, $row->state);
-            $this->assertSame('provider-123', $row->provider_message_id);
+            $this->assertSame(SmsDeliveryState::Ambiguous, $row->state);
+            $this->assertSame('lease_expired', $row->last_error_code);
+            $this->assertSame(1, $row->attempts);
             $this->assertNull($row->send_lease_owner);
             $this->assertNull($row->send_lease_expires_at);
-            $this->assertNotNull($row->accepted_at);
+            $this->assertNull($row->provider_message_id);
         });
     }
 
@@ -274,6 +263,7 @@ class SmsDispatchTest extends TestCase
 
         $job->handle(
             app(SmsDeliveryService::class),
+            app(SmsEligibility::class),
             $provider,
             app(SmsTemplates::class),
         );

@@ -3058,3 +3058,65 @@ Per-shop context preserves RLS while still allowing a global internal sweep. The
 - A multi-process stress harness or queue-worker test is added.
 - The sweep limit/lease duration needs tuning from pilot evidence.
 - The scheduler/worker deployment behavior is verified in staging.
+
+
+## ADR-068 - Retry policy, pre-send eligibility, and ambiguous reconciliation
+
+### Decision
+
+Retry policy:
+
+- `SmsRetryPolicy` allows four total attempts with 1, 5, and 30 minute delays after attempts 1, 2, and 3.
+- Only `SmsSendResult::failed(..., retryable: true)` retries.
+- A provider `retryAfterSeconds` lengthens but never shortens the delay.
+- A retryable failure at attempt 4 becomes `failed`.
+- Ambiguous outcomes never retry automatically.
+
+Eligibility:
+
+- Immediately before provider I/O, `SmsEligibility` rechecks shop enabled, branch active, repair consent, recipient presence/match, and for Ready messages the collection setting and current `ready` status.
+- Failure marks the row `suppressed` with a bounded reason and does not call the provider.
+- Claim also suppresses pending/retry rows for a suspended shop; an expired `sending` lease is handled first as ambiguous.
+
+Ambiguous recovery:
+
+- An expired `sending` lease becomes `ambiguous`/`lease_expired`; it is not reclaimed for resend.
+- `SmsSweep` includes expired sending rows so recovery is automatic.
+- A provider exception becomes `ambiguous`/`send_exception`; repeated jobs cannot send it again.
+- A late worker cannot record after the lease was replaced because the owner fence no longer matches.
+
+Reconciliation:
+
+- `SmsReconciliation::retry()` is owner-only, requires `ambiguous`, resets attempts to 0, clears provider/error fields, sets pending/due, audits `sms.delivery.retry_approved`, and dispatches a new job.
+- `markFailed()` is owner-only, requires `ambiguous`, sets failed with `operator_closed`, and audits `sms.delivery.failed_confirmed`.
+- The owner Tracking links table shows ambiguous/failed state plus sanitized error code/message and offers Retry/Mark failed only for ambiguous rows. It never shows the recipient/payload.
+
+### Context
+
+F09-04 could claim and send, but a transient failure became terminal, a lost/abandoned send left a `sending` row, and there was no safe operator path. Blind resend after a timeout could duplicate a customer message. Leaving staff without visibility would make provider failures invisible. Consent or shop state can change after the outbox row is written.
+
+### Alternatives considered
+
+- Retry every failure. Permanent invalid-number/credential failures would loop and waste attempts.
+- Retry ambiguous outcomes. A timeout may have been accepted; retrying would duplicate.
+- Reclaim an expired `sending` lease and resend. The provider may already have accepted the message.
+- Delete abandoned rows. The uncertainty would be hidden and the repair trail lost.
+- Leave ambiguous rows terminal without operator action. Support could not recover or close them.
+- Let any staff member reconcile. This is an owner-level decision affecting customer messaging.
+- Show raw provider payloads/recipients in the panel. That leaks personal data and credentials.
+- Reset attempts after every retryable failure. The four-attempt cap would never be reached.
+- Use only fixed delays and ignore `Retry-After`. A provider throttle window could be violated.
+
+### Why this was selected
+
+The policy retries only clearly unaccepted transient failures, respects provider backoff, and stops at a bounded total. Expired sends and timeouts become ambiguous instead of blind resends. Pre-I/O eligibility prevents sends after consent/shop/status changes. Owner-only reconciliation gives a controlled way to recover or close uncertain messages while keeping the repair audit and payload scope intact.
+
+### Revisit when
+
+- F09-06 classifies real Hubtel error codes and sets `retryable`/`Retry-After`.
+- F09-07 adds provider status lookup and monotonic delivered/failed transitions.
+- F09-08 verifies real handset delays and operator experience.
+- The pilot needs automatic ambiguous resolution from trusted provider receipts.
+- Attempt/backoff values need tuning from provider evidence.
+- A multi-process worker stress test is added.
+- Consent/retention policy changes recipient handling on opt-out.

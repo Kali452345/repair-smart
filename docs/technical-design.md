@@ -356,6 +356,8 @@ F09-03 adds deterministic plain-text templates and the typed provider boundary. 
 
 F09-04 adds internal dispatch and worker claiming. `sms:dispatch-due` runs every minute, iterates enabled shops under explicit tenant context, and dispatches `ProcessSmsOutboxMessage` for due rows; new intents also dispatch after commit, with the sweep as recovery. A claim locks the row in a short transaction, rejects a live lease, reclaims an expired `sending` lease, increments attempts, and sets a 60-second owner/expiry. Template rendering and provider I/O run outside the lock; a fenced result transaction records accepted/failed/ambiguous only for the current owner. `UnconfiguredSmsProvider` fails closed until F09-06. Evidence: `reports/sms/2026-11-11-2f551c1-dispatch-claiming.md`.
 
+F09-05 adds retry and recovery policy. Retryable failures use 1/5/30-minute backoff and a four-attempt cap; a longer provider Retry-After wins. Ambiguous outcomes never retry automatically, and an expired `sending` lease becomes ambiguous rather than being reclaimed for resend. Immediately before provider I/O the worker rechecks shop/branch/consent/recipient/collection/status and suppresses with a bounded reason when ineligible. Owners can explicitly retry (attempts reset) or close an ambiguous row from the Tracking links page, with sanitized audit. Evidence: `reports/sms/2026-11-11-bedb69c-retries-ambiguous.md`.
+
 ## 11 Production and recovery gates
 
 - Separate local, CI, staging, and production credentials and data. Use synthetic staging tenants. Set real TLS, APP_URL, trusted hosts/proxies, cookie security, upload limits, rate limits, mail and SMS credentials from a secret store. Use test recipients in staging.
