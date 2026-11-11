@@ -35,9 +35,11 @@
 | Scheduler | `schedule:list` shows `sms:dispatch-due` and `sms:reconcile-delivery` every minute |
 | Live smoke (first) | `/up` 200; `/counter` 200; `/counter/release.json` release matches |
 | Redeploy same commit | Second artifact (`20261111T150816Z-...`) deployed and smoke-tested |
+| Final clean build | Artifact `20261111T151915Z-7e3b976d6bb2` from F12-03 commit `7e3b976`; same descriptor/assets, 16,979 files / 73,712,723 bytes |
 | Rollback | Second -> first release; `current` symlink and live descriptor verified; database untouched |
 | Previous assets | Old release directory retains its descriptor and both assets with matching SHA-256 |
 | Old pending work | Covered by F10-06/F10-07/F11-07: pending command + draft survive update/rollback-compatible release; IndexedDB remains forward-only |
+| Duplicate current release | Rejected: build a new artifact to redeploy the same commit |
 | Retention | Current + previous protected; default keep 5; old release dirs remain until policy cleanup |
 
 ## Commands
@@ -88,6 +90,8 @@ The local deployment root used a `php -S 127.0.0.1:8020 -t <deploy-root>/current
 
 The deploy log shows `Verifying immutable assets` before `Publishing the counter release descriptor last`, and `Verifying the complete new release` before `Switching the current symlink`.
 
+`publish-release.sh` also rejects a release ID that is already current, so redeploying the same commit requires a new build artifact; this avoids removing a live release directory in place.
+
 ## Migration compatibility and rollback
 
 - Migrations are additive and are not reversed by a code rollback.
@@ -115,6 +119,8 @@ The deploy log shows `Verifying immutable assets` before `Publishing the counter
 | `npm run build` | Passed; counter release `sha256-53c1bbd...` |
 
 The deployment scripts do not add PHPUnit coverage; they were exercised end to end against the isolated test database. The full PHP suite, lint, typecheck, unit tests, and build also passed after the scripts were added.
+
+A final artifact was built from the F12-03 commit and verified. The first local smoke attempt failed because the test server was started before `current` existed; after starting the server against the published release, the artifact and live smoke passed. This is a local harness ordering issue, not a deployment-script failure.
 
 ### Test fixture fix
 

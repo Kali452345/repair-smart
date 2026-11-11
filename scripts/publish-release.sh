@@ -106,6 +106,10 @@ if [[ -L "$CURRENT" || -d "$CURRENT" ]]; then
     PREVIOUS="$(basename "$(readlink -f "$CURRENT")")"
 fi
 
+if [[ -n "$PREVIOUS" && "$PREVIOUS" == "$RELEASE_ID" ]]; then
+    release_die "Release $RELEASE_ID is already current. Build a new artifact to redeploy the same commit."
+fi
+
 release_note "Publishing $RELEASE_ID from $RELEASE_DIR to $TARGET."
 release_note "Previous release: ${PREVIOUS:-none}."
 
