@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F11-01 authorization matrix commit
+- HEAD: `73500ac` (`Verify authorization matrix and bind invitations`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F11-01 commit/push.
 
@@ -201,7 +201,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F11-01 authorization matrix commit
+- `73500ac` F11-01 authorization matrix and invitation identity binding
 - `6d94163` F10-09 foreground recovery and mobile offline verification
 - `64e7e7c` F10-08 bandwidth harness and report
 - `820b26b` F10-07 multi-tab coordination and IndexedDB migrations
