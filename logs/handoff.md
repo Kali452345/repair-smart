@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F11-03 race/rollback commit
+- HEAD: `908f510` (`Test race conditions and rollback invariants`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F11-03 commit/push.
 
@@ -203,7 +203,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F11-03 race/rollback commit
+- `908f510` F11-03 race and transaction failure tests
 - `c90e179` F11-02 privacy and logging review
 - `73500ac` F11-01 authorization matrix and invitation identity binding
 - `6d94163` F10-09 foreground recovery and mobile offline verification
