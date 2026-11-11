@@ -3714,3 +3714,52 @@ Verified the offline state matrix and foreground sync behavior, measured the bou
 ### Next AI
 
 Start F09-01. Read the SMS design, add scoped delivery records with a minimal due-work index, unique repair/event key, state fields, lease timestamps, and protected recipient/payload storage. Restrict work discovery to an internal dispatch path and prove another shop's delivery details are unreadable, duplicate repair/event keys fail, and due work rolls back with the repair event/outbox transaction.
+
+## 2026-11-11 F09-01 Add outbox and due work schema
+
+### Worked on
+
+Added the tenant-scoped SMS outbox schema, encrypted delivery content, unique repair/event key, due-work indexes, and transactional rollback proof.
+
+### Changed
+
+- Added `sms_outbox` with shop/branch/repair scope, optional status-event reference, event key/type, delivery state, attempts, due/lease fields, provider/error/result fields, and delivery/suppression timestamps.
+- Added encrypted `recipient`/`payload` casts and hidden serialization.
+- Added forced shop RLS and shop-matching FKs.
+- Added unique `(shop_id, repair_id, event_key)`, shop/state/due and shop/repair indexes, a partial due-dispatch index, and a partial expired-lease index.
+- Added `(shop_id, id)` unique key to `repair_status_events` for the shop-matching event FK.
+- Added `SmsDeliveryState` and `SmsOutboxMessage` with internal-only `dueForDispatch()`.
+- Added `tests/Feature/SmsOutboxSchemaTest.php`.
+- Added `reports/sms/` index and `reports/sms/2026-11-11-ccd1bc2-outbox-schema.md`.
+- Recorded ADR-064 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `./scripts/setup-test-database.sh` | Fresh test DB; outbox migrations applied |
+| `php artisan test --filter=SmsOutboxSchemaTest` | 5 tests, 19 assertions passed |
+| `composer test` | 242 tests, 1869 assertions passed |
+| `composer lint` | Passed |
+| `php artisan migrate --database=pgsql_migration` | Outbox/unique/RLS migrations applied locally |
+| `./scripts/grant-runtime-access.sh` | Runtime grants refreshed |
+| `npm run build` | Passed |
+
+### Verification
+
+- Raw recipient/payload columns contain no phone/shop/tracking URL; model decrypts and hides them.
+- No context = zero outbox rows; Alpha context = one; Beta = zero.
+- Beta outbox pointing at Alpha branch/repair fails `23503`.
+- Duplicate shop/repair/event key fails `23505`.
+- Due query returns only pending/retry rows at/before now; future/accepted excluded.
+- No HTTP route contains `sms` or `outbox`; both due indexes exist.
+- Forced repair/outbox rollback leaves counts unchanged.
+
+### Remaining
+
+- F09-02 insert notification intents from repair actions is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F09-02. Insert intake and first Ready for Collection intents in the repair transaction when consent and shop settings permit. Use deterministic event keys, record suppression reasons, and add an audited owner opt-out for future SMS on an existing repair. Prove offline replay and a second transition to Ready yield one event per type, rollback produces zero sends, and turning off SMS suppresses unsent messages.

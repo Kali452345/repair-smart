@@ -2831,3 +2831,52 @@ Foreground triggers cover the real pilot workflow with less platform dependency 
 - Auth/session refresh provides a smoother reauthentication path.
 - A true multi-tab stress test or crash-injection harness is added.
 - CI can run the E2E suite and enforce the timing budgets.
+
+
+## ADR-064 - Tenant-scoped SMS outbox with encrypted delivery content
+
+### Decision
+
+Add `sms_outbox` with forced shop RLS:
+
+- Shop/branch/repair scope and an optional repair-status-event reference.
+- Unique `(shop_id, repair_id, event_key)` and an event type.
+- Delivery states `pending`, `sending`, `accepted`, `delivered`, `retry_wait`, `failed`, `ambiguous`, `suppressed`.
+- Attempts, next-attempt time, send-lease expiry/owner, provider message ID, sanitized error code/message, delivery/suppression timestamps.
+- Encrypted `recipient` and `payload` via Laravel encrypted casts; both are hidden from serialization.
+- Due index `(next_attempt_at, id)` for pending/retry states and an expired-lease index for sending rows.
+- Add a `(shop_id, id)` unique key on `repair_status_events` so the outbox can enforce a shop-matching event reference.
+
+Discovery:
+
+- `SmsOutboxMessage::dueForDispatch()` is an internal worker query only.
+- No SMS/outbox HTTP route is registered; the counter/public APIs cannot read delivery details.
+- RLS still applies inside any internal worker, which must establish tenant context.
+
+### Context
+
+Phase 09 needs durable delivery intent that is atomic with repair writes. Recipient numbers and link-bearing payloads are sensitive, so plaintext storage would widen the blast radius of a database read. The unique repair/event key prevents duplicate intake or ready messages when commands replay or workers overlap. The due index keeps the sweep small and avoids scanning sent/failed rows. This task establishes the schema only; F09-02 wires intents and F09-04 adds claiming.
+
+### Alternatives considered
+
+- Store recipient/payload as plaintext. It would expose phone numbers and tracking links to any database reader.
+- Put recipient in `repairs.sms_recipient_phone` only. The outbox needs a historical snapshot even if the repair/customer changes; encrypt at rest.
+- Use a generic Laravel queue job as the durable record. Queue payloads are operational, not a queryable delivery ledger with uniqueness/lease state.
+- Make `event_key` globally unique. Scoping to shop+repair matches tenant ownership and still prevents duplicates.
+- Put due work in a separate table. One table keeps state and discovery consistent.
+- Expose outbox diagnostics via a public/counter route. Delivery content must remain internal.
+- Add provider calls now. F09-03/F09-04 own templates, adapter, and claiming.
+
+### Why this was selected
+
+The encrypted recipient/payload plus hidden serialization protects the highest-risk fields while keeping the outbox queryable by state. The unique key and shop-matching FKs make replay/idempotency enforceable at the database. The partial due/lease indexes are minimal and match the worker patterns described in the technical design.
+
+### Revisit when
+
+- F09-02 inserts intents and needs suppression-reason semantics.
+- F09-03 defines templates/provider contracts.
+- F09-04 adds claim/lease queries and may need additional indexes.
+- F09-05/F09-07 add ambiguous/provider-status reconciliation.
+- APP_KEY rotation/backup is designed.
+- Retention/archival for delivered/failed outbox rows is defined.
+- Multi-recipient or email channels are added.

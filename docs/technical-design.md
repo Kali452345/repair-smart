@@ -196,6 +196,8 @@ F08-08 pauses sync on `401`/`419`, keeps the queue visible with a same-user sign
 
 F08-09 closes Phase 08 with a state-transition matrix covering pending, sending, synced, auth-paused, invalid, and conflict states plus unavailable API, lost/interrupted responses, replay, quota, retained refresh data, identity switching, reset, and revoked writes. Sync is foreground-only (startup, online, focus, manual) and does not depend on Background Sync; full offline navigation/installability remains Phase 10. Evidence: `reports/counter/2026-11-11-9b2034f-offline-state-gate.md`.
 
+F09-01 adds `sms_outbox` with forced shop RLS, unique `(shop_id, repair_id, event_key)`, delivery state/attempt/lease fields, encrypted and hidden recipient/payload, sanitized error/result fields, and partial due/expired-lease indexes. `dueForDispatch()` is internal-worker-only; no SMS/outbox HTTP route exists. Intents, provider adapter, claiming, and retries start in F09-02.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

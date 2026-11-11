@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 08 are complete. Phase 08 delivered versioned IndexedDB storage, bootstrap/lease persistence, offline intake, durable dependent commands, single-writer foreground sync, receipt/delta reconciliation, conflict resolution, and auth/identity/revocation recovery; the Phase 08 gate is complete locally. Phase 09 starts at F09-01 SMS outbox schema. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 08 are complete. F09-01 is complete: the tenant-scoped SMS outbox schema, encrypted recipient/payload, unique repair/event key, due/lease indexes, and RLS are in place. Phase 09 continues at F09-02 notification intent insertion. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -368,10 +368,11 @@ Phase 00 through Phase 08 are complete. Phase 08 delivered versioned IndexedDB s
 - Conflicts/rejections persist with typed errors and appear in a queue Needs attention section; staff can use server state, retry from current detail, or correct a rejected intake with a new operation while preserving attempts.
 - Auth loss pauses sync with a same-user sign-in path; identity switches clear synchronized records while retaining scoped pending work; discard requires confirmation; revoked writes become rejected issues.
 - The Phase 08 gate covers pending/sending/synced/auth-paused/invalid/conflict states, unavailable/lost/replayed/retained/quota/reset/revocation paths, and foreground-only startup/online/focus/manual sync. Full offline navigation/installability remains Phase 10.
+- `sms_outbox` is tenant-scoped with forced RLS, encrypted/hidden recipient and payload, a unique repair/event key, delivery/attempt/lease fields, partial due/expired-lease indexes, and internal-only due discovery.
 
 ### In Progress
 
-- F09-01: tenant-scoped SMS delivery records, due-work index, unique repair/event key, state/lease fields, protected recipient/payload storage, and transactional outbox proof.
+- F09-02: transactional intake/Ready notification intents, deterministic event keys, suppression reasons, and audited owner SMS opt-out.
 
 ### Not Yet Implemented
 
