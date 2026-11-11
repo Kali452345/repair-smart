@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'shop_id',
     'customer_id',
+    'catalog_device_id',
     'device_type',
     'make',
     'model',
@@ -44,6 +45,11 @@ class Device extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function catalogDevice(): BelongsTo
+    {
+        return $this->belongsTo(DeviceCatalogEntry::class, 'catalog_device_id');
     }
 
     public function repairs(): HasMany

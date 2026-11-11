@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. Phase 11 is complete locally; launch is not approved. F12-01 is blocked on owner vendor/cost approval and PostgreSQL role-capability proof. F12-03 provider-agnostic deployment automation is complete locally.** **Next task: F12-04/F12-05 provider-agnostic monitoring and backup/restore runbooks; do not provision.**
+**Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. Phase 11 is complete locally; launch is not approved. F12-01 is blocked on owner vendor/cost approval and PostgreSQL role-capability proof. F12-03 provider-agnostic deployment automation is complete locally. The owner also approved a post-launch Phase 17 device catalog/repair KB; F17-01 foundation is complete.** **Next task: F17-02 media/curation after the owner supplies the first 20–50 device list and photos/permissions; F12-04/F12-05 runbooks remain provider-agnostic and blocked on F12-01 for live evidence.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F12-04/F12-05 in the [phased plan](../docs/phased-implementation-plan.md#f12-04-verify-worker-scheduler-and-monitoring).
-2. Read [Deployment runbook](../docs/deployment-runbook.md) and [Production and recovery gates](../docs/technical-design.md#11-production-and-recovery-gates).
-3. Read [Deployment target](../docs/deployment-target.md), [ADR-088](../docs/decisions.md#adr-088---managed-paas-preference-with-a-custom-postgresql-role-gate), [ADR-089](../docs/decisions.md#adr-089---immutable-release-artifacts-with-asset-first-descriptor-last-deployment), [External inputs](../docs/external-inputs.md), and the Phase 12 gate in [Verification and release](../docs/verification-and-release.md#phase-12-gate-in-progress).
-4. Inspect `scripts/build-release.sh`, `migrate-release.sh`, `publish-release.sh`, `rollback-release.sh`, `deploy-release.sh`, `verify-release.sh`, `docs/deployment-runbook.md`, `config/queue.php`, `routes/console.php`, and the deployment report at `reports/release/2026-11-11-6b45a02-deployment-automation.md`.
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and Phase 17 in the [phased plan](../docs/phased-implementation-plan.md#post-launch-phase-17-device-catalog-and-repair-knowledge-base).
+2. Read [Device catalog and repair knowledge base](../docs/device-catalog.md), [ADR-090](../docs/decisions.md#adr-090---optional-curated-device-catalog-and-private-repair-knowledge-base), and [Production and recovery gates](../docs/technical-design.md#11-production-and-recovery-gates).
+3. Read [Deployment runbook](../docs/deployment-runbook.md), [Deployment target](../docs/deployment-target.md), [ADR-088](../docs/decisions.md#adr-088---managed-paas-preference-with-a-custom-postgresql-role-gate), [ADR-089](../docs/decisions.md#adr-089---immutable-release-artifacts-with-asset-first-descriptor-last-deployment), [External inputs](../docs/external-inputs.md), and the Phase 12 gate in [Verification and release](../docs/verification-and-release.md#phase-12-gate-in-progress).
+4. Inspect `database/migrations/2026_11_11_000035_create_device_catalog_tables.php`, `app/Models/DeviceCatalogEntry.php`, `app/Models/CatalogImage.php`, `app/Models/Device.php`, `tests/Feature/DeviceCatalogFoundationTest.php`, `docs/device-catalog.md`, and the deployment scripts/report.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `e00ff54` (`Verify rollback target before switching`)
+- HEAD: F17-01 catalog foundation commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: clean after the F12-03 commit/push.
+- Working tree: clean after the F17-01 commit/push.
 
 ## Phase 04 result
 
@@ -107,6 +107,16 @@ Provider-agnostic deployment automation is implemented and verified locally:
 - Keep both provider-agnostic until F12-01 is approved; document what requires a live host.
 - Do not provision or claim staging evidence.
 
+## F17-01 result
+
+- Added global `device_catalog_entries` and `catalog_images` tables plus nullable `devices.catalog_device_id`.
+- Models: `DeviceCatalogEntry`, `CatalogImage`; `Device::catalogDevice()`.
+- Free-text device snapshots remain authoritative; catalog edits/retirement/deletion do not rewrite or delete devices.
+- Added `DeviceCatalogFoundationTest` (2 tests, 10 assertions).
+- Added `docs/device-catalog.md`, ADR-090, and Phase 17 to the plan.
+- No images, specs, board files, or parts data were ingested. Manufacturer press assets/GSMArena/iFixit/distributor content require permission/licensing; schematics are not public.
+- Next: F17-02 media processor/platform curation, then F17-03 import/API and F17-04 picker.
+
 ## Deferred CI gate
 
 GitHub Actions still cannot start any workflow. Runs end in `startup_failure` with zero jobs because of the owner's GitHub billing issue. The workflow, pins, and local equivalents are committed and must be run and inspected before staging or launch. Do not describe CI as green. See [logs/errors.md](errors.md).
@@ -130,10 +140,12 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - The `/api/counter/v1` route group with session/CSRF auth, JSON/origin/body guards, request IDs, private no-store headers, bounded errors, and deterministic session scope.
 - Append-only counter operation receipts with canonical command digests, exact replay, changed-scope rejection, forced RLS, and immutable writes.
 - Provider-agnostic immutable build, separate migrations, asset-first/descriptor-last publish, atomic release switch, worker restart, smoke test, and code-only rollback.
+- Optional global device catalog foundation with license/attribution image metadata, nullable device link, and text-snapshot compatibility test.
 
 ## In progress
 
 - F12-04/F12-05 monitoring and backup/restore runbooks (provider-agnostic; live staging evidence blocked on F12-01).
+- Phase 17 F17-02 media/curation after the owner supplies the first 20–50 device list and photos/permissions.
 
 ## Blocked
 
@@ -184,17 +196,17 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added and verified provider-agnostic immutable build, separate migrations, asset-first/descriptor-last publish, atomic switch, worker restart, smoke test, and code-only rollback; final artifact built from the F12-03 commit.
+2026-11-11: added the optional global device catalog foundation (entries, image/license metadata, nullable device link, models, compatibility test) without ingesting third-party data; recorded the Phase 17 scope and source/licensing rules.
 
 ## Last test
 
-- `composer test`: 328 tests, 3040 assertions passed.
+- `composer test`: 330 tests, 3050 assertions passed.
 - `composer lint`: passed.
 - `npm run typecheck`: passed.
-- `npm run test:unit`: 112 tests passed (fixed the hard-coded lease fixture).
+- `npm run test:unit`: 112 tests passed.
 - `npm run build`: passed; counter release `sha256-53c1bbd...`.
-- Deployment: two clean builds of `6b45a02`, live deploy on the isolated test DB, rollback, and smoke tests passed.
-- `npm run test:e2e` was last green at F11-08 (18 passed, 1 skipped); F12-03 changed scripts/docs only.
+- `DeviceCatalogFoundationTest`: 2 tests, 10 assertions passed.
+- `npm run test:e2e` was last green at F11-08 (18 passed, 1 skipped); F12-03/F17-01 changed scripts/docs/schema only.
 - F12-03 evidence: `reports/release/2026-11-11-6b45a02-deployment-automation.md`; final artifact `20261111T151915Z-7e3b976d6bb2`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
@@ -208,22 +220,25 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Write F12-04 monitoring/alert runbook and F12-05 backup/restore runbook.
-2. Identify which evidence needs a live host and which can be tested locally.
-3. Keep the deployment order and role-separation guard intact.
-4. Do not provision or claim staging evidence while F12-01 is blocked.
+1. Get the owner's first 20–50 device list and photo/permission plan.
+2. Build F17-02 media processing + platform curation (private board media, attribution/license/takedown).
+3. Then F17-03 import/API and F17-04 counter picker; F17-05 global KB.
+4. Keep F12-04/F12-05 runbooks provider-agnostic; do not provision while F12-01 is blocked.
+5. Do not scrape or ingest copyrighted images/schematics.
 
 ## Files most relevant to the next action
 
-- `docs/deployment-runbook.md`, `docs/deployment-target.md`, `docs/verification-and-release.md`
-- `scripts/build-release.sh`, `migrate-release.sh`, `publish-release.sh`, `rollback-release.sh`, `deploy-release.sh`, `verify-release.sh`
-- `config/queue.php`, `routes/console.php`, `app/Jobs/ProcessSmsOutboxMessage.php`
-- `docs/decisions.md` ADR-088, ADR-089
-- `reports/release/2026-11-11-6b45a02-deployment-automation.md`
+- `docs/device-catalog.md`, `docs/phased-implementation-plan.md` Phase 17
+- `database/migrations/2026_11_11_000035_create_device_catalog_tables.php`
+- `app/Models/DeviceCatalogEntry.php`, `CatalogImage.php`, `Device.php`
+- `tests/Feature/DeviceCatalogFoundationTest.php`
+- `docs/decisions.md` ADR-090
+- `docs/deployment-runbook.md`, `scripts/` for the deployment path
 - `logs/errors.md`, `logs/progress.md`, `logs/handoff.md`
 
 ## Checkpoints
 
+- F17-01 device catalog foundation commit
 - `e00ff54` F12-03 deployment automation, current-release guard, and rollback verification
 - `c7acbc5` F12-01 deployment target record (blocked)
 - `3ef5acc` F11-08 Phase 11 regression gate

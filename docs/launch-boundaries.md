@@ -40,6 +40,7 @@ The following are recorded in [Future Optimization](future-optimization.md) or l
 - Printed tracking slips and customer sign-in or accounts.
 - Broader technician workflows and technician assignment queues.
 - Quotes, payments, inventory, public booking, warranty, and reporting.
+- A curated device catalog and repair knowledge base (Phase 17 owner-approved post-launch scope change; does not block launch).
 - SaaS billing and self-service shop signup.
 - Custom status-transition editing. Owners may change labels only at launch.
 - A shared kiosk browser profile. Offline use requires a managed staff profile and OS screen lock.

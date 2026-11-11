@@ -5073,3 +5073,53 @@ Built and verified a provider-agnostic deployment pipeline: immutable artifact b
 ### Next AI
 
 Continue F12-04/F12-05 provider-agnostic runbooks where possible. Do not provision a host. When the owner supplies a vendor/plan and role-capability proof, run the F12-01 checklist, provision staging only with approval, then execute F12-02/F12-04/F12-05 against the real host. Keep F12-03's order: build → migrate → assets → descriptor → switch → workers → smoke.
+
+## 2026-11-11 F17-01 Add the device catalog foundation
+
+### Worked on
+
+Reviewed the owner's request for phone/laptop products, specs, images, boards, and laptop parts; researched compliant data sources; and added the optional catalog foundation without ingesting third-party content.
+
+### Research findings
+
+- The app currently has no catalog, specs, images, boards, parts, or knowledge base; intake is free-text `device_type`/`make`/`model`/`lock_state`.
+- Manufacturer press/newsroom images are generally personal/non-commercial or media-use-only; they require written commercial permission.
+- GSMArena/PhoneArena terms/robots prohibit bulk extraction; iFixit requires a commercial plan and limits caching/derivative storage; distributor images need written permission.
+- Public boardview/schematic files have no public license; treat them as unavailable and use own board photos/technician notes.
+- Wikimedia Commons is usable per-file with attribution/license; own shop photos are the preferred and safest source.
+- "All phones/laptops" is not a sensible pilot; start with the 20–50 models the shop actually sees.
+
+### Changed
+
+- Added `docs/device-catalog.md` with scope, source/licensing rules, data model, image handling, curation, and Phase 17 plan.
+- Recorded ADR-090 (optional curated catalog + private repair KB).
+- Added Phase 17 to `docs/phased-implementation-plan.md`; noted the scope change in launch boundaries.
+- Added migration `2026_11_11_000035_create_device_catalog_tables.php`:
+  - global `device_catalog_entries` with draft/published/retired status,
+  - `catalog_images` with license/attribution/takedown metadata,
+  - nullable `devices.catalog_device_id` FK; device text snapshot remains authoritative.
+- Added `DeviceCatalogEntry` and `CatalogImage` models and the `Device::catalogDevice()` relation.
+- Added `DeviceCatalogFoundationTest` proving global reads, text-snapshot preservation, and null-on-delete without deleting the device.
+- No images, specs, board files, or parts data were ingested; no UI/API was added.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=DeviceCatalogFoundationTest` | 2 tests, 10 assertions passed |
+| `composer test` | 330 tests, 3050 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 112 tests passed |
+| `npm run build` | Passed; counter release `sha256-53c1bbd...` |
+
+### Remaining
+
+- F17-02 media processor + platform curation; F17-03 import/API; F17-04 counter picker; F17-05 KB.
+- Owner must supply the first 20–50 device list and photos or written image permissions.
+- Shop-private KB, parts inventory, pricing, and commerce remain deferred.
+- Launch gates (staging, real SMS, CI, physical devices) are unchanged.
+
+### Next AI
+
+Continue Phase 17 only after confirming the owner can supply photos/permissions. Start with F17-02's media processor and platform curation, then the import/API. Do not scrape or ingest copyrighted images/schematics.

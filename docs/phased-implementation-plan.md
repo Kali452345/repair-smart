@@ -852,3 +852,57 @@ Replace `F00-01` with the next unfinished ID. When batching related tasks, name 
 - **F16-05 Revisit two-way messaging.** Plan ticket threading, staff access and transcript retention only after outbound delivery is stable.
 
 Booking, quotation approvals, payments, inventory, warranty, reporting, self-service onboarding and billing each need a separate scoped design after pilot evidence. Preserve current tenant, repair, contact and notification boundaries when adding them.
+
+## Post-launch Phase 17 Device catalog and repair knowledge base
+
+**Needs** Phase 13 stable pilot, owner-supplied device list/photos, and written permission for any third-party images. This is an owner-approved scope change; it does not block Phase 12/13 launch gates.
+
+**Read** [Device catalog and repair knowledge base](device-catalog.md), [ADR-090](decisions.md#adr-090---optional-curated-device-catalog-and-private-repair-knowledge-base), and [Launch boundaries](launch-boundaries.md).
+
+### F17-01 Add the catalog foundation
+
+**Build** Add global catalog entry/image tables, a nullable `devices.catalog_device_id`, models, and a frozen-v1 compatibility test. Keep free-text device snapshots authoritative.
+
+**Prove** Existing intake and queued v1 commands are unchanged; a device keeps its text snapshot when the catalog entry is edited, retired, or deleted.
+
+### F17-02 Build media and platform curation
+
+**Build** Add a validated image processor, private originals/public derivatives, attribution/license/takedown metadata, and platform-admin catalog/image resources.
+
+**Prove** Only approved images publish; board photos stay private; takedown removes files and writes an audit event.
+
+### F17-03 Import and expose the catalog
+
+**Build** Add a versioned local JSON/CSV import (draft-only, no remote fetch), validation, and a read-only counter catalog endpoint.
+
+**Prove** Import is idempotent and rejects invalid/unsafe rows; published-only search is bounded and private.
+
+### F17-04 Add the counter picker
+
+**Build** Add optional search/select above the existing intake fields, with image preview, free-text fallback, and an additive IndexedDB v3 catalog cache.
+
+**Prove** 360 px/keyboard/offline behavior works; v2 queued commands survive; the catalog key is omitted unless selected.
+
+### F17-05 Add the repair knowledge base
+
+**Build** Add global KB articles, common faults, part numbers, and private board media. Publish only reviewed content; keep customer data out.
+
+**Prove** Authorized staff can read the KB; board media is private/no-store; public tracking and the PWA cache contain no KB data.
+
+### F17-06 Add shop-private KB (conditional)
+
+**Build** If approved, add separate shop-scoped KB tables with forced RLS and owner-only editing. Do not use one nullable-`shop_id` table.
+
+**Prove** Cross-shop reads/writes are denied as the runtime role; global KB content remains read-only.
+
+### F17-07 Seed the pilot dataset
+
+**Build** Curate the 20–50 models the pilot shop actually sees. Use own photos, verified facts, and written permissions; record provenance and licenses.
+
+**Prove** Every published entry has a source/verification record and every third-party image has a license/attribution.
+
+### F17-08 Close the catalog gate
+
+**Build** Run regression, bandwidth, accessibility, offline, and image/takedown checks. Record accepted limits and remaining data gaps.
+
+**Prove** The catalog is optional, does not regress launch behavior, and has no unlicensed content.

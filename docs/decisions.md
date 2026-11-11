@@ -4217,3 +4217,49 @@ The artifact is reproducible from a commit and lockfiles, and its manifest makes
 - Migrations become backward-incompatible or a v2-compatible rollback bundle is built.
 - Old-release retention needs a time/size policy.
 - Worker/scheduler supervision moves to a provider-managed process.
+
+
+## ADR-090 - Optional curated device catalog and private repair knowledge base
+
+### Decision
+
+Add a post-launch, optional device catalog and repair knowledge base. The launch repair tracker remains unchanged.
+
+- Free-text `devices.device_type`/`make`/`model` remains authoritative and is never backfilled or rewritten from the catalog.
+- A global `device_catalog_entries` table stores curated reference data; `catalog_images` stores image metadata with `attribution`, `license`, and `source_url`.
+- `devices.catalog_device_id` is a nullable reference. Retiring a catalog entry leaves the device snapshot intact; deleting an entry nulls the link without deleting the device.
+- The first slice (F17-01) adds only the schema/models and a compatibility test. No UI, API, images, or seed data yet.
+- Images: own shop photos are preferred; Wikimedia Commons is acceptable per-file with attribution; manufacturer press assets require written commercial permission; GSMArena/PhoneArena/iFixit/distributor content is not bulk-ingested; boardview/schematic files are not ingested.
+- Product images may be public after license review. Board photos are private by default and served only to authorized staff.
+- The repair KB is global/read-only at first; shop-private KB tables are deferred and, if added, must use separate RLS-scoped tables rather than a nullable `shop_id`.
+- Import from a versioned local bundle only; no remote image fetching. Imported entries start as drafts; publishing is explicit; retire rather than delete.
+- Catalog/KB content must not enter the counter bootstrap, public tracking, or service-worker precache.
+
+Scope is recorded in `docs/device-catalog.md` and Phase 17 of the phased plan. It does not change Phase 12/13 launch gates.
+
+### Context
+
+The owner asked for phone/laptop products, specs, images, boards, and laptop parts. The application currently stores only free-text device description and complaint. The launch brief explicitly defers inventory, quotes, payments, and detailed technician workflows. A full global catalog is a separate data product with copyright, licensing, accuracy, and maintenance costs. Manufacturer press assets and public schematics are usually not licensed for commercial redistribution.
+
+### Alternatives considered
+
+- Bulk-scrape GSMArena/PhoneArena/manufacturer press images. Rejected; publisher terms and real commercial risk.
+- Ingest public boardview/schematic files. Rejected; no public license, likely leaked/NDA material.
+- Make catalog selection mandatory. Rejected; breaks free-text intake, offline behavior, and unknown devices.
+- Put catalog specs/images in the bootstrap or PWA cache. Rejected; bandwidth, privacy, and staleness.
+- Use one nullable `shop_id` KB table for global and shop-private content. Rejected; RLS cannot safely distinguish global writes from shop writes.
+- Build parts inventory now. Rejected; separate product, out of launch scope.
+- Wait for perfect data before any schema. Rejected; the optional FK and compatibility test are safe first steps.
+
+### Why this was selected
+
+The catalog is optional, so it cannot break existing intake or queued v1 commands. The schema separates global reference data from tenant-scoped devices and records image licensing for takedown/attribution. The phased plan starts with safe foundations and defers the expensive, legally sensitive data and UI work. Own photos and technician notes are the only scalable, defensible differentiators.
+
+### Revisit when
+
+- The owner supplies the first 20–50 device list and photos.
+- Manufacturer/supplier written permissions are available.
+- An iFixit commercial plan or another licensed dataset is purchased.
+- Shop-private KB or parts inventory is approved.
+- Image storage/takedown ownership is assigned.
+- The catalog API/offline picker is ready for bandwidth/accessibility testing.
