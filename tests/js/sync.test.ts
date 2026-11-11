@@ -110,6 +110,13 @@ class SyncStore {
 
     public async resolveCommand(_opId: string, _resolution: 'use_server' | 'replace'): Promise<void> {}
 
+    public async prepareIdentity(_userId: number): Promise<boolean> { return false; }
+
+    public async discardPendingWork(): Promise<void> {
+        this.commands = [];
+        this.summaries = this.summaries.filter((summary) => !summary.pending);
+    }
+
     public async deleteSummary(repairId: string): Promise<void> {
         this.summaries = this.summaries.filter((summary) => summary.repairId !== repairId);
     }
@@ -466,6 +473,36 @@ describe('single-writer sync runner', () => {
         expect(store.savedBootstrap?.cursor).toBe('9');
         expect(store.commands[0].state).toBe('pending');
         expect(store.commands[0].opId).toBe('op-retained');
+    });
+
+    it('pauses on authentication expiry and leaves the command pending', async () => {
+        const store = new SyncStore();
+        const api = new SyncApi();
+        store.commands = [command({ opId: 'op-auth' })];
+        api.impl = async () => {
+            throw new CounterApiError(401, 'UNAUTHENTICATED', 'Sign in.');
+        };
+
+        const result = await runner(store, api).run();
+
+        expect(result.status).toBe('auth_expired');
+        expect(store.commands[0].state).toBe('pending');
+    });
+
+    it('rejects a revoked or forbidden write after reconnect', async () => {
+        const store = new SyncStore();
+        const api = new SyncApi();
+        store.commands = [command({ opId: 'op-revoked' })];
+        api.impl = async () => {
+            throw new CounterApiError(403, 'FORBIDDEN', 'Branch access was revoked.');
+        };
+
+        const result = await runner(store, api).run();
+
+        expect(result.status).toBe('completed');
+        expect(result.rejected).toBe(1);
+        expect(store.commands[0].state).toBe('rejected');
+        expect(store.commands[0].error).toMatchObject({ code: 'FORBIDDEN' });
     });
 
     it('continues with independent repairs after a conflict', async () => {

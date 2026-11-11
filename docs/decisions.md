@@ -2719,3 +2719,66 @@ Explicit resolution preserves both local intent and server truth without silent 
 - The issue UI needs grouping/search for many conflicts.
 - The server adds richer conflict details (allowed transitions, event label).
 - Intake correction should retain the same repair UUID for a retry.
+
+
+## ADR-062 - Auth pause, identity switching, and explicit pending-work discard
+
+### Decision
+
+Auth pause:
+
+- Sync `401`/`419` returns `auth_expired` without deleting commands.
+- The controller sets `authPaused`, keeps the queue rendered, disables new intake/status writes, and shows a same-user sign-in link.
+- Reopening the counter after sign-in uses the same user ID/scope, so pending work resumes automatically.
+
+Identity switching:
+
+- `prepareIdentity(userId)` runs before opening a storage scope.
+- The first identity sets metadata `last_user_id`.
+- A different user clears synchronized local data across scopes:
+  - Non-pending summaries, cursors, receipts, and accepted/resolved commands.
+  - Reset leftover `syncing` commands to `pending`.
+- Keep drafts, pending/conflict/rejected commands, and pending summaries keyed to their original user/shop/branch scope.
+- Record `identity_switched_at`; the queue shows a notice that synchronized data was cleared and pending work remains locked to its original user.
+- The new user's active scope cannot list the previous user's records; returning as the original user (same ID) restores access.
+
+Discard:
+
+- Add a `Discard local work` action when offline, auth-paused, or issues exist.
+- Require a browser confirmation. Cancellation preserves everything.
+- Confirmation clears scoped drafts, commands, receipts, and pending summaries; keep synchronized summaries/cursor.
+
+Revoked writes:
+
+- Sync `403`/`404` marks the command `rejected` with `FORBIDDEN`/`NOT_FOUND` and surfaces it as an issue.
+- Bootstrap scope denial still returns the existing 403/404 error without opening a local fallback.
+
+### Context
+
+F08-07 resolves individual conflicts, but Phase 08 also must handle session expiry and shared-device identity changes. The same user must be able to reconnect and finish queued work; a different user must not see or replay prior pending records. Local data is scoped by user/shop/branch, but synchronized data should not linger unnecessarily after an identity switch. Pending work is valuable and must survive until explicit recovery or discard.
+
+### Alternatives considered
+
+- Delete all IndexedDB data on sign-out. This would destroy unsynced work before the original user can recover it.
+- Leave all prior data visible. A second staff user could inspect the previous user's queue.
+- Delete only the active scope. Other scopes could retain synchronized records unnecessarily.
+- Keep accepted commands/receipts across identities. They are synchronized and not needed for recovery.
+- Auto-retry after 401/419. The session is invalid; retries would loop.
+- Redirect immediately to login and hide the queue. Staff would not know pending work is preserved.
+- Discard without confirmation. Destructive and easy to trigger.
+- Treat 403 as a retryable network error. Revoked access would loop and hide the cause.
+- Encrypt per-record payloads now. The pilot requires a managed browser profile; full at-rest encryption needs key management and is deferred.
+
+### Why this was selected
+
+Same-user reauthentication resumes legitimate work without special case logic, while a different user gets a clean synchronized state and no path to prior pending records. Keeping pending/draft records scoped to the original identity preserves recovery. The explicit discard confirmation gives support/owner a controlled reset without silently deleting evidence. Revoked writes become visible issues instead of retry loops.
+
+### Revisit when
+
+- F08-09 verifies all state transitions and closes the Phase 08 gate.
+- Phase 10 adds full offline navigation/installability.
+- Deep-link return after login is implemented.
+- At-rest encryption or a device key is required.
+- The pilot needs admin-assisted recovery of another user's locked pending work.
+- Identity cleanup needs a retention/expiry policy.
+- The server adds a session-refresh endpoint or step-up auth.

@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 07 are complete. F08-01 through F08-07 are complete: versioned IndexedDB storage, offline intake, durable dependent commands, single-writer sync, receipt/delta reconciliation, and explicit conflict/rejection resolution. Phase 08 continues at F08-08 expiry, logout, and revocation recovery. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 07 are complete. F08-01 through F08-08 are complete: versioned IndexedDB storage, offline intake, durable dependent commands, single-writer sync, reconciliation, conflict resolution, and auth/identity/revocation recovery. Phase 08 continues at F08-09 offline state-transition verification and the Phase 08 gate. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -366,14 +366,15 @@ Phase 00 through Phase 07 are complete. F08-01 through F08-07 are complete: vers
 - A single sync writer per scope drains ready commands under a Web Lock/IndexedDB lease with fenced acknowledgements, deterministic backoff, automatic reconnect triggers, and a manual Sync now action.
 - Accepted commands commit receipts/state/summaries atomically; delta pages advance summaries and the cursor together with version protection, idempotent replay, and RESET_REQUIRED recovery that retains pending work.
 - Conflicts/rejections persist with typed errors and appear in a queue Needs attention section; staff can use server state, retry from current detail, or correct a rejected intake with a new operation while preserving attempts.
+- Auth loss pauses sync with a same-user sign-in path; identity switches clear synchronized records while retaining scoped pending work; discard requires confirmation; revoked writes become rejected issues.
 
 ### In Progress
 
-- F08-08: pause on auth/scope loss, same-user reauthentication, identity-switch locking/cleanup, explicit discard/recovery, and revoked-branch denial.
+- F08-09: offline state-transition verification, interrupted/lost-response replay, quota/Background Sync behavior, queue response measurement, and the Phase 08 gate.
 
 ### Not Yet Implemented
 
-- Offline state-transition gate, SMS delivery, and production launch gates.
+- SMS delivery, PWA installability, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

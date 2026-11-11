@@ -154,7 +154,26 @@ function issuesSection(state: CounterState): string {
     `;
 }
 
+function authPauseBanner(state: CounterState): string {
+    if (!state.authPaused) {
+        return '';
+    }
+
+    return `<p data-auth-paused role="status" class="mt-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">Your session expired. Queued work is locked on this device. <a href="/login" class="font-semibold underline underline-offset-2">Sign in as the same staff user</a> to resume it.</p>`;
+}
+
+function discardButton(state: CounterState): string {
+    if (!state.offline && !state.authPaused && state.issues.length === 0) {
+        return '';
+    }
+
+    return '<button type="button" data-discard-work class="mt-4 inline-flex min-h-11 items-center justify-center rounded-md border border-red-300 bg-white px-4 text-sm font-semibold text-red-800 hover:bg-red-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600">Discard local work</button>';
+}
+
 function syncButton(state: CounterState): string {
+    if (state.authPaused) {
+        return '';
+    }
     const pending = state.bootstrap?.recent.some((repair) => repair.pending) ?? false;
 
     if (!state.offline && !pending) {
@@ -221,7 +240,7 @@ export function renderQueue(state: CounterState): string {
             </label>
         </div>
     `;
-    const offlineWritable = state.storageStatus === 'ready' && state.lease === 'valid';
+    const offlineWritable = !state.authPaused && state.storageStatus === 'ready' && state.lease === 'valid';
     const newIntake = `
         <button type="button" data-counter-new-intake ${state.offline && !offlineWritable ? 'disabled' : ''} class="inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-5 text-sm font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
             New intake
@@ -249,7 +268,9 @@ export function renderQueue(state: CounterState): string {
                 <p data-counter-notice role="status" aria-live="polite" hidden class="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"></p>
                 ${offlineBanner(state)}
                 ${offlineBanner(state)}
+            ${authPauseBanner(state)}
             ${syncButton(state)}
+            ${discardButton(state)}
             ${storageStatus(state)}
             </div>
         `;
@@ -283,7 +304,9 @@ export function renderQueue(state: CounterState): string {
             </div>
 
             ${offlineBanner(state)}
+            ${authPauseBanner(state)}
             ${syncButton(state)}
+            ${discardButton(state)}
             ${storageStatus(state)}
             <p class="mt-2 text-xs leading-5 text-stone-500">Cursor ${escapeHtml(bootstrap.cursor)}. Data stays scoped to the selected shop and branch.</p>
         </div>

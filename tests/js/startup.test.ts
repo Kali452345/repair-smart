@@ -307,6 +307,16 @@ class FakeStore implements CounterStorePort {
         await this.putSummary(summary);
     }
 
+    public async prepareIdentity(_userId: number): Promise<boolean> {
+        return false;
+    }
+
+    public async discardPendingWork(): Promise<void> {
+        this.drafts.clear();
+        this.offlineCommands = [];
+        this.localSummaries = this.localSummaries.filter((summary) => !summary.pending);
+    }
+
     public async resolveCommand(opId: string, resolution: 'use_server' | 'replace'): Promise<void> {
         const command = this.offlineCommands.find((candidate) => candidate.opId === opId);
 
@@ -1596,6 +1606,71 @@ describe('counter startup', () => {
             name: 'Corrected Customer',
             phone: '0240000001',
         });
+    });
+
+    it('pauses for reauthentication when sync reports an expired session', async () => {
+        const factory = vi.fn(() => ({
+            run: async (): Promise<SyncResult> => ({
+                status: 'auth_expired',
+                accepted: 0,
+                conflicts: 0,
+                rejected: 0,
+                retried: 0,
+                pages: 0,
+                reset: false,
+            }),
+        }));
+        const { controller, root } = makeController(new FakeApi(), new FakeStore(), factory);
+
+        await controller.start();
+
+        await vi.waitFor(() => expect(controller.getState().authPaused).toBe(true));
+
+        expect(root.textContent).toContain('session expired');
+        expect(root.querySelector('a[href="/login"]')).not.toBeNull();
+        expect(root.querySelector('[data-counter-sync]')).toBeNull();
+        expect(root.querySelector<HTMLButtonElement>('[data-counter-new-intake]')?.disabled).toBe(true);
+    });
+
+    it('requires confirmation before discarding pending local work', async () => {
+        const confirm = vi.fn().mockReturnValue(false);
+        Object.defineProperty(window, 'confirm', { configurable: true, value: confirm });
+        const { controller, store } = makeController();
+        await controller.start();
+
+        store.offlineCommands.push({
+            key: 'fake|op-discard',
+            scopeKey: 'fake-scope',
+            opId: 'op-discard',
+            repairId: 'repair-1',
+            type: 'set_status',
+            payload: {
+                op_id: 'op-discard',
+                type: 'set_status',
+                repair_id: 'repair-1',
+                expected_version: 1,
+                data: { status: 'diagnosing' },
+            },
+            state: 'pending',
+            baseVersion: 1,
+            dependsOn: null,
+            expectedVersion: 1,
+            attempts: 0,
+            nextAttemptAt: null,
+            claimFence: null,
+            error: null,
+            createdAt: '2026-11-11T00:00:00.000Z',
+        });
+
+        await controller.discardPendingWork();
+
+        expect(confirm).toHaveBeenCalled();
+        expect(store.offlineCommands).toHaveLength(1);
+
+        confirm.mockReturnValue(true);
+        await controller.discardPendingWork();
+
+        expect(store.offlineCommands).toHaveLength(0);
     });
 
     it('runs the sync factory on startup and manual sync', async () => {

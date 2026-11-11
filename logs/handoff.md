@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 07 are complete. F08-01 through F08-07 are complete.** The counter has versioned IndexedDB storage, offline intake, durable dependent commands, single-writer sync, receipt/delta reconciliation, and explicit conflict resolution. **Next task: F08-08 Handle expiry, logout, and revocation.**
+**Phase 00 through Phase 07 are complete. F08-01 through F08-08 are complete.** The counter has versioned IndexedDB storage, offline intake, durable dependent commands, single-writer sync, reconciliation, conflict resolution, and auth/identity recovery. **Next task: F08-09 Verify offline state transitions and close the Phase 08 gate.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F08-08 in the [phased plan](../docs/phased-implementation-plan.md#f08-08-handle-expiry-logout-and-revocation).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F08-09 in the [phased plan](../docs/phased-implementation-plan.md#f08-09-verify-offline-state-transitions).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-060](../docs/decisions.md#adr-060---transactional-receipt-completion-and-delta-reconciliation), and [ADR-061](../docs/decisions.md#adr-061---explicit-conflict-and-rejection-resolution).
-4. Inspect `resources/counter/storage.ts`, `sync.ts`, `app.ts`, `state.ts`, `views/queue.ts`, `tests/js/storage.test.ts`, `tests/js/sync.test.ts`, `tests/js/startup.test.ts`, and the Fortify login/session tests.
+3. Read [Offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-061](../docs/decisions.md#adr-061---explicit-conflict-and-rejection-resolution), and [ADR-062](../docs/decisions.md#adr-062---auth-pause-identity-switching-and-explicit-pending-work-discard).
+4. Inspect `resources/counter/storage.ts`, `sync.ts`, `commands.ts`, `app.ts`, `views/queue.ts`, `tests/js/*`, `tests/e2e/counter-flow.spec.ts`, and `docs/verification-and-release.md`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `6209aa3` (`Resolve counter conflicts and rejected intakes`)
+- HEAD: F08-08 auth recovery commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F08-07 commit/push.
+- Working tree: expected clean after the F08-08 commit/push.
 
 ## Phase 04 result
 
@@ -79,15 +79,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F08-08 requirements
+## F08-09 requirements
 
-- Pause queued work after `401`/`419` or scope denial.
-- Renew by reauthentication as the same staff user and verify current membership.
-- Clear synchronized data and lock pending records when switching identity.
-- Require explicit recovery or discard confirmation.
-- Prove another user cannot inspect/replay the prior user's pending work.
-- Prove revoked branch writes are denied after reconnection.
-- Prove reauthentication resumes legitimate queued work.
+- Simulate API unavailable, interrupted responses, repeated replay, storage quota, and refresh with retained data.
+- Measure queue response.
+- Verify behavior when Background Sync is unavailable.
+- Prove tests cover pending, sending, synced, auth-paused, invalid, and conflict states.
+- Record the Phase 08 gate in `docs/verification-and-release.md` and a report.
+- Leave full offline navigation/installability to Phase 10.
 
 ## Deferred CI gate
 
@@ -114,7 +113,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F08-08 auth/scope pause, same-user reauth, identity-switch locking/cleanup, explicit discard/recovery, and revoked-branch denial.
+- F08-09 offline state-transition verification, response measurement, Background Sync fallback, and the Phase 08 gate.
 
 ## Broken or risky areas
 
@@ -160,14 +159,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added persisted conflict/rejection errors, queue Needs attention actions, use-server/replacement resolution, and rejected-intake correction with a new operation.
+2026-11-11: added auth pause, identity-switch cleanup with scoped pending retention, explicit discard confirmation, and revoked-write rejection.
 
 ## Last test
 
 - `composer test`: 237 tests, 1850 assertions passed.
 - `composer lint`: passed.
-- `npm run typecheck`, `test:unit` (71), `test:e2e` (4), and `build`: passed.
-- F08-07 conflict evidence: `reports/counter/2026-11-11-f8fc815-conflict-resolution.md`.
+- `npm run typecheck`, `test:unit` (76), `test:e2e` (4), and `build`: passed.
+- F08-08 auth evidence: `reports/counter/2026-11-11-6209aa3-auth-recovery.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -178,20 +177,21 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Pause queued work on auth/scope loss and require same-user reauthentication.
-2. Lock pending work on identity switch and clear synchronized records.
-3. Add explicit recovery/discard confirmation and prove cross-user isolation.
-4. Prove revoked branch writes fail after reconnect while legitimate reauth resumes.
-5. Run the full PHP/front-end/e2e suite and update handoff.
+1. Exercise pending, sending, synced, auth-paused, invalid, and conflict states.
+2. Simulate unavailable API, interrupted/lost responses, repeated replay, refresh retention, quota, and no Background Sync.
+3. Measure queue response and record the Phase 08 gate.
+4. Run the full PHP/front-end/e2e suite and update handoff.
+5. Start Phase 09 SMS outbox next.
 
 ## Files most relevant to the next action
 
-- `resources/counter/storage.ts`, `sync.ts`, `app.ts`, `state.ts`, `views/queue.ts`
-- `tests/js/storage.test.ts`, `sync.test.ts`, `startup.test.ts`
-- `tests/Feature/AuthenticationTest.php`, `CounterSessionScopeTest.php`, `ShopAccessTest.php`
+- `resources/counter/storage.ts`, `sync.ts`, `commands.ts`, `app.ts`, `views/queue.ts`
+- `tests/js/storage.test.ts`, `sync.test.ts`, `startup.test.ts`, `commands.test.ts`
+- `tests/e2e/counter-flow.spec.ts`
 - `docs/technical-design.md` section 8
-- `docs/decisions.md` ADR-060, ADR-061
-- `reports/counter/2026-11-11-f8fc815-conflict-resolution.md`
+- `docs/decisions.md` ADR-061, ADR-062
+- `reports/counter/2026-11-11-6209aa3-auth-recovery.md`
+- `docs/verification-and-release.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints

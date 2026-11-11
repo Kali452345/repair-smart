@@ -207,6 +207,8 @@ export interface CounterStorePort {
     ): Promise<void>;
     resolveCommand(opId: string, resolution: 'use_server' | 'replace'): Promise<void>;
     deleteSummary(repairId: string): Promise<void>;
+    prepareIdentity(userId: number): Promise<boolean>;
+    discardPendingWork(): Promise<void>;
     claimSyncLock(ownerId: string, ttlMs?: number): Promise<SyncClaim | null>;
     isSyncLockCurrent(claim: SyncClaim): Promise<boolean>;
     releaseSyncLock(claim: SyncClaim): Promise<void>;
@@ -715,6 +717,93 @@ export class CounterStore implements CounterStorePort {
             const transaction = database.transaction(STORES.summaries, 'readwrite');
 
             transaction.objectStore(STORES.summaries).delete(recordKey(scopeKey, repairId));
+
+            await transactionComplete(transaction);
+        });
+    }
+
+    public async prepareIdentity(userId: number): Promise<boolean> {
+        return this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(
+                [STORES.metadata, STORES.summaries, STORES.cursors, STORES.receipts, STORES.commands],
+                'readwrite',
+            );
+            const metadata = transaction.objectStore(STORES.metadata);
+            const last = await requestResult(metadata.get('last_user_id')) as { value?: number } | undefined;
+
+            if (last?.value === userId) {
+                await transactionComplete(transaction);
+
+                return false;
+            }
+
+            if (last?.value === undefined) {
+                metadata.put({ key: 'last_user_id', value: userId });
+                await transactionComplete(transaction);
+
+                return false;
+            }
+
+            const summaries = transaction.objectStore(STORES.summaries);
+            const allSummaries = await requestResult(summaries.getAll()) as StoredRepairSummary[];
+
+            for (const summary of allSummaries) {
+                if (!summary.pending) {
+                    summaries.delete(summary.key);
+                }
+            }
+
+            transaction.objectStore(STORES.cursors).clear();
+            transaction.objectStore(STORES.receipts).clear();
+
+            const commands = transaction.objectStore(STORES.commands);
+            const allCommands = await requestResult(commands.getAll()) as StoredCommand[];
+
+            for (const command of allCommands) {
+                if (command.state === 'accepted' || command.state === 'resolved') {
+                    commands.delete(command.key);
+                } else if (command.state === 'syncing') {
+                    commands.put({ ...command, state: 'pending', claimFence: null });
+                }
+            }
+
+            metadata.put({ key: 'last_user_id', value: userId });
+            metadata.put({ key: 'identity_switched_at', value: new Date().toISOString() });
+
+            await transactionComplete(transaction);
+
+            return true;
+        });
+    }
+
+    public async discardPendingWork(): Promise<void> {
+        const scopeKey = this.scopeKey;
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(
+                [STORES.drafts, STORES.commands, STORES.receipts, STORES.summaries],
+                'readwrite',
+            );
+
+            for (const storeName of [STORES.drafts, STORES.commands, STORES.receipts]) {
+                const store = transaction.objectStore(storeName);
+                const keys = await requestResult(store.index('scopeKey').getAllKeys(scopeKey));
+
+                for (const key of keys) {
+                    store.delete(key);
+                }
+            }
+
+            const summaries = transaction.objectStore(STORES.summaries);
+            const allSummaries = await requestResult(summaries.index('scopeKey').getAll(scopeKey)) as StoredRepairSummary[];
+
+            for (const summary of allSummaries) {
+                if (summary.pending) {
+                    summaries.delete(summary.key);
+                }
+            }
 
             await transactionComplete(transaction);
         });

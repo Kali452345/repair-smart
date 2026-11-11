@@ -119,7 +119,9 @@ export class CounterController {
             return;
         }
 
-        const offlineWritable = this.state.storageStatus === 'ready' && this.state.lease === 'valid';
+        const offlineWritable = !this.state.authPaused
+            && this.state.storageStatus === 'ready'
+            && this.state.lease === 'valid';
 
         if (this.state.offline && !offlineWritable) {
             this.showNotice('Offline storage is not ready. Reconnect before creating a new repair.');
@@ -422,7 +424,7 @@ export class CounterController {
             const result = await runner.run();
 
             if (result.status === 'auth_expired') {
-                this.handleError(new CounterApiError(401, 'UNAUTHENTICATED', 'Sign in again to sync queued work.'));
+                this.pauseForReauth();
 
                 return;
             }
@@ -447,6 +449,39 @@ export class CounterController {
             }
         } finally {
             this.syncInFlight = false;
+        }
+    }
+
+    private pauseForReauth(): void {
+        this.state = {
+            ...this.state,
+            authPaused: true,
+            offline: true,
+            notice: 'Your session expired. Queued work is locked on this device. Sign in as the same staff user to resume it.',
+        };
+        this.render();
+    }
+
+    public async discardPendingWork(): Promise<void> {
+        if (!this.state.scope || this.state.storageStatus !== 'ready') {
+            return;
+        }
+
+        if (typeof window !== 'undefined' && !window.confirm('Discard all pending local work for this branch? This cannot be undone.')) {
+            return;
+        }
+
+        try {
+            await this.store.discardPendingWork();
+            await this.refreshIssues();
+            await this.refreshBootstrap(this.state.scope);
+            this.state = {
+                ...this.state,
+                notice: 'Pending local work was discarded for this branch.',
+            };
+            this.render();
+        } catch {
+            this.showNotice('Pending local work could not be discarded. Try again.');
         }
     }
 
@@ -563,6 +598,7 @@ export class CounterController {
             lastSyncedAt: null,
             issues: [],
             intakePrefill: null,
+            authPaused: false,
         };
         this.detailVersion++;
 
@@ -593,11 +629,16 @@ export class CounterController {
         };
 
         try {
+            const switched = await this.store.prepareIdentity(userId);
             await this.store.openScope(storageScope);
             this.state = {
                 ...this.state,
                 storageStatus: 'ready',
                 storageMessage: null,
+                notice: switched
+                    ? 'Synchronized local data was cleared for the new sign-in. Pending work remains locked to its original user until they sign in again.'
+                    : this.state.notice,
+                authPaused: false,
             };
         } catch (error) {
             this.state = {
@@ -845,6 +886,9 @@ export class CounterController {
                 void this.resolveIssueReplace(button.dataset.issueReplace ?? '');
             }));
 
+        this.root.querySelector<HTMLButtonElement>('[data-discard-work]')
+            ?.addEventListener('click', () => void this.discardPendingWork());
+
         this.root.querySelector<HTMLButtonElement>('[data-counter-sync]')
             ?.addEventListener('click', () => void this.syncNow(true));
 
@@ -1046,6 +1090,16 @@ export class CounterController {
         const detail = this.state.detail;
 
         if (!scope || !csrfToken || !detail || this.state.detailSubmitting) {
+            return;
+        }
+
+        if (this.state.authPaused) {
+            this.state = {
+                ...this.state,
+                detailError: 'Sign in again as the same staff user before changing this repair.',
+            };
+            this.render();
+
             return;
         }
 

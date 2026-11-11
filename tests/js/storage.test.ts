@@ -517,6 +517,90 @@ describe('counter IndexedDB storage', () => {
         expect(closed?.error?.code).toBe('PRECEDING_COMMAND_USE_SERVER');
     });
 
+    it('clears synchronized data and locks pending work when the identity switches', async () => {
+        await store.openScope(alphaMain);
+        await store.prepareIdentity(7);
+        await store.saveBootstrap(bootstrapFor());
+        await store.putDraft('intake', draftFor('Identity Draft'));
+        await store.putSummary({
+            repairId: 'repair-pending',
+            reference: 'LOCAL-ABC123',
+            deviceSummary: 'Pending Demo',
+            status: 'received',
+            version: 1,
+            updatedAt: '2026-11-11T00:00:00+00:00',
+            pending: true,
+            localReference: 'LOCAL-ABC123',
+        });
+        await store.putCommand({
+            opId: 'op-pending',
+            repairId: 'repair-pending',
+            type: 'intake',
+            state: 'pending',
+            baseVersion: 0,
+            dependsOn: null,
+            expectedVersion: null,
+            attempts: 1,
+            nextAttemptAt: null,
+            claimFence: null,
+            error: null,
+            payload: {
+                op_id: 'op-pending',
+                type: 'intake',
+                repair_id: 'repair-pending',
+                expected_version: null,
+                data: {
+                    customer: { name: 'Pending Customer', phone: null },
+                    device: { type: 'phone', brand: 'Example', model: 'Demo 1', lock_state: 'unknown' },
+                    complaint: 'No power',
+                    condition_note: null,
+                    sms_opt_in: false,
+                },
+            },
+        });
+        await store.putCommand({
+            opId: 'op-accepted',
+            repairId: 'repair-alpha',
+            type: 'set_status',
+            state: 'accepted',
+            baseVersion: 1,
+            dependsOn: null,
+            expectedVersion: 1,
+            attempts: 0,
+            nextAttemptAt: null,
+            claimFence: 1,
+            error: null,
+            payload: {
+                op_id: 'op-accepted',
+                type: 'set_status',
+                repair_id: 'repair-alpha',
+                expected_version: 1,
+                data: { status: 'diagnosing' },
+            },
+        });
+
+        expect(await store.prepareIdentity(8)).toBe(true);
+        await store.openScope({ ...alphaMain, userId: 8 });
+
+        expect(await store.listSummaries()).toEqual([]);
+        expect(await store.listCommands()).toEqual([]);
+        expect(await store.getDraft('intake')).toBeNull();
+
+        await store.openScope(alphaMain);
+        expect(await store.prepareIdentity(7)).toBe(true);
+
+        expect((await store.getDraft('intake'))?.payload.customerName).toBe('Identity Draft');
+        expect((await store.listCommands()).map((command) => command.opId)).toEqual(['op-pending']);
+        expect((await store.listSummaries()).map((summary) => summary.repairId)).toEqual(['repair-pending']);
+        expect(await store.getCursor()).toBeNull();
+
+        await store.discardPendingWork();
+
+        expect(await store.getDraft('intake')).toBeNull();
+        expect(await store.listCommands()).toEqual([]);
+        expect(await store.listSummaries()).toEqual([]);
+    });
+
     it('requires an active scope before scoped records can be used', async () => {
         await expect(store.putDraft('intake', draftFor('No Scope'))).rejects.toMatchObject({
             code: 'SCOPE_REQUIRED',

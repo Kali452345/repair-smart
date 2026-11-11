@@ -3614,3 +3614,58 @@ Added persisted conflict/rejection details, a queue `Needs attention` section, u
 ### Next AI
 
 Start F08-08. Pause queued work after 401/419 or scope denial; require reauthentication as the same staff user and re-check current membership. Clear synchronized data and lock pending records when switching identity, require explicit discard confirmation, and prove another user cannot inspect/replay the prior user's work, revoked branch writes fail after reconnect, and reauth resumes legitimate queued work.
+
+## 2026-11-11 F08-08 Handle expiry, logout and revocation
+
+### Worked on
+
+Added auth pause, identity-switch cleanup of synchronized data, scoped retention of pending work, explicit discard confirmation, and revoked-write rejection.
+
+### Changed
+
+- Added `prepareIdentity()`:
+  - Sets `last_user_id` on first use.
+  - On a different identity, deletes non-pending summaries, cursors, receipts, and accepted/resolved commands; resets syncing commands to pending.
+  - Keeps drafts, pending/conflict/rejected commands, and pending summaries in their original scoped namespace.
+  - Records `identity_switched_at` and shows a cleanup/lock notice.
+- Added `discardPendingWork()` and a queue `Discard local work` action with `window.confirm`.
+- Added `authPaused` state:
+  - Sync `auth_expired` pauses instead of clearing the queue.
+  - Queue shows a same-user sign-in link and disables new intake/status writes.
+- Sync `403`/`404` writes are marked rejected with typed error details.
+- Added storage tests for identity cleanup/locking and discard.
+- Added SyncRunner tests for auth pause and revoked writes.
+- Added controller tests for auth pause, disabled actions, and discard confirmation.
+- Added `reports/counter/2026-11-11-6209aa3-auth-recovery.md`.
+- Recorded ADR-062 and updated architecture, security, technical design, and testing docs.
+- Fixed `prepareIdentity()` being called before an active scope; it no longer requires `scopeKey`.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 76 tests passed |
+| `npm run test:e2e` | 4 Playwright tests passed |
+| `composer test` | 237 tests, 1850 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; counter JS 94.41 kB, counter CSS 24.46 kB |
+
+### Verification
+
+- Sync 401 pauses and leaves the command pending.
+- Auth-paused queue shows the sign-in path and blocks new intake/status writes.
+- Identity switch clears synchronized data; the second user sees no prior scope records/drafts.
+- Same-user return retains pending commands/drafts/pending summaries.
+- Discard cancellation preserves work; confirmation clears pending local work.
+- Revoked/forbidden writes become rejected issues rather than retrying.
+- Compiled browser suite passes after fixing the pre-scope identity preparation bug.
+
+### Remaining
+
+- F08-09 offline state-transition verification and Phase 08 gate is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F08-09. Simulate API unavailable, interrupted responses, repeated replay, storage quota, refresh with retained data, and Background Sync unavailable. Verify pending, sending, synced, auth-paused, invalid, and conflict states; measure queue response; record the Phase 08 gate in `docs/verification-and-release.md` and a report. Keep full offline navigation/installability for Phase 10.

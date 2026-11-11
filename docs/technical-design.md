@@ -192,6 +192,8 @@ F08-06 completes accepted commands atomically with their receipt, fenced state, 
 
 F08-07 persists conflict/rejection error details on commands and surfaces them in a queue `Needs attention` section with local intent, error code, server version/status, and attempt count. Use server state resolves the issue and closes dependents for explicit re-entry; Retry latest opens current detail or prefills a corrected intake. Resolution never mutates the original payload/attempts, and every replacement receives a new operation ID.
 
+F08-08 pauses sync on `401`/`419`, keeps the queue visible with a same-user sign-in path, and resumes pending work after reauthentication. `prepareIdentity()` clears synchronized summaries/cursors/receipts/accepted commands when a different user signs in while retaining scoped drafts/pending/conflict work. A confirmed discard action clears local pending work; `403`/`404` writes become rejected issues instead of retry loops.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.
