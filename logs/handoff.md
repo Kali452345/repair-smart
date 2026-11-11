@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F09-03 templates/provider commit
+- HEAD: `25a5698` (`Add SMS templates and provider contract`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F09-03 commit/push.
 
@@ -198,7 +198,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F09-03 templates/provider commit
+- `25a5698` F09-03 SMS templates and provider contract
 - `27f24d3` F09-02 notification intent insertion
 - `c99ee5a` F09-01 tenant-scoped SMS outbox schema
 - `ccd1bc2` F08-09 offline state gate
