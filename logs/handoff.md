@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F12-01 deployment-target record commit
+- HEAD: `c7acbc5` (`Record managed PaaS deployment target and role gate`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F12-01 commit/push.
 
@@ -219,7 +219,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F12-01 deployment-target record commit
+- `c7acbc5` F12-01 deployment target record (blocked)
 - `3ef5acc` F11-08 Phase 11 regression gate
 - `3c838ce` F11-07 deployment compatibility
 - `e2ed746` F11-06 performance benchmark and tuning
