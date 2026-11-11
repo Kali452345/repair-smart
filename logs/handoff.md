@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete. F09-08 is blocked by pending external SMS inputs, so the Phase 09 gate remains open.** **Next task: F10-01 Define manifest and install metadata.**
+**Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F10-01 is complete.** The counter has a scoped manifest, icons, and install guidance. **Next task: F10-02 Generate a release descriptor at build time.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F10-01 in the [phased plan](../docs/phased-implementation-plan.md#f10-01-define-manifest-and-install-metadata).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F10-02 in the [phased plan](../docs/phased-implementation-plan.md#f10-02-generate-a-release-descriptor-at-build-time).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol), [ADR-063](../docs/decisions.md#adr-063---foreground-sync-triggers-and-the-phase-08-offline-gate), and the Phase 09 gate in [Verification and release](../docs/verification-and-release.md#phase-09-gate).
-4. Inspect `resources/views/counter/shell.blade.php`, `resources/counter/`, `vite.config.js`, `public/`, `routes/web.php`, `tests/Feature/CounterShellTest.php`, `tests/e2e/counter-flow.spec.ts`, and `docs/verification-and-release.md`.
+3. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol) and [ADR-071](../docs/decisions.md#adr-071---counter-manifest-static-icon-scope-and-no-prompt-install-guidance).
+4. Inspect `vite.config.js`, `package.json`, `public/build/manifest.json`, the compiled `public/build/assets/`, `resources/views/counter/shell.blade.php`, `scripts/`, `tests/js/`, and the F10-01 browser report.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `397f225` (`Record blocked SMS staging gate`)
+- HEAD: F10-01 manifest/install commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F09-08 commit/push.
+- Working tree: expected clean after the F10-01 commit/push.
 
 ## Phase 04 result
 
@@ -79,14 +79,15 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F10-01 requirements
+## F10-02 requirements
 
-- Add the counter web manifest with start URL, scope, standalone display, theme/background colors, and correctly sized normal/maskable icons.
-- Link the manifest from the counter shell without exposing tenant data.
-- Add install guidance that works when the browser supplies no install prompt.
-- Keep the manifest/assets scoped to `/counter/`; do not include admin or private content.
-- Prove Android/iOS installation or add-to-home-screen opens the counter scope with expected branding, or record the exact device limitation.
-- Do not implement the service worker/release cache yet; F10-02/F10-03 own that.
+- Generate a small release descriptor at build time from the compiled Vite manifest.
+- Include release ID, shell URL, core asset URLs, encoded sizes, content digests, and compatible API version.
+- Reject missing files, disallowed/non-same-origin URLs, and accidental Filament/admin assets.
+- Keep the descriptor data-free and deterministic per build.
+- Prove two production builds list changed hashes correctly.
+- Prove the descriptor covers every core dependency needed for offline counter navigation.
+- Do not implement the service worker/cache yet; F10-03 owns registration and caching.
 
 ## Deferred CI gate
 
@@ -113,7 +114,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F10-01 counter web manifest, install metadata/icons, and no-prompt install guidance.
+- F10-02 build-time release descriptor, encoded sizes/digests, API compatibility, and asset allowlist.
 
 ## Broken or risky areas
 
@@ -159,14 +160,15 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: attempted the F09-08 real staging/handset check; external SMS credentials, sender, staging host, and approved handset are pending, so no real send was made and the Phase 09 gate remains open.
+2026-11-11: added the counter manifest, branded icons, shell install metadata, and no-prompt install guidance; fixed a `public/counter/` route-shadowing issue by moving PWA assets to `/pwa/`.
 
 ## Last test
 
-- Automated SMS suite from F09-07: 302 tests / 2239 assertions; 4 Playwright tests; build passed.
-- F09-08 config check: local environment; Hubtel client ID/secret/sender not configured.
-- No real provider request or handset delivery was made.
-- F09-08 blocked evidence: `reports/sms/2026-11-11-067f144-staging-handset-blocked.md`.
+- `composer test`: 303 tests, 2289 assertions passed.
+- `composer lint`: passed.
+- `npm run test:unit`: 84 tests passed.
+- `npm run test:e2e` (4) and `npm run build`: passed.
+- F10-01 evidence: `reports/browser/2026-11-11-635393f-counter-manifest.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -178,25 +180,25 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add a counter web manifest scoped to `/counter/` with standalone display and branding.
-2. Provide correctly sized normal/maskable icons and link the manifest from the shell.
-3. Add install guidance for browsers without an install prompt.
-4. Verify manifest/icons/shell scope in tests; attempt Android/iOS add-to-home-screen or record device limitations.
-5. Run the full PHP/front-end/e2e suite and continue with F10-02.
+1. Read the compiled Vite manifest and define the release descriptor contract.
+2. Add a build script generating release ID, shell URL, core assets, sizes, digests, and API version.
+3. Reject missing files, disallowed URLs, and admin/Filament assets.
+4. Prove two builds and the offline dependency allowlist; test the descriptor.
+5. Run the full PHP/front-end/e2e suite and continue with F10-03.
 
 ## Files most relevant to the next action
 
-- `resources/views/counter/shell.blade.php`, `resources/counter/`
-- `vite.config.js`, `public/`, `routes/web.php`
-- `tests/Feature/CounterShellTest.php`, `tests/e2e/counter-flow.spec.ts`
+- `vite.config.js`, `package.json`, `public/build/manifest.json`
+- `public/build/assets/`, `resources/views/counter/shell.blade.php`
+- `scripts/`, `tests/js/`, `tests/Feature/CounterShellTest.php`
 - `docs/technical-design.md` section 9
-- `docs/decisions.md` ADR-048 through ADR-054, ADR-063
-- `docs/verification-and-release.md` Phase 09 gate
-- `reports/sms/2026-11-11-067f144-staging-handset-blocked.md`
+- `docs/decisions.md` ADR-071
+- `reports/browser/2026-11-11-635393f-counter-manifest.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F10-01 manifest/install commit
 - `397f225` F09-08 blocked SMS staging gate
 - `90745ca` F09-07 delivery reconciliation
 - `0634318` F09-06 Hubtel Business SMS adapter

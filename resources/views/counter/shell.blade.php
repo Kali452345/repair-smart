@@ -9,6 +9,13 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="robots" content="noindex, nofollow">
         <meta name="theme-color" content="#0F766E">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-title" content="RS Counter">
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+        <link rel="manifest" href="{{ route('counter.manifest', absolute: false) }}">
+        <link rel="apple-touch-icon" sizes="180x180" href="/pwa/icons/apple-touch-icon-180.png">
 
         <title>Repair Smart Counter</title>
 
@@ -29,5 +36,39 @@
                 </noscript>
             </div>
         </main>
+
+        <div data-counter-install hidden class="fixed inset-x-4 bottom-4 z-50 flex justify-end sm:inset-x-auto sm:right-4 sm:w-96">
+            <div class="w-full rounded-xl border border-stone-200 bg-white p-3 shadow-lg">
+                <button
+                    type="button"
+                    data-install-open
+                    aria-expanded="false"
+                    aria-controls="counter-install-help"
+                    class="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-stone-900 px-4 text-sm font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
+                >
+                    Install app
+                </button>
+
+                <div
+                    id="counter-install-help"
+                    data-install-help
+                    role="region"
+                    aria-label="How to install the counter"
+                    hidden
+                    class="mt-3 rounded-lg border border-stone-200 bg-stone-50 p-3 text-sm text-stone-700"
+                >
+                    <p class="font-semibold text-stone-900">Install the counter</p>
+                    <p class="mt-2">Android Chrome: open the browser menu and choose <span class="font-medium">Add to Home screen</span>.</p>
+                    <p class="mt-1">iPhone/iPad Safari: tap <span class="font-medium">Share</span>, then <span class="font-medium">Add to Home Screen</span>.</p>
+                    <button
+                        type="button"
+                        data-install-close
+                        class="mt-3 inline-flex min-h-11 items-center justify-center rounded-md border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                    >
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
     </body>
 </html>

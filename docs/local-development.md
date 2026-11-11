@@ -261,6 +261,13 @@ The command prompts for a password twice. To generate one instead, pass `--gener
 - `npm run test:e2e` runs the committed Playwright suite through `scripts/run-e2e.sh`. It resets the isolated `repair_smart_test` database, seeds deterministic fixtures, builds the production bundle, serves on `http://localhost:8010` with a matching `APP_URL`, runs Chrome at 360x800, and resets the test database afterward. Export `DB_TEST_DATABASE`, `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD`, `DB_USERNAME`, and `DB_PASSWORD` first, as for `scripts/setup-test-database.sh`.
 - `npm run check` runs typecheck, unit tests, and the production build.
 
+## Counter install metadata
+
+- Manifest: `GET /counter/manifest.webmanifest`; icons: `public/pwa/icons/`.
+- Do not add a `public/counter/` directory; it shadows the `/counter` app route on the development server.
+- Install guidance is shown when the counter is not running standalone. Headless Chrome may not emit `beforeinstallprompt`, so the fallback instructions are the normal local behavior.
+- No service worker is registered yet; installability/offline cache work continues in F10-02/F10-03.
+
 ## Public web entry
 
 - `GET /` renders `resources/views/public/home.blade.php`.

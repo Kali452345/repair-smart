@@ -4130,3 +4130,56 @@ Attempted the authorized staging/handset SMS check and recorded the exact extern
 ### Next AI
 
 Start F10-01. Add the counter web manifest and install metadata (start URL, scope, standalone, colors, normal/maskable icons) plus install guidance for browsers without a prompt. Verify the manifest is linked from the counter shell, icons are correctly sized, and add-to-home-screen/installation entry opens the counter scope with the expected branding on Android and iOS or record the exact device limitation.
+
+## 2026-11-11 F10-01 Define manifest and install metadata
+
+### Worked on
+
+Added the counter web manifest, normal/maskable icons, shell install metadata, and no-prompt install guidance.
+
+### Changed
+
+- Added `public/pwa/manifest.webmanifest` with `/counter` id/start/scope, standalone display, brand colors, 192/512 normal and maskable icons, and a 180 Apple touch icon.
+- Served the manifest at `/counter/manifest.webmanifest` with `application/manifest+json`.
+- Added generated branded PNG icons under `public/pwa/icons/`.
+- Added shell manifest/apple-touch/mobile-app metadata and a hidden install control.
+- Added `resources/counter/install.ts`:
+  - Defers `beforeinstallprompt` until an explicit click.
+  - Opens Android/iOS instructions when no prompt is available.
+  - Hides on accepted prompt/appinstalled/standalone.
+  - Supports Escape/Close/focus return.
+- Added `tests/js/install.test.ts`, manifest/icon/shell assertions in `CounterShellTest`, and manifest/install checks in the anonymous Playwright flow.
+- Added `reports/browser/2026-11-11-635393f-counter-manifest.md`.
+- Recorded ADR-071 and updated architecture, security, technical design, testing, local-development, and error logs.
+- Fixed `/counter` being shadowed by a `public/counter/` directory by moving PWA assets to `public/pwa/`.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=CounterShellTest` | 2 tests, 57 assertions passed |
+| `npm run test:unit` | 84 tests passed (6 install tests) |
+| `composer test` | 303 tests, 2289 assertions passed |
+| `composer lint` | Passed |
+| `npm run test:e2e` | 4 Playwright tests passed |
+| `npm run build` | Passed; counter CSS 25.27 kB, counter JS 95.72 kB |
+
+### Verification
+
+- Manifest start/scope/standalone/colors/icons are correct.
+- Icon dimensions: 192/512 normal, 192/512 maskable, 180 Apple.
+- Shell links the manifest and Apple icon and exposes the install control.
+- Headless no-prompt fallback opens the guidance panel at 360 px with zero overflow.
+- Deferred prompt is used only after click; standalone/appinstalled hide the control.
+- No customer/token data in the shell or manifest.
+
+### Remaining
+
+- F10-02 release descriptor is next.
+- Manual Android/iOS install/add-to-home-screen remains a device check.
+- The Phase 09 real SMS gate remains open under F09-08.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F10-02. Generate a small release descriptor at build time from the compiled Vite manifest: release ID, shell URL, core asset URLs, encoded sizes, content digests, and API compatibility. Reject missing files, non-same-origin/disallowed URLs, and accidental Filament/admin assets. Prove two production builds list changed hashes and the descriptor covers every core dependency needed by the offline counter shell.

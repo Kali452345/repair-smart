@@ -401,3 +401,59 @@ page.waitForSelector: Test timeout of 30000ms exceeded ... locator resolved to v
 ### Status
 
 RESOLVED; host contention can still make the local suite slower than CI.
+
+## 2026-11-11 - Public counter directory shadowed the /counter route
+
+### Area
+
+PWA manifest/static asset routing.
+
+### Symptoms
+
+After adding `public/counter/manifest.webmanifest` and `public/counter/icons/`, Playwright received the PHP development server's Not Found page for `GET /counter`; all four E2E flows failed at page load.
+
+### Environment
+
+- Ubuntu 26.04.1 LTS
+- PHP 8.4.27 / Laravel 13.42.0
+- Google Chrome 156.0.8078.47 headless
+- Vite production build
+
+### Error
+
+```text
+heading "Not Found"
+The requested resource /counter was not found on this server.
+```
+
+### Root Cause
+
+Creating a `public/counter/` directory made the built-in server treat `/counter` as a static directory instead of falling through to Laravel's `/counter` route.
+
+### Failed Attempts
+
+1. Rebuilt the Vite bundle; the manifest route itself was valid.
+2. Verified the Laravel route list; `/counter` was registered.
+3. Tested the manifest route directly; it returned the expected JSON.
+
+### Working Fix
+
+Moved manifest/icons to `public/pwa/`, updated manifest icon URLs to `/pwa/icons/...`, kept the manifest route at `/counter/manifest.webmanifest`, and updated the Apple touch icon link. No `public/counter/` directory remains.
+
+### Verification
+
+- `php artisan test --filter=CounterShellTest` passed (2 tests, 57 assertions).
+- `npm run test:unit` passed 84 tests.
+- `npm run test:e2e` passed all 4 browser flows.
+- Manual headless screenshot confirmed the fallback install guidance at 360 px.
+
+### Related Files
+
+- `public/pwa/manifest.webmanifest`
+- `public/pwa/icons/`
+- `routes/web.php`
+- `resources/views/counter/shell.blade.php`
+
+### Status
+
+RESOLVED

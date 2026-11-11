@@ -70,6 +70,13 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 test('anonymous counter shell asks for sign-in at 360 px', async ({ page }) => {
+    await page.addInitScript(() => {
+        window.addEventListener('beforeinstallprompt', (event) => {
+            event.stopImmediatePropagation();
+            event.preventDefault();
+        }, true);
+    });
+
     await page.goto('/counter');
 
     await expect(page.getByText('Repair Smart Counter').first()).toBeVisible();
@@ -77,6 +84,22 @@ test('anonymous counter shell asks for sign-in at 360 px', async ({ page }) => {
     await expect(page.locator('#counter-root')).toHaveAttribute('data-state', 'unauthenticated');
     await expect(page.getByRole('link', { name: 'Staff sign-in' })).toHaveAttribute('href', '/login');
     await expect(page.locator('body')).not.toContainText('customer');
+
+    const manifestResponse = await page.request.get('/counter/manifest.webmanifest');
+
+    expect(manifestResponse.ok()).toBeTruthy();
+
+    const manifest = await manifestResponse.json();
+
+    expect(manifest.start_url).toBe('/counter');
+    expect(manifest.scope).toBe('/counter');
+    expect(manifest.display).toBe('standalone');
+    expect(manifest.icons.length).toBeGreaterThanOrEqual(4);
+
+    await expect(page.locator('[data-counter-install]')).toBeVisible();
+    await page.locator('[data-install-open]').click();
+    await expect(page.locator('[data-install-help]')).toBeVisible();
+    await expect(page.locator('[data-install-help]')).toContainText('Add to Home screen');
 });
 
 test('front desk sees only the granted branch and is denied another branch', async ({ page }) => {

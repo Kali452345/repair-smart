@@ -15,6 +15,13 @@ Route::get('/', function () {
     return view('public.home');
 });
 
+Route::get('/counter/manifest.webmanifest', function () {
+    return response(file_get_contents(public_path('pwa/manifest.webmanifest')), 200, [
+        'Content-Type' => 'application/manifest+json',
+        'Cache-Control' => 'public, max-age=3600',
+    ]);
+})->name('counter.manifest');
+
 Route::view('/counter', 'counter.shell')->name('counter.shell');
 
 Route::get('/s/{shopSlug}/t/{token}', PublicTrackingController::class)

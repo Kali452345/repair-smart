@@ -14,7 +14,63 @@ class CounterShellTest extends TestCase
             ->assertSee('id="counter-root"', false)
             ->assertSee('data-state="loading"', false)
             ->assertSee('noindex, nofollow', false)
+            ->assertSee('rel="manifest"', false)
+            ->assertSee('/counter/manifest.webmanifest', false)
+            ->assertSee('apple-touch-icon', false)
+            ->assertSee('data-counter-install', false)
+            ->assertSee('data-install-open', false)
+            ->assertSee('Add to Home screen', false)
             ->assertDontSee('customer')
             ->assertDontSee('token');
+    }
+
+    public function test_counter_manifest_is_scoped_and_installable(): void
+    {
+        $response = $this->get('/counter/manifest.webmanifest')
+            ->assertOk()
+            ->assertHeader('content-type', 'application/manifest+json');
+
+        $manifest = $response->json();
+
+        $this->assertIsArray($manifest);
+        $this->assertSame('/counter', $manifest['id']);
+        $this->assertSame('/counter', $manifest['start_url']);
+        $this->assertSame('/counter', $manifest['scope']);
+        $this->assertSame('standalone', $manifest['display']);
+        $this->assertSame('#0F766E', $manifest['theme_color']);
+        $this->assertSame('#f5f5f4', $manifest['background_color']);
+        $this->assertSame('Repair Smart Counter', $manifest['name']);
+
+        foreach ([192, 512] as $size) {
+            $any = collect($manifest['icons'])->first(
+                fn (array $icon): bool => $icon['sizes'] === "{$size}x{$size}" && $icon['purpose'] === 'any',
+            );
+            $maskable = collect($manifest['icons'])->first(
+                fn (array $icon): bool => $icon['sizes'] === "{$size}x{$size}" && $icon['purpose'] === 'maskable',
+            );
+
+            $this->assertNotNull($any, "Missing any {$size} icon");
+            $this->assertNotNull($maskable, "Missing maskable {$size} icon");
+            $this->assertSame("/pwa/icons/icon-{$size}.png", $any['src']);
+            $this->assertSame("/pwa/icons/maskable-{$size}.png", $maskable['src']);
+        }
+
+        foreach ([
+            'icon-192.png' => 192,
+            'icon-512.png' => 512,
+            'maskable-192.png' => 192,
+            'maskable-512.png' => 512,
+            'apple-touch-icon-180.png' => 180,
+        ] as $file => $size) {
+            $path = public_path('pwa/icons/'.$file);
+
+            $this->assertFileExists($path);
+            $dimensions = getimagesize($path);
+
+            $this->assertIsArray($dimensions);
+            $this->assertSame($size, $dimensions[0], $file.' width');
+            $this->assertSame($size, $dimensions[1], $file.' height');
+            $this->assertSame('image/png', $dimensions['mime'], $file.' type');
+        }
     }
 }

@@ -3234,3 +3234,55 @@ Polling keeps the delivery boundary internal and testable. The check timestamp p
 - Ambiguous rows gain trusted provider IDs and can be reconciled automatically.
 - Delivery retention/archival policy is defined.
 - A second provider needs a different status model.
+
+
+## ADR-071 - Counter manifest, static icon scope, and no-prompt install guidance
+
+### Decision
+
+Add a counter web manifest served at `/counter/manifest.webmanifest`:
+
+- `id`, `start_url`, and `scope` are `/counter`.
+- `display` is `standalone`.
+- Theme `#0F766E`, background `#f5f5f4`.
+- 192/512 normal and maskable PNG icons, plus a 180 Apple touch icon.
+- The manifest route returns `application/manifest+json` with a one-hour cache header.
+
+Store manifest/icons under `public/pwa/`, not `public/counter/`:
+
+- A public `counter/` directory shadows the `/counter` route on the PHP development server and can interfere with production fallback serving.
+- The manifest references `/pwa/icons/...`; the shell links `/counter/manifest.webmanifest` and `/pwa/icons/apple-touch-icon-180.png`.
+
+Install guidance:
+
+- `install.ts` shows an `Install app` control only when not already standalone.
+- `beforeinstallprompt` is deferred and invoked only after an explicit click.
+- Without a prompt (iOS, unsupported browsers, headless), the control opens Android Chrome and iOS Safari instructions.
+- Accepted prompt/`appinstalled` hides the control; Escape/Close returns focus.
+- No service worker is registered in this task.
+
+### Context
+
+F10-01 starts the installable PWA work. The counter needs install metadata and branding without exposing tenant data or breaking the `/counter` route. The pilot uses Android Chrome and iOS Safari, and browsers differ on install prompts. A visible fallback is required when no prompt is supplied.
+
+### Alternatives considered
+
+- Put manifest/icons under `public/counter/`. It shadows the app route on common dev/production fallback configurations.
+- Reference only SVG icons. Some install surfaces require 192/512 PNG and maskable variants.
+- Hard-code the manifest in the shell. A real manifest resource is needed for install metadata and later release checks.
+- Show the install button only when `beforeinstallprompt` fires. iOS and unsupported browsers would get no guidance.
+- Call `prompt()` automatically. Browser install prompts must follow a user gesture.
+- Add the service worker now. F10-02/F10-03 own release descriptors and caching; registering early could create an uncontrolled cache.
+- Show tenant/shop branding in the static manifest. The shell/manifest must remain data-free.
+
+### Why this was selected
+
+The manifest is scoped to the counter and data-free, icons are correctly sized, and the `/pwa` path avoids route shadowing. The click-only deferred prompt follows browser rules, while the guidance panel covers iOS and browsers without a prompt. Keeping the service worker out of this task preserves the Phase 10 release/update design.
+
+### Revisit when
+
+- F10-02 generates the release descriptor and F10-03 adds the worker/cache.
+- Manual Android/iOS install checks are performed.
+- The pilot needs a custom install illustration or localized guidance.
+- The app gains additional entry points/scopes.
+- A production web server requires a different static path or cache header.
