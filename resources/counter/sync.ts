@@ -32,6 +32,8 @@ export interface SyncResult {
     conflicts: number;
     rejected: number;
     retried: number;
+    pages: number;
+    reset: boolean;
 }
 
 export class SyncRunner implements SyncRunnerPort {
@@ -82,7 +84,7 @@ export class SyncRunner implements SyncRunnerPort {
                 const ready = readyCommands(commands, this.now());
 
                 if (ready.length === 0) {
-                    return result;
+                    break;
                 }
 
                 const command = ready[0];
@@ -96,15 +98,18 @@ export class SyncRunner implements SyncRunnerPort {
                         this.options.csrfToken,
                     );
 
-                    await this.options.store.putReceipt({
-                        opId: command.opId,
-                        repairId: command.repairId,
-                        version: receipt.version,
-                        reference: receipt.reference,
-                        acceptedAt: receipt.accepted_at,
-                    });
-                    await this.options.store.updateCommandState(command.opId, 'accepted', claim);
-                    await this.options.store.putSummary(await this.acceptedSummary(command, receipt));
+                    await this.options.store.completeCommand(
+                        command.opId,
+                        claim,
+                        {
+                            opId: command.opId,
+                            repairId: command.repairId,
+                            version: receipt.version,
+                            reference: receipt.reference,
+                            acceptedAt: receipt.accepted_at,
+                        },
+                        await this.acceptedSummary(command, receipt),
+                    );
                     result.accepted++;
                 } catch (error) {
                     if (error instanceof SyncLeaseLostError) {
@@ -138,6 +143,47 @@ export class SyncRunner implements SyncRunnerPort {
                         attempts,
                         nextAttemptAt,
                     }).catch(() => {});
+                    result.retried++;
+
+                    return { ...result, status: 'retrying' };
+                }
+            }
+
+            if (!(await this.options.store.isSyncLockCurrent(claim))) {
+                return { ...result, status: 'lease_lost' };
+            }
+
+            const cursor = await this.options.store.getCursor();
+            let after = cursor?.cursor ?? '0';
+            let pages = 0;
+
+            try {
+                while (pages < 100) {
+                    const page = await this.options.api.changes(
+                        this.options.shopSlug,
+                        this.options.branchId,
+                        after,
+                    );
+
+                    await this.options.store.applyChanges(page);
+                    pages++;
+
+                    if (!page.has_more) {
+                        break;
+                    }
+
+                    after = page.next_cursor;
+                }
+
+                result.pages = pages;
+            } catch (error) {
+                if (error instanceof CounterApiError && error.code === 'RESET_REQUIRED') {
+                    const bootstrap = await this.options.api.bootstrap(this.options.shopSlug, this.options.branchId);
+                    await this.options.store.saveBootstrap(bootstrap);
+                    result.reset = true;
+                } else if (error instanceof CounterApiError && (error.status === 401 || error.status === 419)) {
+                    return { ...result, status: 'auth_expired' };
+                } else {
                     result.retried++;
 
                     return { ...result, status: 'retrying' };
@@ -189,6 +235,6 @@ export class SyncRunner implements SyncRunnerPort {
     }
 
     private result(status: SyncStatus): SyncResult {
-        return { status, accepted: 0, conflicts: 0, rejected: 0, retried: 0 };
+        return { status, accepted: 0, conflicts: 0, rejected: 0, retried: 0, pages: 0, reset: false };
     }
 }

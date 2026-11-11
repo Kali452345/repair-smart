@@ -263,7 +263,7 @@ export class CounterController {
                 }
             }
 
-            if (manual || result.accepted > 0 || result.conflicts > 0 || result.rejected > 0 || result.status === 'retrying' || result.status === 'lease_lost') {
+            if (manual || result.accepted > 0 || result.conflicts > 0 || result.rejected > 0 || result.reset || result.status === 'retrying' || result.status === 'lease_lost') {
                 this.state = { ...this.state, notice: this.syncMessage(result) };
                 this.render();
             }
@@ -277,6 +277,10 @@ export class CounterController {
     }
 
     private syncMessage(result: SyncResult): string {
+        if (result.reset) {
+            return 'The local working set was refreshed. Drafts and queued work were retained.';
+        }
+
         if (result.accepted > 0) {
             return `Synced ${result.accepted} queued ${result.accepted === 1 ? 'operation' : 'operations'}.`;
         }

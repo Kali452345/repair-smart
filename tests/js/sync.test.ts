@@ -11,7 +11,7 @@ import type {
     StoredRepairSummary,
     SyncClaim,
 } from '../../resources/counter/storage';
-import type { CommandReceipt, CounterBootstrap, CounterCommandPayload, CounterRepairDetail, CounterSession, TrackingLinkResponse } from '../../resources/counter/types';
+import type { CommandReceipt, CounterBootstrap, CounterChangesPage, CounterCommandPayload, CounterRepairDetail, CounterSession, TrackingLinkResponse } from '../../resources/counter/types';
 
 class SyncStore {
     public commands: StoredCommand[] = [];
@@ -21,6 +21,8 @@ class SyncStore {
     public current = true;
     public claimed = 0;
     public released = 0;
+    public cursor: StoredCursor | null = null;
+    public savedBootstrap: CounterBootstrap | null = null;
 
     public async claimSyncLock(ownerId: string, ttlMs = 30_000): Promise<SyncClaim | null> {
         this.claimed++;
@@ -84,6 +86,57 @@ class SyncStore {
         }, ...this.summaries.filter((item) => item.repairId !== summary.repairId)];
     }
 
+    public async completeCommand(
+        opId: string,
+        claim: SyncClaim,
+        receipt: Omit<StoredReceipt, 'key' | 'scopeKey' | 'storedAt'>,
+        summary: Omit<StoredRepairSummary, 'key' | 'scopeKey'>,
+    ): Promise<void> {
+        const command = this.commands.find((candidate) => candidate.opId === opId);
+
+        if (command) {
+            command.state = 'accepted';
+            command.claimFence = claim.fence;
+        }
+
+        await this.putReceipt(receipt);
+        await this.putSummary(summary);
+    }
+
+    public async applyChanges(page: CounterChangesPage): Promise<{ applied: number; skipped: number }> {
+        let applied = 0;
+        let skipped = 0;
+
+        for (const change of page.changes) {
+            const existing = this.summaries.find((summary) => summary.repairId === change.repair_id);
+
+            if (existing && existing.version > change.repair_version) {
+                skipped++;
+
+                continue;
+            }
+
+            if (change.kind === 'removal') {
+                this.summaries = this.summaries.filter((summary) => summary.repairId !== change.repair_id);
+            } else if (change.repair) {
+                await this.putSummary({
+                    repairId: change.repair_id,
+                    reference: change.repair.reference,
+                    deviceSummary: change.repair.device_summary,
+                    status: change.repair.status,
+                    version: change.repair_version,
+                    updatedAt: change.repair.updated_at,
+                    pending: false,
+                    localReference: null,
+                });
+            }
+
+            applied++;
+        }
+
+        return { applied, skipped };
+    }
+
     public async listSummaries(): Promise<StoredRepairSummary[]> {
         return this.summaries;
     }
@@ -91,8 +144,10 @@ class SyncStore {
     // Unused CounterStorePort methods.
     public async openScope(_scope: CounterStorageScope): Promise<void> {}
     public async closeScope(): Promise<void> {}
-    public async saveBootstrap(_bootstrap: CounterBootstrap): Promise<void> {}
-    public async getCursor(): Promise<StoredCursor | null> { return null; }
+    public async saveBootstrap(bootstrap: CounterBootstrap): Promise<void> {
+        this.savedBootstrap = bootstrap;
+    }
+    public async getCursor(): Promise<StoredCursor | null> { return this.cursor; }
     public async saveOfflineIntake(_command: Omit<StoredCommand, 'key' | 'scopeKey' | 'createdAt'>, _summary: PendingIntakeSummary): Promise<void> {}
     public async putCommand(command: Omit<StoredCommand, 'key' | 'scopeKey' | 'createdAt'>): Promise<void> {
         this.commands.push({ ...command, key: `scope|${command.opId}`, scopeKey: 'scope', createdAt: new Date().toISOString() });
@@ -117,8 +172,30 @@ class SyncApi implements CounterApiPort {
         return this.impl(payload);
     }
 
+    public changesImpl: (after: string) => Promise<CounterChangesPage> = async (after) => ({
+        changes: [],
+        next_cursor: after,
+        has_more: false,
+        settings_revision: 1,
+        lease_expires_at: '2099-11-11T00:00:00+00:00',
+    });
+    public bootstrapImpl: () => Promise<CounterBootstrap> = async () => ({
+        shop: { id: 'shop-alpha', slug: 'alpha-repairs', name: 'Alpha Repairs' },
+        branch: { id: 'branch-alpha-main', name: 'Alpha Main' },
+        settings_revision: 1,
+        cursor: '9',
+        recent: [],
+        statuses: [],
+        server_time: '2026-11-11T00:00:00+00:00',
+        lease_expires_at: '2099-11-11T00:00:00+00:00',
+    });
+
+    public async changes(_shopSlug: string, _branchId: string, after: string): Promise<CounterChangesPage> {
+        return this.changesImpl(after);
+    }
+
     public async session(): Promise<CounterSession> { throw new Error('Unused'); }
-    public async bootstrap(): Promise<CounterBootstrap> { throw new Error('Unused'); }
+    public async bootstrap(): Promise<CounterBootstrap> { return this.bootstrapImpl(); }
     public async repair(): Promise<CounterRepairDetail> { throw new Error('Unused'); }
     public async trackingLink(): Promise<TrackingLinkResponse> { throw new Error('Unused'); }
     public async logout(): Promise<void> {}
@@ -300,6 +377,83 @@ describe('single-writer sync runner', () => {
         expect(api.calls).toHaveLength(2);
         expect(api.calls[1].opId).toBe('op-lost');
         expect(store.commands[0].state).toBe('accepted');
+    });
+
+    it('pulls delta pages until caught up', async () => {
+        const store = new SyncStore();
+        const api = new SyncApi();
+        store.cursor = {
+            scopeKey: 'scope',
+            cursor: '1',
+            settingsRevision: 1,
+            leaseExpiresAt: '2099-11-11T00:00:00+00:00',
+            serverTime: '2026-11-11T00:00:00+00:00',
+            updatedAt: '2026-11-11T00:00:00+00:00',
+            bootstrap: (await api.bootstrapImpl()),
+            capturedAt: '2026-11-11T00:00:00+00:00',
+            clockFloor: '2026-11-11T00:00:00+00:00',
+            bootstrapReady: true,
+            precacheReady: false,
+            summaryCount: 0,
+        };
+        api.changesImpl = async (after) => after === '1'
+            ? {
+                changes: [{
+                    seq: '2',
+                    kind: 'upsert',
+                    repair_id: 'repair-1',
+                    repair_version: 2,
+                    repair: {
+                        repair_id: 'repair-1',
+                        reference: 'RS-000001',
+                        device_summary: 'Example Demo',
+                        status: 'diagnosing',
+                        version: 2,
+                        updated_at: '2026-11-11T00:00:01+00:00',
+                    },
+                }],
+                next_cursor: '2',
+                has_more: true,
+                settings_revision: 1,
+                lease_expires_at: '2099-11-11T00:00:00+00:00',
+            }
+            : {
+                changes: [{
+                    seq: '3',
+                    kind: 'removal',
+                    repair_id: 'repair-1',
+                    repair_version: 3,
+                    repair: null,
+                }],
+                next_cursor: '3',
+                has_more: false,
+                settings_revision: 1,
+                lease_expires_at: '2099-11-11T00:00:00+00:00',
+            };
+
+        const result = await runner(store, api).run();
+
+        expect(result.status).toBe('completed');
+        expect(result.pages).toBe(2);
+        expect(store.summaries).toEqual([]);
+        expect(store.released).toBe(1);
+    });
+
+    it('resets from bootstrap on RESET_REQUIRED while retaining queued work', async () => {
+        const store = new SyncStore();
+        const api = new SyncApi();
+        store.commands = [command({ opId: 'op-retained', nextAttemptAt: '2099-01-01T00:00:00+00:00' })];
+        api.changesImpl = async () => {
+            throw new CounterApiError(409, 'RESET_REQUIRED', 'Cursor too old.');
+        };
+
+        const result = await runner(store, api).run();
+
+        expect(result.status).toBe('completed');
+        expect(result.reset).toBe(true);
+        expect(store.savedBootstrap?.cursor).toBe('9');
+        expect(store.commands[0].state).toBe('pending');
+        expect(store.commands[0].opId).toBe('op-retained');
     });
 
     it('continues with independent repairs after a conflict', async () => {

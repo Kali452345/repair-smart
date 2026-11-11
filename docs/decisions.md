@@ -2607,3 +2607,59 @@ The lock plus lease/ fencing gives a single writer with a browser-independent fa
 - A true multi-tab browser stress test is added.
 - The runner needs periodic lease renewal for very large queues.
 - The server adds rate limits that require a different backoff schedule.
+
+
+## ADR-060 - Transactional receipt completion and delta reconciliation
+
+### Decision
+
+Apply accepted commands atomically:
+
+- `completeCommand()` verifies the current sync claim, then writes the receipt, accepted command state/fence, and non-pending summary in one transaction over commands, receipts, summaries, and metadata.
+- A stale claim cannot complete the command.
+
+Apply branch deltas transactionally:
+
+- `applyChanges(page)` opens one transaction over summaries, cursors, and metadata.
+- Upserts/removals are applied in page order.
+- Skip a change when the existing summary version is newer, or when a pending summary has an equal/newer version (preserve local intent for F08-07 resolution).
+- Removals delete only when they are not older than the known summary.
+- Advance the cursor to `next_cursor` only when it is not behind the current cursor.
+- Store `last_delta_at` in metadata; the summary and cursor commit together, so a crash before commit replays from the previous cursor.
+
+Runner reconciliation:
+
+- After draining ready commands, pull `/changes?after=<cursor>` pages until `has_more` is false, capped at 100 pages per run for safety.
+- On `RESET_REQUIRED`, fetch a new bootstrap and `saveBootstrap()` it. That replaces authorized summaries/cursor but preserves drafts, commands, and pending summaries.
+- On authentication failure, stop and retain the queue.
+- On other network/5xx failures, return `retrying`; the next trigger pulls again from the unchanged cursor.
+- Controller shows the reset/retrying result without clearing local work.
+
+### Context
+
+F08-05 can send and acknowledge commands, but local state must remain consistent if a response is lost, a delta arrives out of order, or the retained change window expires. The cursor and summaries must never disagree. Pending local intent must survive a server refresh/reset, because F08-07/F08-08 have not yet resolved rejected/conflicting work.
+
+### Alternatives considered
+
+- Write receipt, command state, and summary separately. A crash between writes leaves a visible inconsistency.
+- Apply each delta change in its own transaction. The cursor would advance independently of summaries and could skip changes.
+- Trust the next cursor even when lower. A stale response could rewind the feed and replay older projections.
+- Overwrite pending summaries with any server row. The operator's unsynced intent would disappear before resolution.
+- Delete drafts/commands on reset. The server reset concerns authorized summaries, not unsynced work.
+- Return no result when no commands are pending. Reconciliation still needs to run on startup/focus.
+- Pull one page only. A large backlog would remain stale until another trigger.
+- Kill-and-restart the browser in tests. Atomic transaction + idempotent replay tests cover the state boundary deterministically.
+
+### Why this was selected
+
+The atomic completion and delta transactions make local state a consistent projection of receipts and cursor position. Version checks protect against out-of-order responses while preserving pending intent. RESET_REQUIRED can safely replace authorized summaries without touching queued work, which keeps the recovery path aligned with the offline pilot.
+
+### Revisit when
+
+- F08-07 adds conflict resolution and may change how pending summaries are reconciled.
+- F08-08 adds reauth/logout cleanup.
+- Settings changes need a local revision prompt.
+- Delta volume requires a longer/streamed page loop or background work.
+- The server changes cursor format away from decimal strings.
+- Pending summary precedence needs a more detailed three-way merge.
+- A true crash-injection harness is added.

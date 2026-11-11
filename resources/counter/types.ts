@@ -123,6 +123,22 @@ export interface StatusCommandPayload {
 
 export type CounterCommandPayload = IntakeCommandPayload | StatusCommandPayload;
 
+export interface CounterChange {
+    seq: string;
+    kind: 'upsert' | 'removal';
+    repair_id: string;
+    repair_version: number;
+    repair: RepairSummary | null;
+}
+
+export interface CounterChangesPage {
+    changes: CounterChange[];
+    next_cursor: string;
+    has_more: boolean;
+    settings_revision: number;
+    lease_expires_at: string;
+}
+
 export interface TrackingLinkResponse {
     repair_id: string;
     url: string;

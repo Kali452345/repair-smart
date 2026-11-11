@@ -8,7 +8,7 @@ import {
     toStorageError,
     type CounterStorageScope,
 } from '../../resources/counter/storage';
-import type { CounterBootstrap } from '../../resources/counter/types';
+import type { CounterBootstrap, CounterChangesPage } from '../../resources/counter/types';
 
 const alphaMain: CounterStorageScope = {
     userId: 7,
@@ -357,6 +357,139 @@ describe('counter IndexedDB storage', () => {
         expect(second!.fence).toBe(first!.fence + 1);
         await expect(store.updateCommandState('op-claim', 'accepted', first!))
             .rejects.toMatchObject({ code: 'SYNC_LEASE_LOST' });
+    });
+
+    it('applies delta pages idempotently and refuses older projections', async () => {
+        await store.openScope(alphaMain);
+        await store.saveBootstrap(bootstrapFor());
+
+        const newer: CounterChangesPage = {
+            changes: [{
+                seq: '2',
+                kind: 'upsert',
+                repair_id: 'repair-alpha',
+                repair_version: 2,
+                repair: {
+                    repair_id: 'repair-alpha',
+                    reference: 'RS-000001',
+                    device_summary: 'Example Demo 1',
+                    status: 'diagnosing',
+                    version: 2,
+                    updated_at: '2026-11-11T00:00:01+00:00',
+                },
+            }],
+            next_cursor: '2',
+            has_more: false,
+            settings_revision: 1,
+            lease_expires_at: '2099-11-11T00:00:00+00:00',
+        };
+
+        expect(await store.applyChanges(newer)).toEqual({ applied: 1, skipped: 0 });
+
+        let summaries = await store.listSummaries();
+
+        expect(summaries[0]).toMatchObject({ version: 2, status: 'diagnosing', pending: false });
+        expect((await store.getCursor())?.cursor).toBe('2');
+
+        const older: CounterChangesPage = {
+            ...newer,
+            changes: [{
+                ...newer.changes[0],
+                seq: '1',
+                repair_version: 1,
+                repair: {
+                    ...newer.changes[0].repair!,
+                    status: 'received',
+                    version: 1,
+                },
+            }],
+            next_cursor: '1',
+        };
+
+        expect(await store.applyChanges(older)).toEqual({ applied: 0, skipped: 1 });
+
+        summaries = await store.listSummaries();
+
+        expect(summaries[0]).toMatchObject({ version: 2, status: 'diagnosing' });
+        expect((await store.getCursor())?.cursor).toBe('2');
+
+        expect(await store.applyChanges(newer)).toEqual({ applied: 1, skipped: 0 });
+
+        summaries = await store.listSummaries();
+
+        expect(summaries[0]).toMatchObject({ version: 2, status: 'diagnosing' });
+        expect((await store.getCursor())?.cursor).toBe('2');
+    });
+
+    it('keeps drafts, commands, and pending summaries through delta/reset', async () => {
+        await store.openScope(alphaMain);
+        await store.putDraft('intake', draftFor('Retained Draft'));
+        await store.putCommand({
+            opId: 'op-retained',
+            repairId: 'repair-offline',
+            type: 'intake',
+            state: 'pending',
+            baseVersion: 0,
+            dependsOn: null,
+            expectedVersion: null,
+            attempts: 0,
+            nextAttemptAt: null,
+            claimFence: null,
+            payload: {
+                op_id: 'op-retained',
+                type: 'intake',
+                repair_id: 'repair-offline',
+                expected_version: null,
+                data: {
+                    customer: { name: 'Retained Customer', phone: null },
+                    device: { type: 'phone', brand: 'Example', model: 'Demo 1', lock_state: 'unknown' },
+                    complaint: 'No power',
+                    condition_note: null,
+                    sms_opt_in: false,
+                },
+            },
+        });
+        await store.putSummary({
+            repairId: 'repair-offline',
+            reference: 'LOCAL-ABC123',
+            deviceSummary: 'Example Demo 1',
+            status: 'received',
+            version: 1,
+            updatedAt: '2026-11-11T00:00:00+00:00',
+            pending: true,
+            localReference: 'LOCAL-ABC123',
+        });
+        await store.saveBootstrap(bootstrapFor());
+
+        const page: CounterChangesPage = {
+            changes: [{
+                seq: '2',
+                kind: 'upsert',
+                repair_id: 'repair-alpha',
+                repair_version: 2,
+                repair: {
+                    repair_id: 'repair-alpha',
+                    reference: 'RS-000001',
+                    device_summary: 'Example Demo 1',
+                    status: 'diagnosing',
+                    version: 2,
+                    updated_at: '2026-11-11T00:00:01+00:00',
+                },
+            }],
+            next_cursor: '2',
+            has_more: false,
+            settings_revision: 1,
+            lease_expires_at: '2099-11-11T00:00:00+00:00',
+        };
+
+        await store.applyChanges(page);
+        await store.saveBootstrap({ ...bootstrapFor(), cursor: '9', recent: [] });
+
+        expect((await store.getDraft('intake'))?.payload.customerName).toBe('Retained Draft');
+        expect((await store.listCommands())[0]).toMatchObject({ opId: 'op-retained', state: 'pending' });
+        expect((await store.listSummaries()).find((summary) => summary.repairId === 'repair-offline'))
+            .toMatchObject({ pending: true, reference: 'LOCAL-ABC123' });
+        expect((await store.getCursor())?.cursor).toBe('9');
     });
 
     it('requires an active scope before scoped records can be used', async () => {

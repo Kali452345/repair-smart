@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 07 are complete. F08-01 through F08-05 are complete: versioned IndexedDB storage, atomic bootstrap/lease persistence, offline intake, durable dependent status commands, and the single-writer sync runner. Phase 08 continues at F08-06 receipt and delta reconciliation. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 07 are complete. F08-01 through F08-06 are complete: versioned IndexedDB storage, atomic bootstrap/lease persistence, offline intake, durable dependent status commands, single-writer sync, and transactional receipt/delta reconciliation. Phase 08 continues at F08-07 conflict and rejection resolution. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -364,14 +364,15 @@ Phase 00 through Phase 07 are complete. F08-01 through F08-05 are complete: vers
 - Offline intake stores an immutable command and optimistic `LOCAL-...` summary in one transaction, survives reload, keeps pending rows across later bootstraps, and safely falls back only for retryable network/5xx failures.
 - Status commands persist with base/predicted versions and predecessor links; online commands store receipts and acceptance, offline/blocked commands stay pending, and conflicts/rejections block only the affected repair.
 - A single sync writer per scope drains ready commands under a Web Lock/IndexedDB lease with fenced acknowledgements, deterministic backoff, automatic reconnect triggers, and a manual Sync now action.
+- Accepted commands commit receipts/state/summaries atomically; delta pages advance summaries and the cursor together with version protection, idempotent replay, and RESET_REQUIRED recovery that retains pending work.
 
 ### In Progress
 
-- F08-06: transactional receipt/delta reconciliation, cursor advancement, and RESET_REQUIRED recovery that retains drafts and queued operations.
+- F08-07: server-vs-local conflict display, use-server/replacement actions, dependent recomputation, and rejected-intake correction without mutating the original operation.
 
 ### Not Yet Implemented
 
-- Conflict resolution, SMS delivery, and production launch gates.
+- SMS delivery and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

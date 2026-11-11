@@ -1,4 +1,4 @@
-import type { CommandReceipt, CounterBootstrap, CounterCommandPayload, CounterRepairDetail, CounterSession, RepairConflict, TrackingLinkResponse } from './types';
+import type { CommandReceipt, CounterBootstrap, CounterChangesPage, CounterCommandPayload, CounterRepairDetail, CounterSession, RepairConflict, TrackingLinkResponse } from './types';
 
 export class CounterApiError extends Error {
     public constructor(
@@ -25,6 +25,7 @@ export interface CounterApiPort {
     session(): Promise<CounterSession>;
     bootstrap(shopSlug: string, branchId: string): Promise<CounterBootstrap>;
     repair(shopSlug: string, branchId: string, repairId: string): Promise<CounterRepairDetail>;
+    changes(shopSlug: string, branchId: string, after: string): Promise<CounterChangesPage>;
     trackingLink(shopSlug: string, branchId: string, repairId: string): Promise<TrackingLinkResponse>;
     command(shopSlug: string, branchId: string, payload: CounterCommandPayload, csrfToken: string): Promise<CommandReceipt>;
     logout(csrfToken: string): Promise<void>;
@@ -50,6 +51,12 @@ export class CounterApi implements CounterApiPort {
     public async trackingLink(shopSlug: string, branchId: string, repairId: string): Promise<TrackingLinkResponse> {
         return this.request<TrackingLinkResponse>(
             `/api/counter/v1/shops/${encodeURIComponent(shopSlug)}/branches/${encodeURIComponent(branchId)}/repairs/${encodeURIComponent(repairId)}/tracking-link`,
+        );
+    }
+
+    public async changes(shopSlug: string, branchId: string, after: string): Promise<CounterChangesPage> {
+        return this.request<CounterChangesPage>(
+            `/api/counter/v1/shops/${encodeURIComponent(shopSlug)}/branches/${encodeURIComponent(branchId)}/changes?after=${encodeURIComponent(after)}`,
         );
     }
 

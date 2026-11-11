@@ -3507,3 +3507,58 @@ Added the single-writer sync runner, IndexedDB lease/fencing, deterministic retr
 ### Next AI
 
 Start F08-06. Save acknowledgements, server references, versions, and the branch cursor transactionally; pull delta pages until caught up; handle RESET_REQUIRED by refreshing authorized summaries while retaining drafts/queued operations. Prove a crash before cursor save reprocesses safely, an older response cannot overwrite a newer accepted version, and reset keeps pending records.
+
+## 2026-11-11 F08-06 Reconcile receipts and deltas
+
+### Worked on
+
+Added atomic command completion with receipts/summaries, transactional delta application with cursor advancement, version protection, and RESET_REQUIRED recovery that retains pending work.
+
+### Changed
+
+- Added `CounterApi.changes()` and delta page types.
+- Added `CounterStore::completeCommand()`:
+  - Verifies the sync claim/fence.
+  - Writes receipt, accepted command state, and non-pending summary in one transaction.
+- Added `CounterStore::applyChanges()`:
+  - Applies upserts/removals and advances the cursor in one transaction.
+  - Skips older projections and pending summaries that are equal/newer.
+  - Prevents cursor regression.
+  - Records `last_delta_at`.
+- SyncRunner now completes commands through the atomic path and pulls delta pages until caught up (100-page safety cap).
+- RESET_REQUIRED fetches a fresh bootstrap, replaces authorized summaries, and preserves drafts/commands/pending summaries.
+- Controller shows reset/retrying feedback without clearing local work.
+- Added storage tests for idempotent delta replay, older-version protection, cursor monotonicity, removals, and reset retention.
+- Added SyncRunner tests for multi-page deltas and RESET_REQUIRED with queued work.
+- Added `reports/counter/2026-11-11-c65ddd4-reconciliation.md`.
+- Recorded ADR-060 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 68 tests passed |
+| `npm run test:e2e` | 4 Playwright tests passed |
+| `composer test` | 237 tests, 1850 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; counter JS 83.07 kB, counter CSS 24.14 kB |
+
+### Verification
+
+- Receipt/command/summary completion is atomic and fenced.
+- Delta pages apply summaries and cursor together; replay is idempotent.
+- Older projections and older cursors cannot overwrite/rewind newer state.
+- Removals delete summaries at the page version.
+- RESET_REQUIRED refreshes bootstrap data, sets the new cursor, and keeps drafts, pending commands, and pending summaries.
+- SyncRunner pulls multiple pages until `has_more` is false.
+- Full browser suite still passes, including reconnect sync.
+
+### Remaining
+
+- F08-07 conflict/rejection resolution is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F08-07. Present the server value beside the local intent, offer use-server-state or a permitted replacement with a new operation ID, preserve original attempts, and recompute dependents after explicit resolution. Prove two devices produce one conflict with no silent overwrite and a clear finish path; prove a rejected intake can be corrected without mutating its old operation.

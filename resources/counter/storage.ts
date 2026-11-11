@@ -1,4 +1,4 @@
-import type { CounterBootstrap, CounterCommandPayload } from './types';
+import type { CounterBootstrap, CounterChangesPage, CounterCommandPayload } from './types';
 
 export type CounterStorageErrorCode =
     | 'UNAVAILABLE'
@@ -201,6 +201,13 @@ export interface CounterStorePort {
     releaseSyncLock(claim: SyncClaim): Promise<void>;
     putReceipt(receipt: Omit<StoredReceipt, 'key' | 'scopeKey' | 'storedAt'>): Promise<void>;
     putSummary(summary: Omit<StoredRepairSummary, 'key' | 'scopeKey'>): Promise<void>;
+    completeCommand(
+        opId: string,
+        claim: SyncClaim,
+        receipt: Omit<StoredReceipt, 'key' | 'scopeKey' | 'storedAt'>,
+        summary: Omit<StoredRepairSummary, 'key' | 'scopeKey'>,
+    ): Promise<void>;
+    applyChanges(page: CounterChangesPage): Promise<{ applied: number; skipped: number }>;
     putDraft(draftId: string, payload: IntakeDraftPayload): Promise<void>;
     deleteDraft(draftId: string): Promise<void>;
 }
@@ -604,6 +611,131 @@ export class CounterStore implements CounterStorePort {
             });
 
             await transactionComplete(transaction);
+        });
+    }
+
+    public async completeCommand(
+        opId: string,
+        claim: SyncClaim,
+        receipt: Omit<StoredReceipt, 'key' | 'scopeKey' | 'storedAt'>,
+        summary: Omit<StoredRepairSummary, 'key' | 'scopeKey'>,
+    ): Promise<void> {
+        const scopeKey = this.scopeKey;
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(
+                [STORES.commands, STORES.receipts, STORES.summaries, STORES.metadata],
+                'readwrite',
+            );
+            const lock = await requestResult(
+                transaction.objectStore(STORES.metadata).get(`sync_lock:${scopeKey}`),
+            ) as { value?: SyncClaim } | undefined;
+
+            if (!lock?.value || !this.claimMatches(lock.value, claim)) {
+                throw new SyncLeaseLostError;
+            }
+
+            const commandStore = transaction.objectStore(STORES.commands);
+            const command = await requestResult(commandStore.get(recordKey(scopeKey, opId))) as StoredCommand | undefined;
+
+            if (!command) {
+                throw new CounterStorageError('FAILED', 'The queued command was not found.');
+            }
+
+            transaction.objectStore(STORES.receipts).put({
+                key: recordKey(scopeKey, receipt.opId),
+                scopeKey,
+                ...receipt,
+                storedAt: new Date().toISOString(),
+            });
+            commandStore.put({ ...command, state: 'accepted', claimFence: claim.fence });
+            transaction.objectStore(STORES.summaries).put({
+                key: recordKey(scopeKey, summary.repairId),
+                scopeKey,
+                ...summary,
+            });
+
+            await transactionComplete(transaction);
+        });
+    }
+
+    public async applyChanges(page: CounterChangesPage): Promise<{ applied: number; skipped: number }> {
+        const scopeKey = this.scopeKey;
+
+        return this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(
+                [STORES.summaries, STORES.cursors, STORES.metadata],
+                'readwrite',
+            );
+            const summaries = transaction.objectStore(STORES.summaries);
+            const cursorStore = transaction.objectStore(STORES.cursors);
+            const existingCursor = await requestResult(cursorStore.get(scopeKey)) as StoredCursor | undefined;
+
+            if (!existingCursor?.bootstrapReady) {
+                throw new CounterStorageError('FAILED', 'A bootstrap snapshot is required before applying changes.');
+            }
+
+            let applied = 0;
+            let skipped = 0;
+
+            for (const change of page.changes) {
+                const key = recordKey(scopeKey, change.repair_id);
+                const existing = await requestResult(summaries.get(key)) as StoredRepairSummary | undefined;
+
+                if (existing && (existing.version > change.repair_version
+                    || (existing.pending && existing.version >= change.repair_version))) {
+                    skipped++;
+
+                    continue;
+                }
+
+                if (change.kind === 'removal') {
+                    if (existing) {
+                        summaries.delete(key);
+                    }
+                } else if (change.repair) {
+                    summaries.put({
+                        key,
+                        scopeKey,
+                        repairId: change.repair_id,
+                        reference: change.repair.reference,
+                        deviceSummary: change.repair.device_summary,
+                        status: change.repair.status,
+                        version: change.repair_version,
+                        updatedAt: change.repair.updated_at,
+                        pending: false,
+                        localReference: null,
+                    });
+                }
+
+                applied++;
+            }
+
+            const now = new Date().toISOString();
+            let nextCursor = existingCursor.cursor;
+
+            try {
+                if (BigInt(page.next_cursor) >= BigInt(existingCursor.cursor)) {
+                    nextCursor = page.next_cursor;
+                }
+            } catch {
+                nextCursor = page.next_cursor;
+            }
+
+            cursorStore.put({
+                ...existingCursor,
+                cursor: nextCursor,
+                settingsRevision: page.settings_revision,
+                leaseExpiresAt: page.lease_expires_at,
+                updatedAt: now,
+            });
+            transaction.objectStore(STORES.metadata).put({ key: 'last_delta_at', value: now });
+
+            await transactionComplete(transaction);
+
+            return { applied, skipped };
         });
     }
 

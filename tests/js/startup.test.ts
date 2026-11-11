@@ -5,7 +5,7 @@ import { CounterController } from '../../resources/counter/app';
 import { CounterApiError, type CounterApiPort } from '../../resources/counter/api';
 import { CounterStorageError, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type PendingIntakeSummary, type StoredCommand, type StoredCursor, type StoredReceipt, type StoredRepairSummary, type SyncClaim } from '../../resources/counter/storage';
 import type { SyncResult, SyncRunnerOptions, SyncRunnerPort } from '../../resources/counter/sync';
-import type { CommandReceipt, CounterBootstrap, CounterCommandPayload, CounterRepairDetail, CounterSession, IntakeCommandPayload, RepairDetail, RepairStatusChoice, RepairSummary, TrackingLinkResponse } from '../../resources/counter/types';
+import type { CommandReceipt, CounterBootstrap, CounterChangesPage, CounterCommandPayload, CounterRepairDetail, CounterSession, IntakeCommandPayload, RepairDetail, RepairStatusChoice, RepairSummary, TrackingLinkResponse } from '../../resources/counter/types';
 
 const statuses: RepairStatusChoice[] = [
     { key: 'received', staff_label: 'Received', public_label: 'Received', sort_order: 10 },
@@ -93,6 +93,16 @@ class FakeApi implements CounterApiPort {
         this.trackingLinkCalls.push({ shopSlug, branchId, repairId });
 
         return this.trackingLinkImpl(repairId);
+    }
+
+    public async changes(shopSlug: string, branchId: string, after: string): Promise<CounterChangesPage> {
+        return {
+            changes: [],
+            next_cursor: after,
+            has_more: false,
+            settings_revision: 1,
+            lease_expires_at: '2099-11-11T12:00:00+00:00',
+        };
     }
 
     public commandCalls: Array<{ shopSlug: string; branchId: string; payload: CounterCommandPayload }> = [];
@@ -275,6 +285,57 @@ class FakeStore implements CounterStorePort {
         }, ...this.localSummaries.filter((item) => item.repairId !== summary.repairId)];
     }
 
+    public async completeCommand(
+        opId: string,
+        claim: SyncClaim,
+        receipt: Omit<StoredReceipt, 'key' | 'scopeKey' | 'storedAt'>,
+        summary: Omit<StoredRepairSummary, 'key' | 'scopeKey'>,
+    ): Promise<void> {
+        const command = this.offlineCommands.find((candidate) => candidate.opId === opId);
+
+        if (command) {
+            command.state = 'accepted';
+            command.claimFence = claim.fence;
+        }
+
+        await this.putReceipt(receipt);
+        await this.putSummary(summary);
+    }
+
+    public async applyChanges(page: { changes: Array<{ kind: string; repair_id: string; repair_version: number; repair: { reference: string; device_summary: string; status: string; updated_at: string } | null }> }): Promise<{ applied: number; skipped: number }> {
+        let applied = 0;
+        let skipped = 0;
+
+        for (const change of page.changes) {
+            const existing = this.localSummaries.find((summary) => summary.repairId === change.repair_id);
+
+            if (existing && existing.version > change.repair_version) {
+                skipped++;
+
+                continue;
+            }
+
+            if (change.kind === 'removal') {
+                this.localSummaries = this.localSummaries.filter((summary) => summary.repairId !== change.repair_id);
+            } else if (change.repair) {
+                await this.putSummary({
+                    repairId: change.repair_id,
+                    reference: change.repair.reference,
+                    deviceSummary: change.repair.device_summary,
+                    status: change.repair.status,
+                    version: change.repair_version,
+                    updatedAt: change.repair.updated_at,
+                    pending: false,
+                    localReference: null,
+                });
+            }
+
+            applied++;
+        }
+
+        return { applied, skipped };
+    }
+
     public async saveOfflineIntake(
         command: Omit<StoredCommand, 'key' | 'scopeKey' | 'createdAt'>,
         summary: PendingIntakeSummary,
@@ -364,6 +425,8 @@ const noopSyncFactory = (_options: SyncRunnerOptions): SyncRunnerPort => ({
         conflicts: 0,
         rejected: 0,
         retried: 0,
+        pages: 0,
+        reset: false,
     }),
 });
 
