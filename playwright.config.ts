@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 const e2ePort = 8010;
-const e2eUrl = `http://localhost:${e2ePort}`;
+const e2eUrl = `http://127.0.0.1:${e2ePort}`;
 const e2eDatabase = process.env.DB_TEST_DATABASE ?? 'repair_smart_test';
 
 const serverEnv = Object.fromEntries(
@@ -12,6 +12,8 @@ export default defineConfig({
     testDir: 'tests/e2e',
     fullyParallel: false,
     workers: 1,
+    timeout: 120_000,
+    expect: { timeout: 15_000 },
     reporter: [['list']],
     use: {
         baseURL: e2eUrl,
@@ -20,7 +22,7 @@ export default defineConfig({
         permissions: ['clipboard-read', 'clipboard-write'],
     },
     webServer: {
-        command: `php artisan serve --host=localhost --port=${e2ePort}`,
+        command: `php artisan serve --host=127.0.0.1 --port=${e2ePort}`,
         url: `${e2eUrl}/up`,
         env: {
             ...serverEnv,
@@ -29,6 +31,6 @@ export default defineConfig({
             DB_DATABASE: e2eDatabase,
         },
         reuseExistingServer: false,
-        timeout: 120_000,
+        timeout: 180_000,
     },
 });

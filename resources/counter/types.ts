@@ -165,6 +165,9 @@ export interface CounterState {
     storageStatus: 'initializing' | 'ready' | 'error';
     storageMessage: string | null;
     draftStatus: 'idle' | 'saving' | 'saved' | 'error';
+    offline: boolean;
+    lease: 'valid' | 'expired' | 'clock_rollback' | 'missing';
+    lastSyncedAt: string | null;
 }
 
 export function createInitialState(): CounterState {
@@ -194,5 +197,8 @@ export function createInitialState(): CounterState {
         storageStatus: 'initializing',
         storageMessage: null,
         draftStatus: 'idle',
+        offline: false,
+        lease: 'missing',
+        lastSyncedAt: null,
     };
 }

@@ -25,4 +25,4 @@ cd "$ROOT"
 "$SCRIPT_DIR/setup-test-database.sh"
 DB_DATABASE="$DB_TEST_DATABASE" php tests/e2e/seed.php
 npm_config_cache="${npm_config_cache:-$HOME/.cache/npm}" npm run build
-npx playwright test
+npx playwright test "$@"

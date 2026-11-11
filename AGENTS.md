@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 07 are complete. F08-01 is complete: versioned IndexedDB storage with one active user/shop/branch namespace, draft autosave, and bounded storage/quota recovery. Phase 08 continues at F08-02 bootstrap persistence and the offline lease. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 07 are complete. F08-01 and F08-02 are complete: versioned IndexedDB storage, one active namespace, draft autosave, atomic bootstrap/lease persistence, and a read-only offline fallback with expiry/rollback protection. Phase 08 continues at F08-03 offline intake drafts and optimistic local jobs. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -360,14 +360,15 @@ Phase 00 through Phase 07 are complete. F08-01 is complete: versioned IndexedDB 
 - Accepted intake opens the new detail; staff can fetch, copy, or natively share the tracking link, with a manual-copy fallback when clipboard permission is denied. The token stays transient and is cleared on back/scope switch/sign-out.
 - Committed Playwright flows exercise the compiled counter at 360x800 with a reset/seeded test database: owner intake/status/copy/guest tracking/logout, front-desk scope and Annex denial, keyboard order, long labels, and anonymous sign-in. The Phase 07 gate is complete locally.
 - IndexedDB schema version 1 stores metadata, scopes, summaries, drafts, commands, receipts, and cursors; one user/shop/branch namespace is active at a time, intake drafts autosave, and storage/quota failures keep the form and online counter usable.
+- The full bootstrap snapshot, 100-summary cap, cursor, clock floor, and 24-hour lease persist atomically; a valid lease opens a read-only offline queue, while expiry/rollback fails closed and retains queued records.
 
 ### In Progress
 
-- F08-02: persist the bootstrap working set and watermark atomically with the 24-hour offline lease, clock floor, summary limits, and readiness metadata.
+- F08-03: locally generated repair/operation IDs, atomic draft or intake command plus optimistic view, pending/local-reference UI, and offline reload recovery.
 
 ### Not Yet Implemented
 
-- Offline sync, SMS delivery, and production launch gates.
+- Sync runner, SMS delivery, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

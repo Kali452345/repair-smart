@@ -2388,3 +2388,58 @@ The scope-prefixed keys plus a single active scope make cross-branch reads expli
 - F08-08 adds synchronized-data clearing, pending-queue locking, and recovery confirmation.
 - Schema version 2 adds migrations; test old-version records through the upgrade path.
 - Storage quotas or browser APIs require a different estimate/persistence policy.
+
+
+## ADR-056 - Bootstrap persistence, 24-hour lease, and read-only offline fallback
+
+### Decision
+
+Persist the full authorized bootstrap snapshot in the active IndexedDB scope:
+
+- `saveBootstrap()` writes the capped summaries, cursor, lease, readiness, and metadata in one transaction over `summaries`, `cursors`, and `metadata`.
+- Keep at most 100 repair summaries per scope.
+- Store the full bootstrap (shop/branch, settings revision, status dictionary, transitions, brand, recent summaries, server time, lease expiry) so the queue can render offline.
+- Store `bootstrapReady=true` and `precacheReady=false` separately; Phase 10 owns pre-cache readiness.
+
+Lease and clock rules:
+
+- `clockFloor` is the maximum of the previous floor, the server time, and the capture time.
+- A record is `valid` when `leaseExpiresAt` is in the future and the current time is not more than five minutes behind `clockFloor`.
+- Return `expired` at/after expiry, `clock_rollback` for an obvious rollback, and `missing` when no bootstrap is stored.
+
+Controller behavior:
+
+- After an online bootstrap succeeds, save the snapshot and show `offline=false`.
+- If the bootstrap request fails for a network/server reason and a valid local snapshot exists, open it with `offline=true`, a last-synced banner, and read-only queue/intake/status actions.
+- If the lease expired or the clock rolled back, show a reconnect message instead of local data. Do not delete stored commands.
+- Online storage failure keeps the online queue available with a storage banner.
+- Missing bootstrap never opens a local working set.
+
+### Context
+
+Phase 08 needs a truthful offline starting point. The queue already renders from the bootstrap working set, so the whole snapshot must be available locally, not just summary rows. The lease is a device UI control, not a replacement for server authorization; it bounds stale access when a device is offline. Expiry must not destroy queued work that may still be recoverable. The pre-cache flag stays separate because the service worker/install flow is Phase 10 and must not be confused with a saved working set.
+
+### Alternatives considered
+
+- Store only summaries/cursor. The queue would lack status labels, transitions, branding, and settings revision offline.
+- Derive the lease locally from capture time. The server-provided expiry is the contract; the local floor only detects obvious clock manipulation.
+- Use `Date.now()` alone for rollback detection. A clock set far back would extend local access; the observed server/capture floor catches it.
+- Allow offline intake/status writes now. The queue/sync runner and dependent ordering do not exist yet; read-only offline is safer.
+- Delete commands on lease expiry. Queued work may be recoverable after reauthentication; F08-08 owns locking/discard rules.
+- Fail online startup when storage fails. The online counter should remain usable with a clear warning.
+- Keep unlimited summaries. The working set is bounded by the server, and 100 matches the bootstrap contract.
+- Treat pre-cache readiness as bootstrap readiness. Pre-cache is a separate install/update concern.
+
+### Why this was selected
+
+Saving the complete authorized snapshot gives the offline queue the same labels and transitions as the online screen. The lease/floor pair provides a bounded, testable stale-access window without pretending it revokes server permissions. Read-only fallback prevents unqueued writes while still letting staff view the current branch. Keeping commands separate from lease state preserves recoverable work for the later sync/recovery tasks.
+
+### Revisit when
+
+- F08-03 enables offline intake drafts and needs to mark local-only jobs.
+- F08-04 queues status commands with dependencies.
+- F08-05 adds the single-writer sync runner.
+- F08-06 reconciles receipts/deltas and may change the snapshot shape.
+- F08-08 adds reauth, expiry recovery, and logout clearing.
+- Phase 10 adds pre-cache readiness and service-worker version coordination.
+- The 100-summary cap or 5-minute clock tolerance needs adjustment from pilot evidence.

@@ -113,6 +113,18 @@ function storageStatus(state: CounterState): string {
     return '<p data-storage-status class="mt-4 text-xs text-stone-500">Preparing device storage…</p>';
 }
 
+function offlineBanner(state: CounterState): string {
+    if (!state.offline) {
+        return '';
+    }
+
+    const synced = state.lastSyncedAt
+        ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(state.lastSyncedAt))
+        : 'earlier';
+
+    return `<p data-offline-banner role="status" class="mt-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">Offline working set from ${escapeHtml(synced)}. New intakes and status changes need a connection; queued work is not implemented yet.</p>`;
+}
+
 export function renderQueue(state: CounterState): string {
     const bootstrap = state.bootstrap;
 
@@ -147,7 +159,7 @@ export function renderQueue(state: CounterState): string {
         </div>
     `;
     const newIntake = `
-        <button type="button" data-counter-new-intake class="inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-5 text-sm font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2">
+        <button type="button" data-counter-new-intake ${state.offline ? 'disabled' : ''} class="inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-5 text-sm font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
             New intake
         </button>
     `;
@@ -170,7 +182,9 @@ export function renderQueue(state: CounterState): string {
                     <p class="mt-2 text-xs text-stone-500">An empty branch and a filtered-empty queue are different states.</p>
                 </div>
                 <p data-counter-notice role="status" aria-live="polite" hidden class="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"></p>
-                ${storageStatus(state)}
+                ${offlineBanner(state)}
+                ${offlineBanner(state)}
+            ${storageStatus(state)}
             </div>
         `;
     }
@@ -201,6 +215,7 @@ export function renderQueue(state: CounterState): string {
                 <button type="button" data-counter-clear-filters class="mt-4 inline-flex min-h-11 items-center justify-center rounded-md border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Clear filters</button>
             </div>
 
+            ${offlineBanner(state)}
             ${storageStatus(state)}
             <p class="mt-2 text-xs leading-5 text-stone-500">Cursor ${escapeHtml(bootstrap.cursor)}. Data stays scoped to the selected shop and branch.</p>
         </div>

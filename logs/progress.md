@@ -3292,3 +3292,58 @@ Added the first versioned IndexedDB schema for the counter, wired one active use
 ### Next AI
 
 Start F08-02. Save the bootstrap working set and watermark atomically with lease and readiness metadata. Apply the 24-hour lease, observed clock floor, summary limits, and separate pre-cache readiness. Prove a valid lease opens authorized local data, while missing bootstrap or an expired lease blocks new offline writes and retains queued work.
+
+## 2026-11-11 F08-02 Persist bootstrap and offline lease
+
+### Worked on
+
+Persisted the authorized bootstrap snapshot and capped summaries atomically with the branch cursor, lease, clock floor, and readiness metadata; added a read-only offline fallback and write gating.
+
+### Changed
+
+- Extended `StoredCursor` with the full bootstrap snapshot, capture time, clock floor, `bootstrapReady`, `precacheReady`, and summary count.
+- Added `CounterStore::saveBootstrap()`:
+  - Replaces scoped summaries and writes the cursor/readiness metadata in one transaction.
+  - Caps local summaries at 100.
+  - Stores the clock floor as the max of the prior floor, server time, and capture time.
+  - Keeps `precacheReady=false`.
+- Added `leaseState()` with a 24-hour expiry and five-minute clock-rollback tolerance.
+- Extended the counter state with `offline`, `lease`, and `lastSyncedAt`.
+- Successful online bootstrap saves the snapshot; a network/bootstrap failure opens a valid local snapshot with an offline banner.
+- Offline mode disables New intake and status changes; expired/clock-rollback leases show reconnect messages and retain stored commands.
+- Added a queue offline banner and disabled New intake state.
+- Added storage tests for summary caps, replacement, lease expiry, clock rollback, and command retention.
+- Added controller tests for snapshot save, offline fallback, expired/rollback leases, read-only gating, and storage-failure startup.
+- E2E harness: switched to IPv4 loopback, added 120s test/15s expect timeouts, and reordered the anonymous warm-up first to reduce host-contention flakiness.
+- Added `reports/counter/2026-11-11-7486352-bootstrap-lease.md`.
+- Recorded ADR-056 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 45 tests passed |
+| `npm run test:e2e` | 3 Playwright tests passed |
+| `composer test` | 237 tests, 1850 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; counter JS 63.18 kB, counter CSS 24.04 kB |
+
+### Verification
+
+- 105 summaries save as 100; a later bootstrap replaces the previous set.
+- Valid lease returns `valid`; expired and clock-rollback states fail closed.
+- Expiring a lease retains queued commands.
+- Online bootstrap saves the snapshot; a forced network failure opens the local queue read-only.
+- New intake/status actions are blocked offline; the form/queue remains visible.
+- Online storage failure keeps the online queue usable with a storage banner.
+- Playwright passes all 3 scenarios after the IPv4/timeout/warm-up changes.
+
+### Remaining
+
+- F08-03 save drafts and offline intake is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F08-03. Generate repair and operation UUIDs locally, store the draft or immutable intake command and optimistic view in one IndexedDB transaction, display pending state and a local reference, and prove a reload restores the offline job/command with no confirmed tracking link. Keep the online command path and receipts intact.

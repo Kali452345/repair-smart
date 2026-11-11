@@ -69,6 +69,45 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
     expect(overflow).toBeLessThanOrEqual(1);
 }
 
+test('anonymous counter shell asks for sign-in at 360 px', async ({ page }) => {
+    await page.goto('/counter');
+
+    await expect(page.getByText('Repair Smart Counter').first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in to the counter' })).toBeVisible();
+    await expect(page.locator('#counter-root')).toHaveAttribute('data-state', 'unauthenticated');
+    await expect(page.getByRole('link', { name: 'Staff sign-in' })).toHaveAttribute('href', '/login');
+    await expect(page.locator('body')).not.toContainText('customer');
+});
+
+test('front desk sees only the granted branch and is denied another branch', async ({ page }) => {
+    await signIn(page, fixtures.main_desk);
+    await page.goto('/counter');
+    await waitForCounter(page);
+
+    await expect(page.locator('[data-counter-scope]')).toContainText('Alpha Main');
+    await expect(page.locator('[data-counter-shop] option')).toHaveCount(1);
+    await expect(page.locator('[data-counter-branch] option')).toHaveCount(1);
+    await expect(page.locator('[data-counter-branch] option').first()).toHaveText('Alpha Main');
+
+    const deniedStatus = await page.evaluate(async (url) => {
+        const response = await fetch(url, { headers: { Accept: 'application/json' } });
+
+        return response.status;
+    }, `/api/counter/v1/shops/alpha-repairs/branches/${fixtures.alpha_annex}/bootstrap`);
+
+    expect(deniedStatus).toBe(403);
+
+    await page.locator('[data-counter-search]').focus();
+    await page.keyboard.type('no-such-job');
+    await expect(page.locator('[data-empty-filter]')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await page.locator('[data-counter-clear-filters]').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-empty-filter]')).toBeHidden();
+    await expect(page.locator('[data-queue-row]:visible').first()).toBeVisible();
+});
+
 test('owner completes intake, status update, tracking link and logout', async ({ page, browser }) => {
     await signIn(page, fixtures.owner);
     await page.goto('/counter');
@@ -138,43 +177,4 @@ test('owner completes intake, status update, tracking link and logout', async ({
     await expect(page.locator('#counter-root')).toHaveAttribute('data-state', 'unauthenticated');
     await expect(page.getByRole('heading', { name: 'Sign in to the counter' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Staff sign-in' })).toHaveAttribute('href', '/login');
-});
-
-test('front desk sees only the granted branch and is denied another branch', async ({ page }) => {
-    await signIn(page, fixtures.main_desk);
-    await page.goto('/counter');
-    await waitForCounter(page);
-
-    await expect(page.locator('[data-counter-scope]')).toContainText('Alpha Main');
-    await expect(page.locator('[data-counter-shop] option')).toHaveCount(1);
-    await expect(page.locator('[data-counter-branch] option')).toHaveCount(1);
-    await expect(page.locator('[data-counter-branch] option').first()).toHaveText('Alpha Main');
-
-    const deniedStatus = await page.evaluate(async (url) => {
-        const response = await fetch(url, { headers: { Accept: 'application/json' } });
-
-        return response.status;
-    }, `/api/counter/v1/shops/alpha-repairs/branches/${fixtures.alpha_annex}/bootstrap`);
-
-    expect(deniedStatus).toBe(403);
-
-    await page.locator('[data-counter-search]').focus();
-    await page.keyboard.type('no-such-job');
-    await expect(page.locator('[data-empty-filter]')).toBeVisible();
-    await expectNoHorizontalOverflow(page);
-
-    await page.locator('[data-counter-clear-filters]').focus();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('[data-empty-filter]')).toBeHidden();
-    await expect(page.locator('[data-queue-row]:visible').first()).toBeVisible();
-});
-
-test('anonymous counter shell asks for sign-in at 360 px', async ({ page }) => {
-    await page.goto('/counter');
-
-    await expect(page.getByText('Repair Smart Counter').first()).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Sign in to the counter' })).toBeVisible();
-    await expect(page.locator('#counter-root')).toHaveAttribute('data-state', 'unauthenticated');
-    await expect(page.getByRole('link', { name: 'Staff sign-in' })).toHaveAttribute('href', '/login');
-    await expect(page.locator('body')).not.toContainText('customer');
 });

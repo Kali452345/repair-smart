@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CounterController } from '../../resources/counter/app';
 import { CounterApiError, type CounterApiPort } from '../../resources/counter/api';
-import { CounterStorageError, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload } from '../../resources/counter/storage';
+import { CounterStorageError, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type StoredCursor } from '../../resources/counter/storage';
 import type { CommandReceipt, CounterBootstrap, CounterCommandPayload, CounterRepairDetail, CounterSession, IntakeCommandPayload, RepairDetail, RepairStatusChoice, RepairSummary, TrackingLinkResponse } from '../../resources/counter/types';
 
 const statuses: RepairStatusChoice[] = [
@@ -151,16 +151,43 @@ class FakeStore implements CounterStorePort {
     public drafts = new Map<string, IntakeDraftPayload>();
     public putDraftCalls = 0;
     public deleteDraftCalls = 0;
+    public savedBootstraps: CounterBootstrap[] = [];
+    public cursor: StoredCursor | null = null;
     public openScopeImpl: () => Promise<void> = async () => {};
+    public saveBootstrapImpl: () => Promise<void> = async () => {};
     public putDraftImpl: () => Promise<void> = async () => {};
 
     public async openScope(scope: CounterStorageScope): Promise<void> {
         this.openScopeCalls.push(scope);
+        this.cursor = null;
         await this.openScopeImpl();
     }
 
     public async closeScope(): Promise<void> {
         this.closeScopeCalls++;
+    }
+
+    public async saveBootstrap(bootstrap: CounterBootstrap): Promise<void> {
+        await this.saveBootstrapImpl();
+        this.savedBootstraps.push(bootstrap);
+        this.cursor = {
+            scopeKey: 'fake-scope',
+            cursor: bootstrap.cursor,
+            settingsRevision: bootstrap.settings_revision,
+            leaseExpiresAt: bootstrap.lease_expires_at,
+            serverTime: bootstrap.server_time,
+            updatedAt: new Date().toISOString(),
+            bootstrap,
+            capturedAt: new Date().toISOString(),
+            clockFloor: new Date(Math.max(Date.now(), Date.parse(bootstrap.server_time))).toISOString(),
+            bootstrapReady: true,
+            precacheReady: false,
+            summaryCount: bootstrap.recent.length,
+        };
+    }
+
+    public async getCursor(): Promise<StoredCursor | null> {
+        return this.cursor;
     }
 
     public async putDraft(draftId: string, payload: IntakeDraftPayload): Promise<void> {
@@ -853,6 +880,86 @@ describe('counter startup', () => {
 
         expect(controller.getState().screen).toBe('queue');
         expect(root.textContent).toContain('Repair queue');
+    });
+
+    it('saves the bootstrap working set and lease atomically', async () => {
+        const { controller, store } = makeController();
+        await controller.start();
+
+        expect(store.savedBootstraps).toHaveLength(1);
+        expect(store.savedBootstraps[0].cursor).toBe('2');
+        expect(store.cursor?.bootstrapReady).toBe(true);
+        expect(store.cursor?.precacheReady).toBe(false);
+        expect(store.cursor?.summaryCount).toBe(2);
+        expect(controller.getState().offline).toBe(false);
+        expect(controller.getState().lease).toBe('valid');
+        expect(controller.getState().lastSyncedAt).toBe('2026-11-10T12:00:00+00:00');
+    });
+
+    it('opens a valid local working set when the bootstrap request fails', async () => {
+        const api = new FakeApi();
+        const { controller, root, store } = makeController(api);
+        await controller.start();
+
+        api.bootstrapImpl = async () => {
+            throw new CounterApiError(0, 'NETWORK_ERROR', 'Offline.');
+        };
+        await controller.retry();
+
+        expect(controller.getState().status).toBe('ready');
+        expect(controller.getState().offline).toBe(true);
+        expect(controller.getState().lease).toBe('valid');
+        expect(controller.getState().bootstrap?.cursor).toBe('2');
+        expect(store.cursor).not.toBeNull();
+        expect(root.textContent).toContain('Offline working set');
+        expect(root.textContent).toContain('RS-000001');
+        expect(root.querySelector<HTMLButtonElement>('[data-counter-new-intake]')?.disabled).toBe(true);
+
+        await controller.openIntake();
+
+        expect(controller.getState().screen).toBe('queue');
+        expect(root.textContent).toContain('Offline working set is read-only.');
+    });
+
+    it('blocks local access when the offline lease expired or the clock moved backwards', async () => {
+        const api = new FakeApi();
+        const { controller, store } = makeController(api);
+        await controller.start();
+
+        store.cursor!.leaseExpiresAt = '2020-01-01T00:00:00+00:00';
+        api.bootstrapImpl = async () => {
+            throw new CounterApiError(0, 'NETWORK_ERROR', 'Offline.');
+        };
+        await controller.retry();
+
+        expect(controller.getState().status).toBe('error');
+        expect(controller.getState().lease).toBe('expired');
+        expect(controller.getState().error).toContain('Offline access expired');
+        expect(store.cursor).not.toBeNull();
+
+        store.cursor!.leaseExpiresAt = '2099-01-01T00:00:00+00:00';
+        store.cursor!.clockFloor = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+        await controller.retry();
+
+        expect(controller.getState().status).toBe('error');
+        expect(controller.getState().lease).toBe('clock_rollback');
+        expect(controller.getState().error).toContain('device clock');
+    });
+
+    it('keeps online startup available when the working set cannot be stored', async () => {
+        const store = new FakeStore();
+        store.saveBootstrapImpl = async () => {
+            throw new CounterStorageError('QUOTA_EXCEEDED', 'This device is out of storage space.');
+        };
+        const { controller, root } = makeController(new FakeApi(), store);
+
+        await controller.start();
+
+        expect(controller.getState().status).toBe('ready');
+        expect(controller.getState().offline).toBe(false);
+        expect(controller.getState().storageStatus).toBe('error');
+        expect(root.textContent).toContain('This device is out of storage space.');
+        expect(root.textContent).toContain('RS-000001');
     });
 
     it('opens one device-storage namespace per authorized scope', async () => {

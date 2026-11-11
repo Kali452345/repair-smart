@@ -3,9 +3,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
     CounterStorageError,
     CounterStore,
+    leaseState,
+    MAX_STORED_SUMMARIES,
     toStorageError,
     type CounterStorageScope,
 } from '../../resources/counter/storage';
+import type { CounterBootstrap } from '../../resources/counter/types';
 
 const alphaMain: CounterStorageScope = {
     userId: 7,
@@ -43,14 +46,7 @@ describe('counter IndexedDB storage', () => {
     it('isolates summaries, drafts, commands, receipts and cursors by branch and shop', async () => {
         await store.openScope(alphaMain);
 
-        await store.putSummaries([{
-            repairId: 'repair-alpha',
-            reference: 'RS-000001',
-            deviceSummary: 'Example Demo 1',
-            status: 'received',
-            version: 1,
-            updatedAt: '2026-11-10T12:00:00+00:00',
-        }]);
+        await store.saveBootstrap(bootstrapFor());
         await store.putDraft('intake', draftFor('Alpha Draft'));
         await store.putCommand({
             opId: 'op-alpha',
@@ -77,18 +73,13 @@ describe('counter IndexedDB storage', () => {
             reference: 'RS-000001',
             acceptedAt: '2026-11-10T12:00:00+00:00',
         });
-        await store.putCursor({
-            cursor: '1',
-            settingsRevision: 1,
-            leaseExpiresAt: '2026-11-11T12:00:00+00:00',
-            serverTime: '2026-11-10T12:00:00+00:00',
-        });
-
         expect(await store.listSummaries()).toHaveLength(1);
         expect((await store.getDraft('intake'))?.payload.customerName).toBe('Alpha Draft');
         expect(await store.listCommands()).toHaveLength(1);
         expect((await store.getReceipt('op-alpha'))?.reference).toBe('RS-000001');
         expect((await store.getCursor())?.cursor).toBe('1');
+        expect((await store.getCursor())?.summaryCount).toBe(1);
+        expect((await store.getCursor())?.precacheReady).toBe(false);
 
         await store.openScope(alphaAnnex);
         expect(await store.listSummaries()).toEqual([]);
@@ -120,6 +111,76 @@ describe('counter IndexedDB storage', () => {
         expect(await reopened.getMetadata('schema_version')).toBe(1);
 
         await reopened.close();
+    });
+
+    it('caps stored summaries and replaces the previous working set atomically', async () => {
+        await store.openScope(alphaMain);
+
+        const bootstrap = bootstrapFor();
+        bootstrap.recent = Array.from({ length: MAX_STORED_SUMMARIES + 5 }, (_, index) => ({
+            repair_id: `repair-${index}`,
+            reference: `RS-${String(index).padStart(6, '0')}`,
+            device_summary: 'Example Demo',
+            status: 'received',
+            version: 1,
+            updated_at: '2026-11-10T12:00:00+00:00',
+        }));
+
+        await store.saveBootstrap(bootstrap);
+
+        expect(await store.listSummaries()).toHaveLength(MAX_STORED_SUMMARIES);
+        expect((await store.getCursor())?.summaryCount).toBe(MAX_STORED_SUMMARIES);
+        expect((await store.getCursor())?.bootstrapReady).toBe(true);
+        expect((await store.getCursor())?.precacheReady).toBe(false);
+
+        const replacement = bootstrapFor();
+        replacement.recent = [{
+            repair_id: 'repair-replacement',
+            reference: 'RS-999999',
+            device_summary: 'Replacement Demo',
+            status: 'diagnosing',
+            version: 2,
+            updated_at: '2026-11-10T13:00:00+00:00',
+        }];
+
+        await store.saveBootstrap(replacement);
+
+        const summaries = await store.listSummaries();
+
+        expect(summaries).toHaveLength(1);
+        expect(summaries[0].repairId).toBe('repair-replacement');
+    });
+
+    it('evaluates the 24-hour lease, clock floor, and retained queued work', async () => {
+        await store.openScope(alphaMain);
+        await store.saveBootstrap(bootstrapFor());
+        await store.putCommand({
+            opId: 'op-retained',
+            type: 'intake',
+            payload: {
+                op_id: 'op-retained',
+                type: 'intake',
+                repair_id: 'repair-alpha',
+                expected_version: null,
+                data: {
+                    customer: { name: 'Retained', phone: null },
+                    device: { type: 'phone', brand: 'Example', model: 'Demo 1', lock_state: 'unknown' },
+                    complaint: 'Will not charge',
+                    condition_note: null,
+                    sms_opt_in: false,
+                },
+            },
+            state: 'pending',
+        });
+
+        const cursor = await store.getCursor();
+
+        expect(cursor).not.toBeNull();
+        expect(leaseState(cursor, Date.now())).toBe('valid');
+        expect(leaseState(cursor, Date.parse('2100-11-11T12:00:00+00:00'))).toBe('expired');
+        expect(leaseState(cursor, Date.parse(cursor!.clockFloor) - 10 * 60 * 1000)).toBe('clock_rollback');
+        expect(leaseState(null)).toBe('missing');
+        expect(await store.listCommands()).toHaveLength(1);
     });
 
     it('requires an active scope before scoped records can be used', async () => {
@@ -158,6 +219,26 @@ describe('counter IndexedDB storage', () => {
         await expect(unavailable.openScope(alphaMain)).rejects.toMatchObject({ code: 'UNAVAILABLE' });
     });
 });
+
+function bootstrapFor(): CounterBootstrap {
+    return {
+        shop: { id: 'shop-alpha', slug: 'alpha-repairs', name: 'Alpha Repairs' },
+        branch: { id: 'branch-alpha-main', name: 'Alpha Main' },
+        settings_revision: 1,
+        cursor: '1',
+        recent: [{
+            repair_id: 'repair-alpha',
+            reference: 'RS-000001',
+            device_summary: 'Example Demo 1',
+            status: 'received',
+            version: 1,
+            updated_at: '2026-11-10T12:00:00+00:00',
+        }],
+        statuses: [],
+        server_time: '2026-11-10T12:00:00+00:00',
+        lease_expires_at: '2099-11-11T12:00:00+00:00',
+    };
+}
 
 function draftFor(customerName: string) {
     return {

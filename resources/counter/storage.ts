@@ -1,4 +1,4 @@
-import type { CounterCommandPayload } from './types';
+import type { CounterBootstrap, CounterCommandPayload } from './types';
 
 export type CounterStorageErrorCode =
     | 'UNAVAILABLE'
@@ -109,11 +109,48 @@ export interface StoredCursor {
     leaseExpiresAt: string;
     serverTime: string;
     updatedAt: string;
+    bootstrap: CounterBootstrap;
+    capturedAt: string;
+    clockFloor: string;
+    bootstrapReady: boolean;
+    precacheReady: boolean;
+    summaryCount: number;
+}
+
+export type LeaseState = 'valid' | 'expired' | 'clock_rollback' | 'missing';
+
+export const MAX_STORED_SUMMARIES = 100;
+
+const CLOCK_ROLLBACK_TOLERANCE_MS = 5 * 60 * 1000;
+
+export function leaseState(cursor: StoredCursor | null, now: number = Date.now()): LeaseState {
+    if (!cursor?.bootstrapReady || !cursor.bootstrap) {
+        return 'missing';
+    }
+
+    const leaseExpiresAt = Date.parse(cursor.leaseExpiresAt);
+    const clockFloor = Date.parse(cursor.clockFloor);
+
+    if (Number.isNaN(leaseExpiresAt) || Number.isNaN(clockFloor)) {
+        return 'missing';
+    }
+
+    if (now + CLOCK_ROLLBACK_TOLERANCE_MS < clockFloor) {
+        return 'clock_rollback';
+    }
+
+    if (now >= leaseExpiresAt) {
+        return 'expired';
+    }
+
+    return 'valid';
 }
 
 export interface CounterStorePort {
     openScope(scope: CounterStorageScope): Promise<void>;
     closeScope(): Promise<void>;
+    saveBootstrap(bootstrap: CounterBootstrap): Promise<void>;
+    getCursor(): Promise<StoredCursor | null>;
     putDraft(draftId: string, payload: IntakeDraftPayload): Promise<void>;
     deleteDraft(draftId: string): Promise<void>;
 }
@@ -365,6 +402,71 @@ export class CounterStore implements CounterStorePort {
             await transactionComplete(transaction);
 
             return receipt ?? null;
+        });
+    }
+
+    public async saveBootstrap(bootstrap: CounterBootstrap): Promise<void> {
+        const scopeKey = this.scopeKey;
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(
+                [STORES.summaries, STORES.cursors, STORES.metadata],
+                'readwrite',
+            );
+            const summaries = transaction.objectStore(STORES.summaries);
+            const existingKeys = await requestResult(summaries.index('scopeKey').getAllKeys(scopeKey));
+
+            for (const key of existingKeys) {
+                summaries.delete(key);
+            }
+
+            const recent = bootstrap.recent.slice(0, MAX_STORED_SUMMARIES);
+
+            for (const summary of recent) {
+                summaries.put({
+                    key: recordKey(scopeKey, summary.repair_id),
+                    scopeKey,
+                    repairId: summary.repair_id,
+                    reference: summary.reference,
+                    deviceSummary: summary.device_summary,
+                    status: summary.status,
+                    version: summary.version,
+                    updatedAt: summary.updated_at,
+                });
+            }
+
+            const cursorStore = transaction.objectStore(STORES.cursors);
+            const existing = await requestResult(cursorStore.get(scopeKey)) as StoredCursor | undefined;
+            const capturedAt = new Date().toISOString();
+            const serverTime = Date.parse(bootstrap.server_time);
+            const existingFloor = existing ? Date.parse(existing.clockFloor) : 0;
+            const clockFloor = new Date(Math.max(
+                Number.isNaN(existingFloor) ? 0 : existingFloor,
+                Number.isNaN(serverTime) ? 0 : serverTime,
+                Date.now(),
+            )).toISOString();
+
+            cursorStore.put({
+                scopeKey,
+                cursor: bootstrap.cursor,
+                settingsRevision: bootstrap.settings_revision,
+                leaseExpiresAt: bootstrap.lease_expires_at,
+                serverTime: bootstrap.server_time,
+                updatedAt: capturedAt,
+                bootstrap,
+                capturedAt,
+                clockFloor,
+                bootstrapReady: true,
+                precacheReady: false,
+                summaryCount: recent.length,
+            });
+
+            const metadata = transaction.objectStore(STORES.metadata);
+            metadata.put({ key: 'bootstrap_ready', value: true });
+            metadata.put({ key: 'precache_ready', value: false });
+
+            await transactionComplete(transaction);
         });
     }
 

@@ -1,6 +1,6 @@
 import { CounterApi, CounterApiError, type CounterApiPort } from './api';
 import { BrowserScopeStorage, firstScope, resolveStoredScope, scopeFor, type ScopeStorage } from './state';
-import { CounterStorageError, CounterStore, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload } from './storage';
+import { CounterStorageError, CounterStore, leaseState, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload } from './storage';
 import { createInitialState, type ActiveScope, type CounterState, type IntakeCommandPayload, type StatusCommandPayload } from './types';
 import { renderApp } from './views/app';
 
@@ -108,6 +108,12 @@ export class CounterController {
 
     public openIntake(): void {
         if (!this.state.scope) {
+            return;
+        }
+
+        if (this.state.offline) {
+            this.showNotice('Offline working set is read-only. Reconnect before creating a new repair.');
+
             return;
         }
 
@@ -251,6 +257,9 @@ export class CounterController {
             storageStatus: 'initializing',
             storageMessage: null,
             draftStatus: 'idle',
+            offline: false,
+            lease: 'missing',
+            lastSyncedAt: null,
         };
         this.detailVersion++;
 
@@ -303,7 +312,15 @@ export class CounterController {
     private async loadBootstrap(scope: ActiveScope): Promise<void> {
         const version = ++this.scopeVersion;
 
-        this.state = { ...this.state, status: 'loading', bootstrap: null, error: null };
+        this.state = {
+            ...this.state,
+            status: 'loading',
+            bootstrap: null,
+            error: null,
+            offline: false,
+            lease: 'missing',
+            lastSyncedAt: null,
+        };
         this.render();
 
         try {
@@ -313,10 +330,86 @@ export class CounterController {
                 return;
             }
 
-            this.state = { ...this.state, status: 'ready', bootstrap };
+            let storageStatus = this.state.storageStatus;
+            let storageMessage = this.state.storageMessage;
+
+            if (storageStatus === 'ready') {
+                try {
+                    await this.store.saveBootstrap(bootstrap);
+                } catch (error) {
+                    storageStatus = 'error';
+                    storageMessage = error instanceof CounterStorageError
+                        ? error.message
+                        : 'The working set could not be saved on this device.';
+                }
+            }
+
+            this.state = {
+                ...this.state,
+                status: 'ready',
+                bootstrap,
+                error: null,
+                offline: false,
+                lease: 'valid',
+                lastSyncedAt: bootstrap.server_time,
+                storageStatus,
+                storageMessage,
+            };
             this.render();
         } catch (error) {
             if (version !== this.scopeVersion) {
+                return;
+            }
+
+            if (error instanceof CounterApiError && (error.status === 401 || error.status === 419)) {
+                this.handleError(error);
+
+                return;
+            }
+
+            if (error instanceof CounterApiError && (error.status === 403 || error.status === 404)) {
+                this.handleError(error);
+
+                return;
+            }
+
+            const snapshot = this.state.storageStatus === 'ready'
+                ? await this.store.getCursor().catch(() => null)
+                : null;
+
+            if (version !== this.scopeVersion) {
+                return;
+            }
+
+            const lease = leaseState(snapshot);
+
+            if (snapshot && lease === 'valid') {
+                this.state = {
+                    ...this.state,
+                    status: 'ready',
+                    bootstrap: snapshot.bootstrap,
+                    error: null,
+                    offline: true,
+                    lease: 'valid',
+                    lastSyncedAt: snapshot.capturedAt,
+                };
+                this.render();
+
+                return;
+            }
+
+            if (lease === 'expired' || lease === 'clock_rollback') {
+                this.state = {
+                    ...this.state,
+                    status: 'error',
+                    offline: false,
+                    lease,
+                    error: lease === 'expired'
+                        ? 'Offline access expired. Reconnect to verify this branch before continuing.'
+                        : 'The device clock changed. Reconnect to verify offline access.',
+                };
+                this.render();
+
                 return;
             }
 
@@ -584,6 +677,16 @@ export class CounterController {
         const detail = this.state.detail;
 
         if (!scope || !csrfToken || !detail || this.state.detailSubmitting) {
+            return;
+        }
+
+        if (this.state.offline) {
+            this.state = {
+                ...this.state,
+                detailError: 'Reconnect before changing this repair. The offline working set is read-only for now.',
+            };
+            this.render();
+
             return;
         }
 

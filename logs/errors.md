@@ -349,3 +349,55 @@ After accepted intake, the controller opened the repair detail and then refreshe
 ### Status
 
 RESOLVED
+
+
+## 2026-11-11 - Playwright stalls on IPv6 localhost and a cold first test
+
+### Area
+
+Compiled-build E2E harness.
+
+### Symptoms
+
+The first authenticated Playwright test failed at `page.goto` with `net::ERR_ABORTED` or timed out in `waitForSelector` even though the snapshot showed `#counter-root[data-state="ready"]`. The webServer readiness probe repeatedly hit `ECONNREFUSED ::1:8010`. Later tests sometimes passed after the first failure.
+
+### Environment
+
+- Ubuntu 26.04.1 LTS
+- Node 24.22.2 / Playwright 1.65.0
+- Google Chrome 156.0.8078.47
+- Shared host with about 2 GB RAM and heavy concurrent processes
+
+### Error
+
+```text
+connect ECONNREFUSED ::1:8010
+page.goto: net::ERR_ABORTED; maybe frame was detached?
+page.waitForSelector: Test timeout of 30000ms exceeded ... locator resolved to visible
+```
+
+### Root Cause
+
+`localhost` was resolving to IPv6 `::1` while `php artisan serve` bound IPv4. The host also had severe memory/CPU contention, making Chrome startup and the first authenticated test much slower than later ones.
+
+### Working Fix
+
+- Use `127.0.0.1` for the Playwright `baseURL`, web server host, and `APP_URL`.
+- Raise the Playwright test timeout to 120 seconds and the expect timeout to 15 seconds.
+- Run a small anonymous warm-up test first, then the front-desk and owner flows serially.
+- Stop stale Playwright browser processes when a failed run leaves them behind.
+
+### Verification
+
+- `npm run test:e2e` passed all 3 tests in about one minute.
+- The owner flow passed both alone and after the warm-up/front-desk tests.
+
+### Related Files
+
+- `playwright.config.ts`
+- `tests/e2e/counter-flow.spec.ts`
+- `scripts/run-e2e.sh`
+
+### Status
+
+RESOLVED; host contention can still make the local suite slower than CI.

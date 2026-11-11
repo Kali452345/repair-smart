@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 07 are complete. F08-01 is complete.** The counter has versioned IndexedDB storage, one active user/shop/branch namespace, draft autosave, and bounded storage-failure recovery. **Next task: F08-02 Persist bootstrap and the offline lease.**
+**Phase 00 through Phase 07 are complete. F08-01 and F08-02 are complete.** The counter has versioned IndexedDB storage, atomic bootstrap/lease persistence, draft autosave, and a read-only offline fallback. **Next task: F08-03 Save drafts and offline intake.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F08-02 in the [phased plan](../docs/phased-implementation-plan.md#f08-02-persist-bootstrap-and-offline-lease).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F08-03 in the [phased plan](../docs/phased-implementation-plan.md#f08-03-save-drafts-and-intake-locally).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence) and [ADR-055](../docs/decisions.md#adr-055---versioned-indexeddb-storage-with-one-active-scope).
-4. Inspect `resources/counter/storage.ts`, `resources/counter/app.ts`, `resources/counter/types.ts`, `tests/js/storage.test.ts`, `tests/js/startup.test.ts`, `app/Counter/CounterFeed.php`, and `docs/technical-design.md` section 8.
+3. Read [Offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-055](../docs/decisions.md#adr-055---versioned-indexeddb-storage-with-one-active-scope), and [ADR-056](../docs/decisions.md#adr-056---bootstrap-persistence-24-hour-lease-and-read-only-offline-fallback).
+4. Inspect `resources/counter/storage.ts`, `resources/counter/app.ts`, `resources/counter/views/intake.ts`, `resources/counter/types.ts`, `tests/js/storage.test.ts`, `tests/js/startup.test.ts`, `app/Counter/CounterCommandValidator.php`, and the command receipt tests.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `7486352` (`Add versioned counter IndexedDB storage`)
+- HEAD: F08-02 bootstrap/lease commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F08-01 commit/push.
+- Working tree: expected clean after the F08-02 commit/push.
 
 ## Phase 04 result
 
@@ -79,14 +79,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F08-02 requirements
+## F08-03 requirements
 
-- Save the bootstrap working set and watermark atomically with lease and readiness metadata.
-- Apply the 24-hour expiry and the observed clock floor.
-- Limit the number of locally stored repair summaries.
-- Keep pre-cache readiness separate until Phase 10.
-- Prove a valid lease opens authorized local data; missing bootstrap or an expired lease prevents new offline writes and retains queued work.
-- Do not build the sync runner yet; F08-04 through F08-09 own queues and reconciliation.
+- Generate repair and operation UUIDs locally.
+- Store the draft or immutable intake command and optimistic view in one IndexedDB transaction.
+- Display pending state and a local reference.
+- Prove offline/API-unavailable intake survives a reload of the storage layer.
+- Show no confirmed tracking link for a local-only job.
+- Keep the online command/receipt path and server-intake behavior intact.
 
 ## Deferred CI gate
 
@@ -113,7 +113,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F08-02 bootstrap working-set persistence, watermark/readiness metadata, 24-hour lease, clock floor, and summary limits.
+- F08-03 locally generated repair/operation IDs, atomic draft/command plus optimistic view, pending/local-reference UI, and offline reload recovery.
 
 ## Broken or risky areas
 
@@ -159,14 +159,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-10: added IndexedDB schema version 1, one active counter namespace, draft autosave, and storage/quota recovery; fixed a background-refresh focus race.
+2026-11-11: added atomic bootstrap/lease persistence, read-only offline fallback, expiry/clock-rollback gating, and queued-work retention.
 
 ## Last test
 
 - `composer test`: 237 tests, 1850 assertions passed.
 - `composer lint`: passed.
-- `npm run typecheck`, `test:unit` (39), `test:e2e` (3), and `build`: passed.
-- F08-01 storage evidence: `reports/counter/2026-11-10-a63b0db-indexeddb-storage.md`.
+- `npm run typecheck`, `test:unit` (45), `test:e2e` (3), and `build`: passed.
+- F08-02 storage evidence: `reports/counter/2026-11-11-7486352-bootstrap-lease.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -177,21 +177,21 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Persist bootstrap summaries, cursor, settings revision, lease, and readiness atomically for the active scope.
-2. Implement the 24-hour lease, clock floor, and summary cap, with separate pre-cache readiness.
-3. Add offline-write gating that retains queued work after expiry/missing bootstrap.
-4. Prove valid, expired, clock-rollback, and missing-bootstrap cases in storage/controller tests.
+1. Add local repair/operation UUID generation and an atomic local intake command plus optimistic summary.
+2. Render pending/local-reference state in the queue without a confirmed tracking link.
+3. Restore the saved job/command after closing and reopening the storage layer.
+4. Prove offline intake, reload recovery, and no false confirmed link.
 5. Run the full PHP/front-end/e2e suite and update handoff.
 
 ## Files most relevant to the next action
 
-- `resources/counter/storage.ts`, `app.ts`, `types.ts`
+- `resources/counter/storage.ts`, `app.ts`, `types.ts`, `views/intake.ts`, `views/queue.ts`
 - `tests/js/storage.test.ts`, `tests/js/startup.test.ts`
-- `app/Counter/CounterFeed.php` (bootstrap lease/server time)
-- `tests/Feature/CounterBootstrapDeltaTest.php`
+- `app/Counter/CounterCommandValidator.php`, `CounterCommandHandler.php`
+- `tests/Feature/CounterIntakeCommandTest.php`
 - `docs/technical-design.md` section 8
-- `docs/decisions.md` ADR-055
-- `reports/counter/2026-11-10-a63b0db-indexeddb-storage.md`
+- `docs/decisions.md` ADR-055, ADR-056
+- `reports/counter/2026-11-11-7486352-bootstrap-lease.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints

@@ -180,6 +180,8 @@ F07-07 closes the online counter phase with committed Playwright flows against a
 
 F08-01 adds `repair-smart-counter` IndexedDB schema version 1 with metadata, scopes, summaries, drafts, commands, receipts, and cursors. One user/shop/branch namespace is active at a time; scoped records use `scopeKey` indexes. The controller opens the matching scope, autosaves a typed intake draft, keeps the form on storage failure, deletes the draft after success, and closes the scope on sign-out. Cached summaries and sync remain for F08-02 onward.
 
+F08-02 saves the full bootstrap snapshot and capped summaries atomically with the branch cursor and lease metadata. `leaseState` enforces the 24-hour expiry and a five-minute clock-floor tolerance; `bootstrapReady` and `precacheReady` remain separate. A network bootstrap failure opens a valid local snapshot read-only, with intake/status actions disabled; expired or clock-rollback leases show a reconnect message and keep queued records.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.
