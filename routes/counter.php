@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Counter\CounterBootstrapController;
+use App\Http\Controllers\Counter\CounterCatalogController;
 use App\Http\Controllers\Counter\CounterChangesController;
 use App\Http\Controllers\Counter\CounterCommandController;
 use App\Http\Controllers\Counter\CounterConfigController;
@@ -14,6 +15,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/session', CounterSessionController::class)
     ->middleware('throttle:counter-session')
     ->name('session');
+
+Route::get('/catalog', CounterCatalogController::class)
+    ->middleware('throttle:counter-catalog')
+    ->name('catalog');
 
 Route::get('/shops/{shopSlug}/branches/{branchId}/bootstrap', CounterBootstrapController::class)
     ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')

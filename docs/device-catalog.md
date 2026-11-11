@@ -32,6 +32,7 @@ F17-01 added the global catalog tables and an optional `devices.catalog_device_i
 ## Implemented so far
 
 - **F17-01:** global `device_catalog_entries`/`catalog_images`, nullable `devices.catalog_device_id`, models, and text-snapshot compatibility test.
+- **F17-03:** the draft-only importer and authenticated catalog endpoint are implemented; see the sections below.
 - **F17-02:** `CatalogImageProcessor` validates JPEG/PNG/WebP up to 5 MiB/3,000 px, strips metadata by re-encoding, stores a private original plus 640/128 WebP derivatives, and keeps board images on the private disk. Product images are public after review; board images and originals are private.
 - Platform admin resources: `/platform/device-catalog` and `/platform/catalog-images`. Publish requires a source and at least one active image; retire keeps the entry; delete nulls device links and removes image files.
 - Image preview is limited to platform admins with `private, no-store`; takedown deletes files and keeps the metadata row for audit.
@@ -70,6 +71,55 @@ Global catalog rows are not shop-scoped and intentionally have no RLS. They cont
 - Takedown hides the image, deletes derivatives/original, and keeps a metadata tombstone plus audit event.
 - Do not put image blobs in IndexedDB or the PWA precache.
 
+## Import bundle (F17-03)
+
+`php artisan catalog:import <path>` accepts a directory containing `catalog.json`, a JSON file, or a CSV file. It always creates or updates **draft** entries; publishing remains a platform-admin action. It never fetches remote files.
+
+JSON shape:
+
+```json
+{
+  "version": 1,
+  "entries": [
+    {
+      "slug": "example-phone-128",
+      "device_type": "phone",
+      "make": "Example",
+      "model": "Demo Phone",
+      "variant": "128 GB",
+      "aliases": ["Demo"],
+      "key_specs": {"display": "6.1 in", "battery": "4000 mAh"},
+      "source": "Owner-verified physical device",
+      "verified_at": "2026-11-11",
+      "images": [
+        {
+          "file": "images/demo-phone.png",
+          "kind": "product",
+          "alt_text": "Demo Phone front view",
+          "attribution": "Shop photo",
+          "license": "shop-owned",
+          "source_url": null
+        }
+      ]
+    }
+  ]
+}
+```
+
+- Image paths must be relative to the bundle and cannot contain `..`; remote URLs are rejected.
+- `--dry-run` validates without writing; `--update-drafts` updates existing draft slugs. Existing published/retired entries are skipped.
+- CSV supports the entry columns plus one optional `image_file`, `image_kind`, `image_alt`, `image_attribution`, `image_license`, and `image_source_url`.
+- Imported rows are draft-only; a published entry requires a source and at least one active image in the panel.
+
+## Counter catalog endpoint (F17-03)
+
+`GET /api/counter/v1/catalog?q=&type=&limit=` is available to authenticated staff with at least one enabled shop/branch scope. It returns only published entries, with a bounded limit (default 20, maximum 50), and a first active product image URL. Board images are never returned.
+
+- `q` matches make/model/variant/aliases.
+- `type` is `phone`, `tablet`, `laptop`, `desktop`, or `other`.
+- The response contains no customer/repair data and is not part of bootstrap, changes, public tracking, or the PWA precache.
+- Product images are served from `/catalog-images/{id}` with immutable caching; board images remain platform-admin previews only.
+
 ## Curation and seeding
 
 - Import from a versioned local JSON/CSV bundle; **never fetch remote image URLs** during import (SSRF risk).
@@ -84,7 +134,7 @@ Global catalog rows are not shop-scoped and intentionally have no RLS. They cont
 |---|---|
 | **F17-01** | Catalog tables, optional device FK, models, compatibility test — **complete** |
 | **F17-02** | Media processor, platform catalog/image curation, license/attribution/takedown — **complete** |
-| **F17-03** | Versioned import command, draft validation, read-only catalog endpoint |
+| **F17-03** | Versioned import command, draft validation, read-only catalog endpoint — **complete** |
 | **F17-04** | Counter picker + additive IndexedDB v3 catalog cache; free-text fallback |
 | **F17-05** | Global repair KB (articles, faults, part numbers, private board media) |
 | **F17-06** | Shop-private KB (conditional; separate RLS tables) |

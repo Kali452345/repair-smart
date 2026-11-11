@@ -32,6 +32,7 @@ return [
         'tracking-link' => (int) env('COUNTER_RATE_LIMIT_TRACKING_LINK', 60),
         'lookup' => (int) env('COUNTER_RATE_LIMIT_LOOKUP', 60),
         'config' => (int) env('COUNTER_RATE_LIMIT_CONFIG', 120),
+        'catalog' => (int) env('COUNTER_RATE_LIMIT_CATALOG', 120),
         'commands' => (int) env('COUNTER_RATE_LIMIT_COMMANDS', 120),
     ],
 

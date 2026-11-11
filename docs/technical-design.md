@@ -238,6 +238,7 @@ All counter JSON routes use Laravel's web session and CSRF middleware, explicit 
 | Endpoint relative to `/api/counter/v1` | Request and response |
 |---|---|
 | `GET /session` | Verify session, return own user identity, CSRF token for the current session, and authorized shops and branch choices. Regenerate the token after login. Keep the token in memory. `F05-02` sorts shops and branches by name then ID for a deterministic default. |
+| `GET /catalog?q={term}&type={type}&limit={n}` | Return published global device-catalog entries for authorized staff, bounded to 50. Include key specs and a first active product image URL; never include board media, customer data, or unlicensed images. Keep it out of bootstrap and public tracking. |
 | `GET /shops/{slug}/branches/{branchId}/bootstrap` | Return user, shop and branch IDs, branch name, settings revision and public brand projection, status dictionary, allowed transitions, latest branch cursor, recent working set, server time and offline lease expiry. |
 | `GET /shops/{slug}/branches/{branchId}/changes?after={cursor}` | Authorize and return up to 50 ordered items, next cursor, whether more remain, current settings revision and lease renewal for an authenticated session. Return an empty page when there is no delta. |
 | `GET /shops/{slug}/branches/{branchId}/config` | Return current status labels and branding when the client observes a settings revision change. |

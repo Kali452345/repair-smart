@@ -5172,3 +5172,49 @@ Implemented the image pipeline and platform-admin curation for the device catalo
 ### Next AI
 
 Start F17-03. Add a versioned local JSON/CSV import (draft-only, idempotent, no remote fetch), validation, and a bounded read-only catalog endpoint for authenticated counter users. Keep free-text intake authoritative and do not add catalog data to bootstrap/public tracking.
+
+## 2026-11-11 F17-03 Add catalog import and read-only API
+
+### Worked on
+
+Added a draft-only local bundle importer and a bounded catalog endpoint for authorized counter staff.
+
+### Changed
+
+- Added `catalog:import <path>` (`ImportDeviceCatalog` + `CatalogBundleImporter`):
+  - Accepts a directory with `catalog.json`, a JSON file, or a CSV file.
+  - Version 1 JSON with entries, aliases, key specs, source/verified date, and relative local image files.
+  - Rejects remote image URLs/paths containing `..`, invalid types, missing sources, oversized/invalid images, duplicate slugs, and duplicate image digests.
+  - Always creates/updates drafts; `--dry-run` validates only; `--update-drafts` updates existing drafts; published/retired entries are skipped.
+  - CSV supports one optional image per row.
+- Added `GET /api/counter/v1/catalog?q=&type=&limit=`:
+  - Authenticated staff with at least one enabled shop/branch scope only.
+  - Published entries only; bounded to 50; search across make/model/variant/aliases; type filter.
+  - Returns key specs and the first active product image; board images are excluded.
+- Added public product-image route `/catalog-images/{image}` (immutable cache); board images remain platform-admin previews.
+- Added the `counter-catalog` rate limiter and config key.
+- Added `CatalogImportCommandTest` and `CounterCatalogApiTest`.
+- Updated device-catalog docs, technical design, testing docs, and ADR-090.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter='DeviceCatalogFoundationTest\|CatalogImageProcessorTest\|CatalogPanelAccessTest\|CatalogImportCommandTest\|CounterCatalogApiTest'` | 19 tests, 103 assertions passed |
+| `composer test` | 347 tests, 3143 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 112 tests passed |
+| `npm run build` | Passed; counter release `sha256-53c1bbd...` |
+
+### Remaining
+
+- F17-04 counter picker + additive IndexedDB v3 cache.
+- F17-05 global repair knowledge base.
+- Owner must supply the first 20–50 device list and photos/permissions.
+- No production catalog seed data yet; demo data remains preview-only.
+- Launch gates are unchanged.
+
+### Next AI
+
+Start F17-04. Add an optional searchable device picker above the existing intake fields, fetch the bounded catalog endpoint, cache text/specs in an additive IndexedDB v3 store, and keep free-text/offline fallback. Never include catalog data in bootstrap/public tracking or send `catalog_device_id => null` for old commands.

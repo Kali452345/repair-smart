@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CatalogImageController;
 use App\Http\Controllers\CatalogImagePreviewController;
 use App\Http\Controllers\CounterReleaseController;
 use App\Http\Controllers\InvitationController;
@@ -51,6 +52,11 @@ Route::get('/s/{shop:slug}/logo/{digest}', PublicLogoController::class)
     ->where('digest', '[a-f0-9]{64}')
     ->middleware('throttle:120,1')
     ->name('public.logo');
+
+Route::get('/catalog-images/{image}', CatalogImageController::class)
+    ->whereUuid('image')
+    ->middleware('throttle:120,1')
+    ->name('catalog-images.show');
 
 Route::get('/catalog-images/{image}/preview', CatalogImagePreviewController::class)
     ->middleware(['auth', 'throttle:120,1'])

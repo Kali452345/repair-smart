@@ -65,6 +65,7 @@ class AppServiceProvider extends ServiceProvider
             'tracking-link' => 60,
             'lookup' => 60,
             'config' => 120,
+            'catalog' => 120,
             'commands' => 120,
         ] as $name => $default) {
             RateLimiter::for('counter-'.$name, function (Request $request) use ($name, $default): Limit {
