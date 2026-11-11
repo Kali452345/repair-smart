@@ -200,7 +200,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F10-05 release discovery commit
+- `6fa750e` F10-05 counter release discovery and update prompt
 - `b9dc762` F10-03/F10-04 counter worker cache and offline readiness
 - `49f434e` F10-02 counter release descriptor
 - `7d4fe60` F10-01 counter manifest and install guidance
