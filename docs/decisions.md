@@ -2663,3 +2663,59 @@ The atomic completion and delta transactions make local state a consistent proje
 - The server changes cursor format away from decimal strings.
 - Pending summary precedence needs a more detailed three-way merge.
 - A true crash-injection harness is added.
+
+
+## ADR-061 - Explicit conflict and rejection resolution
+
+### Decision
+
+Persist command failures:
+
+- `StoredCommand` adds `error: { code, message, fields, details } | null`.
+- SyncRunner stores typed conflict/rejection details; the direct detail path also records them when storage is available.
+- Add command state `resolved`.
+
+Surface issues in the queue:
+
+- `refreshIssues()` loads `conflict`/`rejected` commands for the active scope.
+- The queue shows `Needs attention`, the local intent, error code, server version/status from `details`, and attempt count.
+- Conflict actions: Use server state, Retry latest.
+- Rejected intake action: Correct intake.
+- Rejected status action: Retry latest.
+
+Resolution semantics:
+
+- `resolveCommand(opId, resolution)` marks the issue `resolved`, keeps the original payload/attempts, and marks other pending/syncing/conflict/rejected commands for the same repair as `rejected` with `PRECEDING_COMMAND_USE_SERVER` or `PRECEDING_COMMAND_REPLACED`. They remain visible for explicit re-entry.
+- Use server state refreshes bootstrap/detail and leaves the newer server version in place.
+- Replacement:
+  - Status: open the current repair detail; the next status action creates a new operation with a new operation ID and current server version.
+  - Intake: delete the old pending summary, prefill the form from the immutable old payload, and submit with new operation and repair IDs. The old command remains resolved with its original payload/attempts.
+- Add Use server state to the detail conflict panel (alongside Reload latest).
+
+### Context
+
+F08-06 can detect a server version change or rejection, but the operator has no recovery surface. Retrying blindly can overwrite intent or loop; deleting the queue hides what happened. The user must see both values and choose an explicit path. Rejected intake corrections must not mutate the original operation, because the queue and receipt history need to retain exactly what the server rejected.
+
+### Alternatives considered
+
+- Automatically retry with the server version. This can apply a status the operator no longer intends.
+- Silently drop conflicts. The operator would lose intent and audit context.
+- Mutate the rejected command in place. It would destroy evidence and reuse an operation ID with a different payload.
+- Replay dependent commands automatically after use-server. Their transitions may no longer be valid; close them for explicit re-entry.
+- Keep dependents pending forever. They would block the repair without a visible path.
+- Delete all commands for a repair. Attempts/evidence would be lost.
+- Build a separate conflict screen. The queue already owns the local working set; an issue section keeps repair context.
+- Resolve conflicts only online. Issue discovery works from local state; resolution actions can refresh when the connection returns.
+
+### Why this was selected
+
+Explicit resolution preserves both local intent and server truth without silent overwrite. Keeping resolved/rejected attempts and closing dependents for re-entry makes the state auditable and prevents invalid automatic transitions. Prefilling the intake form creates a new operation with the same user input while leaving the rejected operation intact.
+
+### Revisit when
+
+- F08-08 adds reauthentication and pending-work locking.
+- Dependents can be safely recomputed from a valid server transition path.
+- Conflict resolution needs an automatic "use latest and reapply" option.
+- The issue UI needs grouping/search for many conflicts.
+- The server adds richer conflict details (allowed transitions, event label).
+- Intake correction should retain the same repair UUID for a retry.

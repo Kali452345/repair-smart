@@ -94,6 +94,13 @@ export interface StoredDraft {
     updatedAt: string;
 }
 
+export interface StoredCommandError {
+    code: string;
+    message: string;
+    fields?: Record<string, string[]>;
+    details?: Record<string, unknown>;
+}
+
 export interface StoredCommand {
     key: string;
     scopeKey: string;
@@ -101,13 +108,14 @@ export interface StoredCommand {
     repairId: string;
     type: CounterCommandPayload['type'];
     payload: CounterCommandPayload;
-    state: 'pending' | 'syncing' | 'accepted' | 'conflict' | 'rejected';
+    state: 'pending' | 'syncing' | 'accepted' | 'conflict' | 'rejected' | 'resolved';
     baseVersion: number;
     dependsOn: string | null;
     expectedVersion: number | null;
     attempts: number;
     nextAttemptAt: string | null;
     claimFence: number | null;
+    error: StoredCommandError | null;
     createdAt: string;
 }
 
@@ -195,7 +203,10 @@ export interface CounterStorePort {
         state: StoredCommand['state'],
         claim?: SyncClaim,
         retry?: { attempts: number; nextAttemptAt: string | null },
+        error?: StoredCommandError | null,
     ): Promise<void>;
+    resolveCommand(opId: string, resolution: 'use_server' | 'replace'): Promise<void>;
+    deleteSummary(repairId: string): Promise<void>;
     claimSyncLock(ownerId: string, ttlMs?: number): Promise<SyncClaim | null>;
     isSyncLockCurrent(claim: SyncClaim): Promise<boolean>;
     releaseSyncLock(claim: SyncClaim): Promise<void>;
@@ -486,6 +497,7 @@ export class CounterStore implements CounterStorePort {
         state: StoredCommand['state'],
         claim?: SyncClaim,
         retry?: { attempts: number; nextAttemptAt: string | null },
+        error?: StoredCommandError | null,
     ): Promise<void> {
         const scopeKey = this.scopeKey;
 
@@ -516,6 +528,7 @@ export class CounterStore implements CounterStorePort {
                 state,
                 ...(claim ? { claimFence: claim.fence } : {}),
                 ...(retry ? { attempts: retry.attempts, nextAttemptAt: retry.nextAttemptAt } : {}),
+                ...(error !== undefined ? { error } : {}),
             });
 
             await transactionComplete(transaction);
@@ -655,6 +668,53 @@ export class CounterStore implements CounterStorePort {
                 scopeKey,
                 ...summary,
             });
+
+            await transactionComplete(transaction);
+        });
+    }
+
+    public async resolveCommand(opId: string, resolution: 'use_server' | 'replace'): Promise<void> {
+        const scopeKey = this.scopeKey;
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.commands, 'readwrite');
+            const store = transaction.objectStore(STORES.commands);
+            const command = await requestResult(store.get(recordKey(scopeKey, opId))) as StoredCommand | undefined;
+
+            if (!command) {
+                throw new CounterStorageError('FAILED', 'The unresolved command was not found.');
+            }
+
+            const resolutionError: StoredCommandError = {
+                code: resolution === 'use_server' ? 'PRECEDING_COMMAND_USE_SERVER' : 'PRECEDING_COMMAND_REPLACED',
+                message: 'This queued change was closed after an earlier command was resolved. Reapply it from the latest server state.',
+            };
+
+            store.put({ ...command, state: 'resolved', error: command.error ?? resolutionError });
+
+            const all = await requestResult(store.getAll()) as StoredCommand[];
+
+            for (const dependent of all) {
+                if (dependent.repairId === command.repairId
+                    && dependent.opId !== command.opId
+                    && ['pending', 'syncing', 'conflict', 'rejected'].includes(dependent.state)) {
+                    store.put({ ...dependent, state: 'rejected', error: resolutionError });
+                }
+            }
+
+            await transactionComplete(transaction);
+        });
+    }
+
+    public async deleteSummary(repairId: string): Promise<void> {
+        const scopeKey = this.scopeKey;
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.summaries, 'readwrite');
+
+            transaction.objectStore(STORES.summaries).delete(recordKey(scopeKey, repairId));
 
             await transactionComplete(transaction);
         });

@@ -1,3 +1,5 @@
+import type { IntakeDraftPayload, StoredCommand } from './storage';
+
 export interface SessionUser {
     id: number;
     name: string;
@@ -186,6 +188,8 @@ export interface CounterState {
     offline: boolean;
     lease: 'valid' | 'expired' | 'clock_rollback' | 'missing';
     lastSyncedAt: string | null;
+    issues: StoredCommand[];
+    intakePrefill: IntakeDraftPayload | null;
 }
 
 export function createInitialState(): CounterState {
@@ -218,5 +222,7 @@ export function createInitialState(): CounterState {
         offline: false,
         lease: 'missing',
         lastSyncedAt: null,
+        issues: [],
+        intakePrefill: null,
     };
 }

@@ -123,14 +123,24 @@ export class SyncRunner implements SyncRunnerPort {
                     }
 
                     if (error instanceof CounterApiError && error.code === 'VERSION_CONFLICT') {
-                        await this.options.store.updateCommandState(command.opId, 'conflict', claim).catch(() => {});
+                        await this.options.store.updateCommandState(command.opId, 'conflict', claim, undefined, {
+                            code: error.code,
+                            message: error.message,
+                            fields: error.fields,
+                            details: error.details,
+                        }).catch(() => {});
                         result.conflicts++;
 
                         continue;
                     }
 
                     if (error instanceof CounterApiError && (error.status === 422 || error.status === 403 || error.status === 404)) {
-                        await this.options.store.updateCommandState(command.opId, 'rejected', claim).catch(() => {});
+                        await this.options.store.updateCommandState(command.opId, 'rejected', claim, undefined, {
+                            code: error.code,
+                            message: error.message,
+                            fields: error.fields,
+                            details: error.details,
+                        }).catch(() => {});
                         result.rejected++;
 
                         continue;

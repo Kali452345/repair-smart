@@ -59,6 +59,7 @@ describe('counter IndexedDB storage', () => {
             attempts: 0,
             nextAttemptAt: null,
             claimFence: null,
+                error: null,
             payload: {
                 op_id: 'op-alpha',
                 type: 'intake',
@@ -172,6 +173,7 @@ describe('counter IndexedDB storage', () => {
             attempts: 0,
             nextAttemptAt: null,
             claimFence: null,
+                error: null,
             payload: {
                 op_id: 'op-retained',
                 type: 'intake',
@@ -212,6 +214,7 @@ describe('counter IndexedDB storage', () => {
             attempts: 0,
             nextAttemptAt: null,
             claimFence: null,
+                error: null,
             payload: {
                 op_id: 'op-offline',
                 type: 'intake',
@@ -310,6 +313,7 @@ describe('counter IndexedDB storage', () => {
             attempts: 0,
             nextAttemptAt: null,
             claimFence: null,
+                error: null,
             payload: {
                 op_id: 'op-claim',
                 type: 'intake',
@@ -435,6 +439,7 @@ describe('counter IndexedDB storage', () => {
             attempts: 0,
             nextAttemptAt: null,
             claimFence: null,
+                error: null,
             payload: {
                 op_id: 'op-retained',
                 type: 'intake',
@@ -492,6 +497,26 @@ describe('counter IndexedDB storage', () => {
         expect((await store.getCursor())?.cursor).toBe('9');
     });
 
+    it('resolves an issue and closes dependent commands without mutating attempts', async () => {
+        await store.openScope(alphaMain);
+        const conflict = commandRecord('op-conflict', 'pending', 2);
+        const dependent = commandRecord('op-dependent', 'pending', 1);
+
+        await store.putCommand({ ...conflict, state: 'conflict', error: { code: 'VERSION_CONFLICT', message: 'Conflict.' } });
+        await store.putCommand(dependent);
+
+        await store.resolveCommand('op-conflict', 'use_server');
+
+        const commands = await store.listCommands();
+        const resolved = commands.find((command) => command.opId === 'op-conflict');
+        const closed = commands.find((command) => command.opId === 'op-dependent');
+
+        expect(resolved).toMatchObject({ state: 'resolved', attempts: 2 });
+        expect(resolved?.error?.code).toBe('VERSION_CONFLICT');
+        expect(closed).toMatchObject({ state: 'rejected', attempts: 1 });
+        expect(closed?.error?.code).toBe('PRECEDING_COMMAND_USE_SERVER');
+    });
+
     it('requires an active scope before scoped records can be used', async () => {
         await expect(store.putDraft('intake', draftFor('No Scope'))).rejects.toMatchObject({
             code: 'SCOPE_REQUIRED',
@@ -546,6 +571,29 @@ function bootstrapFor(): CounterBootstrap {
         statuses: [],
         server_time: '2026-11-10T12:00:00+00:00',
         lease_expires_at: '2099-11-11T12:00:00+00:00',
+    };
+}
+
+function commandRecord(opId: string, state: 'pending' | 'conflict' | 'rejected', attempts = 0) {
+    return {
+        opId,
+        repairId: 'repair-alpha',
+        type: 'set_status' as const,
+        state,
+        baseVersion: 1,
+        dependsOn: null,
+        expectedVersion: 1,
+        attempts,
+        nextAttemptAt: null,
+        claimFence: null,
+        error: null,
+        payload: {
+            op_id: opId,
+            type: 'set_status' as const,
+            repair_id: 'repair-alpha',
+            expected_version: 1,
+            data: { status: 'diagnosing' },
+        },
     };
 }
 

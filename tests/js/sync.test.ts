@@ -54,6 +54,7 @@ class SyncStore {
         state: StoredCommand['state'],
         _claim?: SyncClaim,
         retry?: { attempts: number; nextAttemptAt: string | null },
+        error?: StoredCommand['error'],
     ): Promise<void> {
         const command = this.commands.find((candidate) => candidate.opId === opId);
 
@@ -66,6 +67,10 @@ class SyncStore {
         if (retry) {
             command.attempts = retry.attempts;
             command.nextAttemptAt = retry.nextAttemptAt;
+        }
+
+        if (error !== undefined) {
+            command.error = error;
         }
     }
 
@@ -101,6 +106,12 @@ class SyncStore {
 
         await this.putReceipt(receipt);
         await this.putSummary(summary);
+    }
+
+    public async resolveCommand(_opId: string, _resolution: 'use_server' | 'replace'): Promise<void> {}
+
+    public async deleteSummary(repairId: string): Promise<void> {
+        this.summaries = this.summaries.filter((summary) => summary.repairId !== repairId);
     }
 
     public async applyChanges(page: CounterChangesPage): Promise<{ applied: number; skipped: number }> {
@@ -228,6 +239,7 @@ function command(overrides: Partial<StoredCommand> = {}): StoredCommand {
         attempts: 0,
         nextAttemptAt: null,
         claimFence: null,
+                error: null,
         createdAt: `2026-11-11T00:00:0${sequence}.000Z`,
         ...overrides,
     };
@@ -491,6 +503,10 @@ describe('single-writer sync runner', () => {
 
         expect(result).toMatchObject({ status: 'completed', accepted: 1, conflicts: 1 });
         expect(store.commands[0].state).toBe('conflict');
+        expect(store.commands[0].error).toMatchObject({
+            code: 'VERSION_CONFLICT',
+            details: { current_version: 2, current_status: 'diagnosing' },
+        });
         expect(store.commands[1].state).toBe('accepted');
     });
 });

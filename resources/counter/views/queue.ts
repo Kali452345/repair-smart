@@ -103,6 +103,57 @@ function row(repair: RepairSummary, statuses: RepairStatusChoice[]): string {
     `;
 }
 
+function issuesSection(state: CounterState): string {
+    if (state.issues.length === 0) {
+        return '';
+    }
+
+    const statuses = state.bootstrap?.statuses ?? [];
+    const cards = state.issues.map((issue) => {
+        const details = issue.error?.details ?? {};
+        const currentVersion = typeof details.current_version === 'number' ? details.current_version : null;
+        const currentStatus = typeof details.current_status === 'string' ? details.current_status : null;
+        const intent = issue.type === 'intake'
+            ? 'New intake'
+            : statusLabel(
+                issue.payload.type === 'set_status' ? issue.payload.data.status : 'unknown',
+                statuses,
+            );
+        const code = issue.error?.code ?? (issue.state === 'conflict' ? 'VERSION_CONFLICT' : 'VALIDATION_FAILED');
+        const server = currentVersion !== null && currentStatus !== null
+            ? `<p class="mt-2 text-sm text-stone-700">Server: <span class="font-medium">${escapeHtml(statusLabel(currentStatus, statuses))}</span> at version ${currentVersion}.</p>`
+            : '';
+        const buttons = issue.state === 'conflict'
+            ? `<button type="button" data-issue-use="${escapeHtml(issue.opId)}" class="inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-4 text-sm font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Use server state</button>
+               <button type="button" data-issue-replace="${escapeHtml(issue.opId)}" class="inline-flex min-h-11 items-center justify-center rounded-md border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Retry latest</button>`
+            : issue.type === 'intake'
+                ? `<button type="button" data-issue-replace="${escapeHtml(issue.opId)}" class="inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-4 text-sm font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Correct intake</button>`
+                : `<button type="button" data-issue-replace="${escapeHtml(issue.opId)}" class="inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-4 text-sm font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Retry latest</button>`;
+
+        return `
+            <div class="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" data-sync-issue="${escapeHtml(issue.opId)}">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                        <p class="font-semibold">${escapeHtml(intent)} needs attention</p>
+                        <p class="mt-1 text-xs uppercase tracking-wide text-amber-800">${escapeHtml(code)}</p>
+                    </div>
+                    <span class="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-amber-900">Attempt ${issue.attempts + 1}</span>
+                </div>
+                ${server}
+                <p class="mt-2 text-sm">${escapeHtml(issue.error?.message ?? 'This change could not be accepted.')}</p>
+                <div class="mt-3 flex flex-wrap gap-2">${buttons}</div>
+            </div>
+        `;
+    }).join('');
+
+    return `
+        <section data-sync-issues class="mt-5 space-y-3">
+            <h2 class="text-sm font-semibold uppercase tracking-[0.14em] text-amber-800">Needs attention</h2>
+            ${cards}
+        </section>
+    `;
+}
+
 function syncButton(state: CounterState): string {
     const pending = state.bootstrap?.recent.some((repair) => repair.pending) ?? false;
 
@@ -189,6 +240,7 @@ export function renderQueue(state: CounterState): string {
                     ${newIntake}
                 </div>
                 ${shopBranchSelector(state)}
+                ${issuesSection(state)}
                 <div data-empty-branch class="mt-8 rounded-lg border border-dashed border-stone-300 bg-white px-5 py-8 text-center">
                     <p class="font-medium text-stone-800">No repairs in this branch yet.</p>
                     <p class="mt-2 text-sm text-stone-600">Start a new intake to create the first job.</p>
@@ -216,6 +268,7 @@ export function renderQueue(state: CounterState): string {
 
             ${shopBranchSelector(state)}
             ${controls}
+            ${issuesSection(state)}
 
             <p data-counter-notice role="status" aria-live="polite" hidden class="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"></p>
 

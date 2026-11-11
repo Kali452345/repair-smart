@@ -98,7 +98,8 @@ export function renderDetail(state: CounterState): string {
                     at version ${conflict.current_version}.
                 </p>
                 <div class="mt-3 flex flex-wrap gap-2">
-                    <button type="button" data-detail-reload class="inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-4 text-sm font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Reload latest</button>
+                    <button type="button" data-detail-reload class="inline-flex min-h-11 items-center justify-center rounded-md border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Reload latest</button>
+                    <button type="button" data-detail-use-server class="inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-4 text-sm font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Use server state</button>
                 </div>
             </div>
         `

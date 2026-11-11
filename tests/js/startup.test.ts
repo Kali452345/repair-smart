@@ -236,6 +236,7 @@ class FakeStore implements CounterStorePort {
         state: StoredCommand['state'],
         _claim?: SyncClaim,
         retry?: { attempts: number; nextAttemptAt: string | null },
+        error?: StoredCommand['error'],
     ): Promise<void> {
         const command = this.offlineCommands.find((candidate) => candidate.opId === opId);
 
@@ -245,6 +246,10 @@ class FakeStore implements CounterStorePort {
             if (retry) {
                 command.attempts = retry.attempts;
                 command.nextAttemptAt = retry.nextAttemptAt;
+            }
+
+            if (error !== undefined) {
+                command.error = error;
             }
         }
     }
@@ -300,6 +305,35 @@ class FakeStore implements CounterStorePort {
 
         await this.putReceipt(receipt);
         await this.putSummary(summary);
+    }
+
+    public async resolveCommand(opId: string, resolution: 'use_server' | 'replace'): Promise<void> {
+        const command = this.offlineCommands.find((candidate) => candidate.opId === opId);
+
+        if (!command) {
+            return;
+        }
+
+        const error = {
+            code: resolution === 'use_server' ? 'PRECEDING_COMMAND_USE_SERVER' : 'PRECEDING_COMMAND_REPLACED',
+            message: 'This queued change was closed after an earlier command was resolved.',
+        };
+
+        command.state = 'resolved';
+        command.error = command.error ?? error;
+
+        for (const dependent of this.offlineCommands) {
+            if (dependent.repairId === command.repairId
+                && dependent.opId !== command.opId
+                && ['pending', 'syncing', 'conflict', 'rejected'].includes(dependent.state)) {
+                dependent.state = 'rejected';
+                dependent.error = error;
+            }
+        }
+    }
+
+    public async deleteSummary(repairId: string): Promise<void> {
+        this.localSummaries = this.localSummaries.filter((summary) => summary.repairId !== repairId);
     }
 
     public async applyChanges(page: { changes: Array<{ kind: string; repair_id: string; repair_version: number; repair: { reference: string; device_summary: string; status: string; updated_at: string } | null }> }): Promise<{ applied: number; skipped: number }> {
@@ -960,6 +994,7 @@ describe('counter startup', () => {
             attempts: 0,
             nextAttemptAt: null,
             claimFence: null,
+                error: null,
             createdAt: '2026-11-11T00:00:00.000Z',
         });
         await controller.openDetail('repair-1');
@@ -1427,6 +1462,140 @@ describe('counter startup', () => {
         await controller.signOut();
 
         expect(store.closeScopeCalls).toBe(1);
+    });
+
+    it('shows a sync conflict with server state and resolves it explicitly', async () => {
+        const { controller, root, store } = makeController();
+        await controller.start();
+
+        store.offlineCommands.push({
+            key: 'fake|op-conflict',
+            scopeKey: 'fake-scope',
+            opId: 'op-conflict',
+            repairId: 'repair-1',
+            type: 'set_status',
+            payload: {
+                op_id: 'op-conflict',
+                type: 'set_status',
+                repair_id: 'repair-1',
+                expected_version: 1,
+                data: { status: 'in_progress' },
+            },
+            state: 'conflict',
+            baseVersion: 1,
+            dependsOn: null,
+            expectedVersion: 2,
+            attempts: 1,
+            nextAttemptAt: null,
+            claimFence: null,
+            error: {
+                code: 'VERSION_CONFLICT',
+                message: 'The repair changed since it was loaded.',
+                details: { current_version: 3, current_status: 'diagnosing' },
+            },
+            createdAt: '2026-11-11T00:00:00.000Z',
+        });
+        store.offlineCommands.push({
+            ...store.offlineCommands[0],
+            key: 'fake|op-dependent',
+            opId: 'op-dependent',
+            state: 'pending',
+            dependsOn: 'op-conflict',
+            expectedVersion: 3,
+            error: null,
+        });
+
+        controller.backToQueue();
+
+        await vi.waitFor(() => expect(controller.getState().issues).toHaveLength(1));
+
+        expect(root.textContent).toContain('Needs attention');
+        expect(root.textContent).toContain('VERSION_CONFLICT');
+        expect(root.textContent).toContain('Server:');
+        expect(root.textContent).toContain('Under Diagnosis');
+        expect(root.querySelector('[data-issue-use]')).not.toBeNull();
+
+        await controller.resolveIssueUseServer('op-conflict');
+
+        await vi.waitFor(() => expect(controller.getState().issues).toHaveLength(1));
+
+        expect(store.offlineCommands.find((command) => command.opId === 'op-conflict')?.state).toBe('resolved');
+        expect(store.offlineCommands.find((command) => command.opId === 'op-dependent')?.state).toBe('rejected');
+        expect(controller.getState().issues[0].error?.code).toBe('PRECEDING_COMMAND_USE_SERVER');
+        expect(root.textContent).toContain('Server state accepted');
+        expect(root.textContent).toContain('PRECEDING_COMMAND_USE_SERVER');
+    });
+
+    it('reopens a rejected intake with a new operation without mutating the old one', async () => {
+        const api = new FakeApi();
+        const { controller, root, store } = makeController(api);
+        await controller.start();
+
+        store.offlineCommands.push({
+            key: 'fake|op-rejected-intake',
+            scopeKey: 'fake-scope',
+            opId: 'op-rejected-intake',
+            repairId: 'repair-rejected',
+            type: 'intake',
+            payload: {
+                op_id: 'op-rejected-intake',
+                type: 'intake',
+                repair_id: 'repair-rejected',
+                expected_version: null,
+                data: {
+                    customer: { name: 'Old Rejected Customer', phone: '0240000001' },
+                    device: { type: 'phone', brand: 'Example', model: 'Old Demo', lock_state: 'unknown' },
+                    complaint: 'No power',
+                    condition_note: null,
+                    sms_opt_in: false,
+                },
+            },
+            state: 'rejected',
+            baseVersion: 0,
+            dependsOn: null,
+            expectedVersion: null,
+            attempts: 2,
+            nextAttemptAt: null,
+            claimFence: null,
+            error: {
+                code: 'VALIDATION_FAILED',
+                message: 'The request contains invalid input.',
+                fields: { complaint: ['The complaint is invalid.'] },
+            },
+            createdAt: '2026-11-11T00:00:00.000Z',
+        });
+        controller.backToQueue();
+        await vi.waitFor(() => expect(controller.getState().issues).toHaveLength(1));
+
+        expect(root.textContent).toContain('Correct intake');
+
+        await controller.resolveIssueReplace('op-rejected-intake');
+
+        expect(controller.getState().screen).toBe('intake');
+        expect(root.querySelector<HTMLInputElement>('[name="customer_name"]')?.value).toBe('Old Rejected Customer');
+        expect(store.offlineCommands.find((command) => command.opId === 'op-rejected-intake')?.state).toBe('resolved');
+
+        const name = root.querySelector<HTMLInputElement>('[name="customer_name"]');
+        name!.value = 'Corrected Customer';
+        submitForm(root);
+
+        await vi.waitFor(() => expect(controller.getState().screen).toBe('detail'));
+
+        const oldCommand = store.offlineCommands.find((command) => command.opId === 'op-rejected-intake');
+        const newCommand = store.offlineCommands.find((command) => command.type === 'intake' && command.opId !== 'op-rejected-intake');
+
+        expect(oldCommand?.state).toBe('resolved');
+        expect(oldCommand?.attempts).toBe(2);
+        expect(oldCommand?.payload.type === 'intake' && oldCommand.payload.data.customer).toEqual({
+            name: 'Old Rejected Customer',
+            phone: '0240000001',
+        });
+        expect(newCommand?.state).toBe('accepted');
+        expect(newCommand?.opId).not.toBe('op-rejected-intake');
+        expect(newCommand?.payload.type === 'intake' && newCommand.payload.data.customer).toEqual({
+            name: 'Corrected Customer',
+            phone: '0240000001',
+        });
     });
 
     it('runs the sync factory on startup and manual sync', async () => {

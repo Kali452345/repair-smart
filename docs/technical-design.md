@@ -190,6 +190,8 @@ F08-05 adds the single-writer sync runner. Web Locks wraps a 30-second IndexedDB
 
 F08-06 completes accepted commands atomically with their receipt, fenced state, and non-pending summary, then pulls delta pages until caught up. `applyChanges()` updates summaries and the branch cursor in one transaction, skips older projections/pending versions, and prevents cursor regression. `RESET_REQUIRED` fetches a fresh bootstrap, replaces authorized summaries, and preserves drafts, commands, and pending summaries.
 
+F08-07 persists conflict/rejection error details on commands and surfaces them in a queue `Needs attention` section with local intent, error code, server version/status, and attempt count. Use server state resolves the issue and closes dependents for explicit re-entry; Retry latest opens current detail or prefills a corrected intake. Resolution never mutates the original payload/attempts, and every replacement receives a new operation ID.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

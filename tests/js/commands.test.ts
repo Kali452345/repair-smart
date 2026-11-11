@@ -35,6 +35,7 @@ function command(overrides: Partial<StoredCommand> = {}): StoredCommand {
         attempts: 0,
         nextAttemptAt: null,
         claimFence: null,
+                error: null,
         createdAt: '2026-11-11T00:00:00.000Z',
         ...overrides,
     };

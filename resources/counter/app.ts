@@ -133,6 +133,7 @@ export class CounterController {
             notice: null,
             intakeSubmitting: false,
             draftStatus: 'idle',
+            intakePrefill: null,
         };
         this.render();
     }
@@ -155,8 +156,10 @@ export class CounterController {
             shareLoading: false,
             shareFeedback: null,
             draftStatus: 'idle',
+            intakePrefill: null,
         };
         this.render();
+        void this.refreshIssues();
     }
 
     public async openDetail(repairId: string, notice: string | null = null): Promise<void> {
@@ -212,6 +215,175 @@ export class CounterController {
         await this.loadDetail(scope, detail.id, false);
     }
 
+    private async refreshIssues(): Promise<void> {
+        if (this.state.storageStatus !== 'ready') {
+            return;
+        }
+
+        try {
+            const commands = await this.store.listCommands();
+            const issues = commands.filter((command) => command.state === 'conflict' || command.state === 'rejected');
+
+            this.state = { ...this.state, issues };
+
+            if (this.state.screen === 'queue') {
+                this.render();
+            }
+        } catch {
+            // Issue discovery is best-effort; sync still surfaces its result.
+        }
+    }
+
+    public async resolveIssueUseServer(opId: string): Promise<void> {
+        const scope = this.state.scope;
+        const issue = this.state.issues.find((command) => command.opId === opId);
+
+        if (!scope || !issue) {
+            return;
+        }
+
+        try {
+            await this.store.resolveCommand(opId, 'use_server');
+            await this.refreshIssues();
+            await this.refreshBootstrap(scope);
+
+            if (this.state.screen === 'detail' && this.state.detail) {
+                await this.loadDetail(scope, this.state.detail.id, false);
+            }
+
+            this.state = {
+                ...this.state,
+                notice: 'Server state accepted. Dependent queued changes were closed for review.',
+            };
+            this.render();
+        } catch {
+            this.showNotice('The conflict could not be resolved. Try again.');
+        }
+    }
+
+    public async resolveIssueReplace(opId: string): Promise<void> {
+        const scope = this.state.scope;
+        const issue = this.state.issues.find((command) => command.opId === opId);
+
+        if (!scope || !issue) {
+            return;
+        }
+
+        try {
+            await this.store.resolveCommand(opId, 'replace');
+            await this.refreshIssues();
+
+            if (issue.type === 'intake') {
+                await this.store.deleteSummary(issue.repairId);
+                this.state = {
+                    ...this.state,
+                    screen: 'intake',
+                    notice: null,
+                    intakeSubmitting: false,
+                    intakePrefill: this.intakePrefill(issue),
+                };
+                this.render();
+                this.applyIntakePrefill();
+
+                return;
+            }
+
+            await this.openDetail(
+                issue.repairId,
+                'Previous attempt closed. Choose a currently allowed status to create a new operation.',
+            );
+        } catch {
+            this.showNotice('The queued change could not be reopened. Try again.');
+        }
+    }
+
+    public async resolveDetailConflictUseServer(): Promise<void> {
+        const detail = this.state.detail;
+        const issue = this.state.issues.find((command) => command.repairId === detail?.id && command.state === 'conflict');
+
+        if (issue) {
+            await this.resolveIssueUseServer(issue.opId);
+
+            return;
+        }
+
+        await this.reloadDetail();
+    }
+
+    private intakePrefill(command: StoredCommand): IntakeDraftPayload | null {
+        if (command.payload.type !== 'intake') {
+            return null;
+        }
+
+        const customer = command.payload.data.customer;
+        const device = command.payload.data.device;
+        const existingCustomer = 'id' in customer;
+        const existingDevice = 'id' in device;
+
+        return {
+            customerMode: existingCustomer ? 'existing' : 'new',
+            customerName: existingCustomer ? '' : customer.name,
+            customerPhone: existingCustomer ? '' : (customer.phone ?? ''),
+            customerId: existingCustomer ? customer.id : '',
+            deviceMode: existingDevice ? 'existing' : 'new',
+            deviceType: existingDevice ? '' : device.type,
+            deviceBrand: existingDevice ? '' : device.brand,
+            deviceModel: existingDevice ? '' : device.model,
+            deviceLockState: existingDevice ? 'unknown' : device.lock_state,
+            deviceId: existingDevice ? device.id : '',
+            complaint: command.payload.data.complaint,
+            conditionNote: command.payload.data.condition_note ?? '',
+            smsOptIn: command.payload.data.sms_opt_in,
+        };
+    }
+
+    private applyIntakePrefill(): void {
+        const prefill = this.state.intakePrefill;
+        const form = this.root.querySelector<HTMLFormElement>('[data-intake-form]');
+
+        if (!prefill || !form) {
+            return;
+        }
+
+        const setValue = (name: string, value: string): void => {
+            const field = form.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(`[name="${name}"]`);
+
+            if (field) {
+                field.value = value;
+            }
+        };
+
+        setValue('customer_name', prefill.customerName);
+        setValue('customer_phone', prefill.customerPhone);
+        setValue('customer_id', prefill.customerId);
+        setValue('device_type', prefill.deviceType);
+        setValue('device_brand', prefill.deviceBrand);
+        setValue('device_model', prefill.deviceModel);
+        setValue('device_lock_state', prefill.deviceLockState);
+        setValue('device_id', prefill.deviceId);
+        setValue('complaint', prefill.complaint);
+        setValue('condition_note', prefill.conditionNote);
+
+        const sms = form.querySelector<HTMLInputElement>('[name="sms_opt_in"]');
+
+        if (sms) {
+            sms.checked = prefill.smsOptIn;
+        }
+
+        const customerMode = form.querySelector<HTMLInputElement>(`[data-customer-mode][value="${prefill.customerMode}"]`);
+        const deviceMode = form.querySelector<HTMLInputElement>(`[data-device-mode][value="${prefill.deviceMode}"]`);
+
+        if (customerMode) {
+            customerMode.checked = true;
+        }
+
+        if (deviceMode) {
+            deviceMode.checked = true;
+        }
+
+        this.toggleIntakeModes();
+    }
+
     public async syncNow(manual = true): Promise<void> {
         const scope = this.state.scope;
         const csrfToken = this.state.csrfToken;
@@ -262,6 +434,8 @@ export class CounterController {
                     await this.loadDetail(scope, this.state.detail.id, false);
                 }
             }
+
+            await this.refreshIssues();
 
             if (manual || result.accepted > 0 || result.conflicts > 0 || result.rejected > 0 || result.reset || result.status === 'retrying' || result.status === 'lease_lost') {
                 this.state = { ...this.state, notice: this.syncMessage(result) };
@@ -387,6 +561,8 @@ export class CounterController {
             offline: false,
             lease: 'missing',
             lastSyncedAt: null,
+            issues: [],
+            intakePrefill: null,
         };
         this.detailVersion++;
 
@@ -486,6 +662,7 @@ export class CounterController {
             };
             this.render();
             this.attachSyncTriggers();
+            void this.refreshIssues();
             void this.syncNow(false);
         } catch (error) {
             if (version !== this.scopeVersion) {
@@ -532,6 +709,7 @@ export class CounterController {
                 };
                 this.render();
                 this.attachSyncTriggers();
+                void this.refreshIssues();
 
                 return;
             }
@@ -649,9 +827,22 @@ export class CounterController {
         this.root.querySelector<HTMLButtonElement>('[data-detail-reload]')
             ?.addEventListener('click', () => void this.reloadDetail());
 
+        this.root.querySelector<HTMLButtonElement>('[data-detail-use-server]')
+            ?.addEventListener('click', () => void this.resolveDetailConflictUseServer());
+
         this.root.querySelectorAll<HTMLButtonElement>('[data-counter-transition]')
             .forEach((button) => button.addEventListener('click', () => {
                 void this.submitStatus(button.dataset.counterTransition ?? '');
+            }));
+
+        this.root.querySelectorAll<HTMLButtonElement>('[data-issue-use]')
+            .forEach((button) => button.addEventListener('click', () => {
+                void this.resolveIssueUseServer(button.dataset.issueUse ?? '');
+            }));
+
+        this.root.querySelectorAll<HTMLButtonElement>('[data-issue-replace]')
+            .forEach((button) => button.addEventListener('click', () => {
+                void this.resolveIssueReplace(button.dataset.issueReplace ?? '');
             }));
 
         this.root.querySelector<HTMLButtonElement>('[data-counter-sync]')
@@ -929,6 +1120,7 @@ export class CounterController {
                 attempts: 0,
                 nextAttemptAt: null,
                 claimFence: null,
+                error: null,
             };
 
             await this.store.putCommand(command);
@@ -1030,7 +1222,12 @@ export class CounterController {
             }
 
             if (error instanceof CounterApiError && error.code === 'VERSION_CONFLICT') {
-                await this.store.updateCommandState(command.opId, 'conflict').catch(() => {});
+                await this.store.updateCommandState(command.opId, 'conflict', undefined, undefined, {
+                    code: error.code,
+                    message: error.message,
+                    fields: error.fields,
+                    details: error.details,
+                }).catch(() => {});
                 const conflict = error.conflict();
 
                 this.state = {
@@ -1040,12 +1237,18 @@ export class CounterController {
                     detailError: null,
                 };
                 this.render();
+                void this.refreshIssues();
 
                 return;
             }
 
             if (error instanceof CounterApiError && error.status === 422) {
-                await this.store.updateCommandState(command.opId, 'rejected').catch(() => {});
+                await this.store.updateCommandState(command.opId, 'rejected', undefined, undefined, {
+                    code: error.code,
+                    message: error.message,
+                    fields: error.fields,
+                    details: error.details,
+                }).catch(() => {});
                 this.state = {
                     ...this.state,
                     detailSubmitting: false,
@@ -1053,12 +1256,18 @@ export class CounterController {
                     detailError: 'The server rejected this transition. Reload the repair and choose a currently allowed status.',
                 };
                 this.render();
+                void this.refreshIssues();
 
                 return;
             }
 
             if (error instanceof CounterApiError && (error.status === 403 || error.status === 404)) {
-                await this.store.updateCommandState(command.opId, 'rejected').catch(() => {});
+                await this.store.updateCommandState(command.opId, 'rejected', undefined, undefined, {
+                    code: error.code,
+                    message: error.message,
+                    fields: error.fields,
+                    details: error.details,
+                }).catch(() => {});
                 this.state = {
                     ...this.state,
                     detailSubmitting: false,
@@ -1426,7 +1635,7 @@ export class CounterController {
                 csrfToken,
             );
 
-            this.state = { ...this.state, intakeSubmitting: false };
+            this.state = { ...this.state, intakeSubmitting: false, intakePrefill: null };
 
             if (this.state.storageStatus === 'ready') {
                 try {
@@ -1442,6 +1651,7 @@ export class CounterController {
                         attempts: 0,
                         nextAttemptAt: null,
                         claimFence: null,
+                error: null,
                     });
                     await this.store.putReceipt({
                         opId: payload.op_id,
@@ -1552,6 +1762,7 @@ export class CounterController {
                 attempts: 0,
                 nextAttemptAt: null,
                 claimFence: null,
+                error: null,
             }, summary);
 
             const pendingSummary = {

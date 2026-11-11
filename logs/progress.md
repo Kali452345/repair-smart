@@ -3562,3 +3562,55 @@ Added atomic command completion with receipts/summaries, transactional delta app
 ### Next AI
 
 Start F08-07. Present the server value beside the local intent, offer use-server-state or a permitted replacement with a new operation ID, preserve original attempts, and recompute dependents after explicit resolution. Prove two devices produce one conflict with no silent overwrite and a clear finish path; prove a rejected intake can be corrected without mutating its old operation.
+
+## 2026-11-11 F08-07 Resolve validation and version conflicts
+
+### Worked on
+
+Added persisted conflict/rejection details, a queue `Needs attention` section, use-server and replacement actions, dependent closing, and rejected-intake correction without mutating the original operation.
+
+### Changed
+
+- Added `StoredCommandError` and `error` on commands; added `resolved` command state.
+- SyncRunner stores typed conflict/rejection code/message/fields/details.
+- Added `resolveCommand()`:
+  - Marks the chosen issue resolved while preserving payload/attempts.
+  - Marks dependent pending/syncing/conflict/rejected commands for the repair rejected with `PRECEDING_COMMAND_*`.
+- Added `deleteSummary()` for corrected local-only intakes.
+- Added controller issue discovery and actions:
+  - `resolveIssueUseServer` refreshes bootstrap/detail and reports dependent closure.
+  - `resolveIssueReplace` opens current detail for statuses or prefills the intake for rejected intakes.
+  - `resolveDetailConflictUseServer` is wired to the detail conflict panel.
+- Queue renders issues with local intent, error code, server version/status, attempt count, and action buttons.
+- Added storage/controller/runner tests for resolution, dependent closure, attempt preservation, and rejected-intake correction with a new operation.
+- Added `reports/counter/2026-11-11-f8fc815-conflict-resolution.md`.
+- Recorded ADR-061 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 71 tests passed |
+| `npm run test:e2e` | 4 Playwright tests passed |
+| `composer test` | 237 tests, 1850 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; counter JS 91.16 kB, counter CSS 24.14 kB |
+
+### Verification
+
+- Conflict/rejected commands hold error details; the queue shows local intent and server values.
+- Use server state resolves the issue, refreshes data, and closes dependents with `PRECEDING_COMMAND_USE_SERVER`.
+- Replacement closes dependents with `PRECEDING_COMMAND_REPLACED`; statuses reopen detail and intakes prefill the form.
+- A rejected intake correction submits a new operation/repair ID; the old payload and attempt count remain unchanged.
+- SyncRunner conflict state stores `VERSION_CONFLICT` details.
+- The full browser suite still passes.
+
+### Remaining
+
+- F08-08 expiry/logout/revocation recovery is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F08-08. Pause queued work after 401/419 or scope denial; require reauthentication as the same staff user and re-check current membership. Clear synchronized data and lock pending records when switching identity, require explicit discard confirmation, and prove another user cannot inspect/replay the prior user's work, revoked branch writes fail after reconnect, and reauth resumes legitimate queued work.
