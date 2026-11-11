@@ -4453,3 +4453,68 @@ Implemented explicit update acceptance, draft/claim pause, verified staging, ato
 ### Next AI
 
 Start F10-07. Coordinate update acknowledgement across open counter tabs, prevent activation while another tab has unsaved/unsynced work, broadcast the new release/activation, and add explicit IndexedDB schema migration handling with rollback safety. Prove multiple tabs converge on one active release and a schema change preserves pending commands before/after the update. Record cleanup/retention of old release caches as a follow-up.
+
+## 2026-11-11 F10-07 Handle multi-tab updates and local migrations
+
+### Worked on
+
+Added cross-tab update acknowledgement, release retention, and forward-only IndexedDB migrations.
+
+### Changed
+
+- Added `resources/counter/tabs.ts`:
+  - `BroadcastChannel` transport with a `storage`-event fallback.
+  - `tab-hello`/`tab-bye` presence; closed tabs removed via `pagehide`.
+  - Quiescence requests requiring positive idle acknowledgement from every known tab within 1.5 seconds.
+  - `update-staged`/`update-activated` broadcasts; other tabs reload on activation.
+- Integrated the coordinator into update acceptance:
+  - Check before staging and again before the pointer switch.
+  - Busy/unresponsive tabs defer with a specific retry message.
+  - Non-initiating tabs reload on `update-activated`.
+- Added `CounterController::isBusyForUpdate()`:
+  - Busy for update-in-progress, sync in flight, draft saving, or scoped storage unavailable.
+  - Anonymous tabs with no scope are idle.
+- IndexedDB bumped to version 2 with additive migration:
+  - Backfills `scopeKey` indexes, adds a `commands.state` index.
+  - Writes `schema_version`/`schema_migrated_from` metadata.
+  - Never drops or rewrites existing stores/records.
+  - `versionchange` closes connections; `VersionError`/`InvalidStateError` map to `SCHEMA_OUTDATED` with reload guidance.
+- Worker pointer now records `previous_release`/`previous_shell_cache`; previous shells/assets remain cached.
+- Added `tests/js/tabs.test.ts`, migration/error tests in `storage.test.ts`, and Playwright flows for two-tab convergence, cache retention, and unresponsive-tab deferral.
+- Added `reports/browser/2026-11-11-10cf16c-multitab-migrations.md`.
+- Recorded ADR-077 and updated architecture, security, technical design, testing, and local-development docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npx vitest run tests/js/tabs.test.ts` | 6 tests passed |
+| `npm run test:unit` | 110 tests passed |
+| `composer test` | 307 tests, 2328 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:e2e` | 12 Playwright tests passed |
+| `npm run build` | Passed; counter CSS 25.78 kB, counter JS 111.18 kB; release `sha256-2ed27c...e32c` |
+
+### Verification
+
+- Two idle tabs acknowledge and both converge on the new pointer.
+- The previous shell cache and all previous asset URLs remain cached after activation.
+- Pointer records the previous release/shell cache.
+- An unresponsive tab (main thread blocked 4 s) defers the first attempt; a retry after it responds succeeds.
+- A closed tab (`tab-bye`) does not defer.
+- Version-1 data with a pending command migrates to version 2 with the command intact; a new command can still be added.
+- Stale-version/connection errors map to `SCHEMA_OUTDATED` with reload guidance.
+
+### Remaining
+
+- F10-08 bandwidth budget measurement is next.
+- F10-09 device connectivity recovery follows.
+- Old release cache garbage collection/retention policy is deferred.
+- Rollback is forward-only; release notes must state the compatible-previous limitation.
+- The Phase 09 real SMS gate remains open under F09-08.
+- F01-06 GitHub Actions execution remains deferred under ADR-014.
+
+### Next AI
+
+Start F10-08. Measure encoded application bodies separately from headers/TLS/initial data for cold first setup, warm start, one intake, one status update, guest refresh, conditional release check, and accepted upgrade. Report initial core assets against 200 KB, unchanged warm assets against zero, and normal text actions against 10 KB; fix or document a specific exception before launch. Record the measurement method and raw sizes in `reports/bandwidth/`.

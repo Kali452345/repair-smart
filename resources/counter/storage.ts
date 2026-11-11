@@ -7,6 +7,7 @@ export type CounterStorageErrorCode =
     | 'SCOPE_REQUIRED'
     | 'SCOPE_MISMATCH'
     | 'SYNC_LEASE_LOST'
+    | 'SCHEMA_OUTDATED'
     | 'FAILED';
 
 export class CounterStorageError extends Error {
@@ -31,8 +32,18 @@ export function toStorageError(error: unknown): CounterStorageError {
             );
         }
 
-        if (error.name === 'InvalidStateError' || error.name === 'VersionError') {
-            return new CounterStorageError('FAILED', 'Device storage could not be opened in its current state.');
+        if (error.name === 'VersionError') {
+            return new CounterStorageError(
+                'SCHEMA_OUTDATED',
+                'This counter tab uses older device storage. Reload the counter to finish updating.',
+            );
+        }
+
+        if (error.name === 'InvalidStateError') {
+            return new CounterStorageError(
+                'SCHEMA_OUTDATED',
+                'Device storage was upgraded by another counter tab. Reload the counter to continue.',
+            );
         }
     }
 
@@ -236,7 +247,7 @@ export interface CounterStorePort {
     deleteDraft(draftId: string): Promise<void>;
 }
 
-const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 2;
 const DATABASE_NAME = 'repair-smart-counter';
 
 const STORES = {
@@ -1216,8 +1227,9 @@ export class CounterStore implements CounterStorePort {
             this.databasePromise = new Promise<IDBDatabase>((resolve, reject) => {
                 const request = this.factory!.open(this.databaseName, DATABASE_VERSION);
 
-                request.onupgradeneeded = () => {
+                request.onupgradeneeded = (event) => {
                     const database = request.result;
+                    const oldVersion = (event as IDBVersionChangeEvent).oldVersion ?? 0;
 
                     if (!database.objectStoreNames.contains(STORES.metadata)) {
                         database.createObjectStore(STORES.metadata, { keyPath: 'key' });
@@ -1231,11 +1243,34 @@ export class CounterStore implements CounterStorePort {
                         if (!database.objectStoreNames.contains(storeName)) {
                             const store = database.createObjectStore(storeName, { keyPath: 'key' });
                             store.createIndex('scopeKey', 'scopeKey', { unique: false });
+                        } else {
+                            const store = request.transaction?.objectStore(storeName);
+
+                            if (store && !store.indexNames.contains('scopeKey')) {
+                                store.createIndex('scopeKey', 'scopeKey', { unique: false });
+                            }
                         }
                     }
 
                     if (!database.objectStoreNames.contains(STORES.cursors)) {
                         database.createObjectStore(STORES.cursors, { keyPath: 'scopeKey' });
+                    }
+
+                    // Version 2: additive indexes only. Existing commands,
+                    // receipts, drafts, summaries, and cursors are never dropped.
+                    if (request.transaction && database.objectStoreNames.contains(STORES.commands)) {
+                        const commands = request.transaction.objectStore(STORES.commands);
+
+                        if (!commands.indexNames.contains('state')) {
+                            commands.createIndex('state', 'state', { unique: false });
+                        }
+                    }
+
+                    if (request.transaction && database.objectStoreNames.contains(STORES.metadata)) {
+                        const metadata = request.transaction.objectStore(STORES.metadata);
+
+                        metadata.put({ key: 'schema_migrated_from', value: oldVersion });
+                        metadata.put({ key: 'schema_version', value: DATABASE_VERSION });
                     }
                 };
 

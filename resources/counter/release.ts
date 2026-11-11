@@ -1,3 +1,5 @@
+import type { UpdateCoordinatorPort } from './tabs';
+
 const RELEASE_URL = '/counter/release.json';
 const ACTIVE_POINTER_URL = '/counter/active-release.json';
 const META_CACHE = 'repair-smart-counter-meta-v1';
@@ -30,6 +32,7 @@ export interface ReleaseDiscoveryOptions {
     prepareForUpdate?: () => Promise<void>;
     resumeAfterUpdateFailure?: () => void;
     reload?: () => void;
+    coordinator?: UpdateCoordinatorPort;
 }
 
 function readState(): StoredReleaseCheck {
@@ -69,6 +72,14 @@ async function activeRelease(): Promise<string | null> {
     } catch {
         return null;
     }
+}
+
+function deferralMessage(result: { busy: string[]; unresponsive: string[] }): string {
+    if (result.busy.length > 0) {
+        return 'Another counter tab is busy with unsaved work. Finish or close it and retry the update.';
+    }
+
+    return 'Another counter tab did not respond. Close or reload it and retry the update.';
 }
 
 /**
@@ -261,6 +272,16 @@ export async function initReleaseDiscovery(
 
                 await options.prepareForUpdate();
 
+                status.textContent = 'Checking other counter tabs…';
+
+                const beforeStaging = options.coordinator
+                    ? await options.coordinator.requestQuiescence()
+                    : { safe: true, busy: [], unresponsive: [] };
+
+                if (! beforeStaging.safe) {
+                    throw new Error(deferralMessage(beforeStaging));
+                }
+
                 const worker = await waitForController();
 
                 if (! worker) {
@@ -276,6 +297,17 @@ export async function initReleaseDiscovery(
                     throw new Error('The update could not be staged.');
                 }
 
+                options.coordinator?.announceStaged(currentRelease);
+                status.textContent = 'Waiting for counter tabs to acknowledge…';
+
+                const beforeActivation = options.coordinator
+                    ? await options.coordinator.requestQuiescence()
+                    : { safe: true, busy: [], unresponsive: [] };
+
+                if (! beforeActivation.safe) {
+                    throw new Error(deferralMessage(beforeActivation));
+                }
+
                 status.textContent = 'Activating update…';
 
                 const activated = await requestWorker(worker, {
@@ -287,18 +319,22 @@ export async function initReleaseDiscovery(
                     throw new Error('The update could not be activated.');
                 }
 
+                options.coordinator?.announceActivated(currentRelease);
+
                 if (options.reload) {
                     options.reload();
                 } else {
                     window.location.reload();
                 }
-            } catch {
+            } catch (error) {
                 updating = false;
                 accept.disabled = false;
                 dismiss.disabled = false;
                 options.resumeAfterUpdateFailure?.();
                 container.hidden = false;
-                status.textContent = 'The update could not be prepared. Your current version is unchanged.';
+                status.textContent = error instanceof Error && error.message.startsWith('Another counter tab')
+                    ? `${error.message} Your current version is unchanged.`
+                    : 'The update could not be prepared. Your current version is unchanged.';
             }
         })();
     };

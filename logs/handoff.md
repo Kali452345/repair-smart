@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F10-01 through F10-06 are complete.** The counter has install metadata, a release descriptor, a scoped static cache, offline readiness/cold reopen, release discovery, and verified update staging/activation. **Next task: F10-07 Multi-tab updates and migrations.**
+**Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F10-01 through F10-07 are complete.** The counter has install metadata, a release descriptor, a scoped static cache, offline readiness/cold reopen, release discovery, verified update staging/activation, and multi-tab coordination/migrations. **Next task: F10-08 Measure the bandwidth budget.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F10-07 in the [phased plan](../docs/phased-implementation-plan.md#f10-07-handle-multi-tab-updates-and-local-migrations).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F10-08 in the [phased plan](../docs/phased-implementation-plan.md#f10-08-measure-the-bandwidth-budget).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol), [ADR-074](../docs/decisions.md#adr-074---shell-level-offline-readiness-and-saved-session-cold-reopen), [ADR-075](../docs/decisions.md#adr-075---conditional-release-discovery-and-one-time-update-prompt), and [ADR-076](../docs/decisions.md#adr-076---pointer-based-update-staging-and-atomic-activation).
-4. Inspect `resources/counter/release.ts`, `sw.js`, `storage.ts`, `sync.ts`, `app.ts`, `offline.ts`, `main.ts`, `resources/views/counter/shell.blade.php`, `tests/e2e/counter-flow.spec.ts`, `tests/js/storage.test.ts`, and the F10-06 report.
+3. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol), [ADR-075](../docs/decisions.md#adr-075---conditional-release-discovery-and-one-time-update-prompt), [ADR-076](../docs/decisions.md#adr-076---pointer-based-update-staging-and-atomic-activation), and [ADR-077](../docs/decisions.md#adr-077---multi-tab-update-acknowledgement-and-forward-only-indexeddb-migrations).
+4. Inspect `scripts/generate-counter-release.mjs`, `public/build/counter-release.json`, `resources/counter/sw.js`, `release.ts`, `tabs.ts`, `storage.ts`, `tests/e2e/counter-flow.spec.ts`, `tests/js/`, `docs/verification-and-release.md`, and `reports/bandwidth/`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `10cf16c` (`Stage and activate counter updates atomically`)
+- HEAD: F10-07 multi-tab/migrations commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F10-06 commit/push.
+- Working tree: expected clean after the F10-07 commit/push.
 
 ## Phase 04 result
 
@@ -79,15 +79,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F10-07 requirements
+## F10-08 requirements
 
-- Coordinate update acknowledgement/activation across open counter tabs.
-- Prevent activation while another tab has unsaved drafts or unsynced work.
-- Broadcast the staged/active release and reload tabs consistently.
-- Add explicit IndexedDB schema migration handling with rollback safety.
-- Prove multiple tabs converge on one active release.
-- Prove a schema change preserves pending commands before/after the update.
-- Record a cleanup/retention policy for old release shell caches and unused assets.
+- Measure encoded application bodies separately from headers, TLS, and initial branch data.
+- Cover cold first setup, warm start, one intake, one status update, guest refresh, conditional release check, and accepted upgrade.
+- Report initial core assets against 200 KB, unchanged warm assets against zero, and normal text actions against 10 KB.
+- Fix or document a specific budget exception before launch.
+- Record the method and raw sizes under `reports/bandwidth/`.
+- Do not represent deferred CI as bandwidth evidence.
 
 ## Deferred CI gate
 
@@ -114,7 +113,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F10-07 multi-tab update acknowledgement/activation, IndexedDB migrations, and old-release cleanup policy.
+- F10-08 bandwidth budget measurement and any specific exception/fix.
 
 ## Broken or risky areas
 
@@ -160,16 +159,16 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added explicit update acceptance, draft/claim pause, verified staging, atomic active-release pointer activation, and old-build retention on failure.
+2026-11-11: added multi-tab idle acknowledgement before staging/activation, activation broadcasts, retained previous release assets, and additive IndexedDB v2 migrations with fail-closed stale tabs.
 
 ## Last test
 
 - `composer test`: 307 tests, 2328 assertions passed.
 - `composer lint`: passed.
 - `npm run typecheck`: passed.
-- `npm run test:unit`: 102 tests passed.
-- `npm run test:e2e` (10) and `npm run build`: passed.
-- F10-06 evidence: `reports/browser/2026-11-11-67f8fa7-update-activation.md`.
+- `npm run test:unit`: 110 tests passed.
+- `npm run test:e2e` (12) and `npm run build`: passed.
+- F10-07 evidence: `reports/browser/2026-11-11-10cf16c-multitab-migrations.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -181,25 +180,27 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add multi-tab update state/acknowledgement and activation broadcasts.
-2. Block activation while another tab has unsaved/unsynced work.
-3. Add explicit IndexedDB schema migration handling with rollback safety.
-4. Prove tabs converge and pending commands survive a schema/update change.
-5. Run the full PHP/front-end/e2e suite and record the Phase 10 gate.
+1. Measure cold/warm setup, intake, status, guest refresh, release check, and update bodies.
+2. Record encoded bytes separately from headers/TLS/data and compare to budgets.
+3. Fix or document any specific budget exception.
+4. Save the report under `reports/bandwidth/` and update the Phase 10 gate.
+5. Run the relevant suites and continue with F10-09.
 
 ## Files most relevant to the next action
 
-- `resources/counter/release.ts`, `sw.js`, `storage.ts`, `sync.ts`, `app.ts`
-- `resources/counter/offline.ts`, `pwa.ts`, `main.ts`, `types.ts`
-- `resources/views/counter/shell.blade.php`
-- `tests/e2e/counter-flow.spec.ts`, `tests/js/storage.test.ts`, `startup.test.ts`
+- `scripts/generate-counter-release.mjs`, `public/build/counter-release.json`
+- `resources/counter/sw.js`, `release.ts`, `tabs.ts`, `storage.ts`
+- `resources/views/counter/shell.blade.php`, `routes/web.php`
+- `tests/e2e/counter-flow.spec.ts`, `tests/js/`
 - `docs/technical-design.md` section 9
-- `docs/decisions.md` ADR-074, ADR-075, ADR-076
-- `reports/browser/2026-11-11-67f8fa7-update-activation.md`
+- `docs/decisions.md` ADR-075, ADR-076, ADR-077
+- `reports/browser/2026-11-11-10cf16c-multitab-migrations.md`
+- `docs/verification-and-release.md`, `docs/testing.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F10-07 multi-tab/migrations commit
 - `10cf16c` F10-06 counter update staging/activation
 - `6fa750e` F10-05 counter release discovery and update prompt
 - `b9dc762` F10-03/F10-04 counter worker cache and offline readiness

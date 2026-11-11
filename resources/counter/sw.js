@@ -180,10 +180,13 @@ async function stageDescriptor(descriptor, activate) {
 
     await storeDescriptor(descriptor);
 
+    const current = await readPointer();
     const pointer = {
         release: descriptor.release,
         shell_cache: shellCacheName(descriptor.release),
         assets: descriptor.assets.map((asset) => asset.url),
+        previous_release: current?.release ?? null,
+        previous_shell_cache: current?.shell_cache ?? null,
     };
 
     if (activate) {
@@ -242,6 +245,8 @@ async function activateUpdate(release) {
         release,
         shell_cache: shellCacheName(release),
         assets: descriptor.assets.map((asset) => asset.url),
+        previous_release: pointer?.release ?? null,
+        previous_shell_cache: pointer?.shell_cache ?? null,
     };
 
     await writePointer(next);

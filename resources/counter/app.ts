@@ -458,6 +458,31 @@ export class CounterController {
         void this.syncNow(false, true);
     }
 
+    public isBusyForUpdate(): { busy: boolean; busyReason: string | null } {
+        // An anonymous tab has no scoped storage, draft, or queued work yet.
+        if (! this.state.scope) {
+            return { busy: false, busyReason: null };
+        }
+
+        if (this.state.syncPaused) {
+            return { busy: true, busyReason: 'an update is already in progress' };
+        }
+
+        if (this.syncInFlight) {
+            return { busy: true, busyReason: 'a sync is in progress' };
+        }
+
+        if (this.draftTimer !== null || this.state.draftStatus === 'saving') {
+            return { busy: true, busyReason: 'a draft is still saving' };
+        }
+
+        if (this.state.storageStatus !== 'ready') {
+            return { busy: true, busyReason: 'device storage is not ready' };
+        }
+
+        return { busy: false, busyReason: null };
+    }
+
     public async syncNow(manual = true, retryWhileOffline = false): Promise<void> {
         const scope = this.state.scope;
         const csrfToken = this.state.csrfToken;

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
     CounterStorageError,
     CounterStore,
+    DATABASE_VERSION,
     leaseState,
     MAX_STORED_SUMMARIES,
     toStorageError,
@@ -116,7 +117,7 @@ describe('counter IndexedDB storage', () => {
         await reopened.openScope(alphaMain);
 
         expect((await reopened.getDraft('intake'))?.payload.customerName).toBe('Persistent Draft');
-        expect(await reopened.getMetadata('schema_version')).toBe(1);
+        expect(await reopened.getMetadata('schema_version')).toBe(DATABASE_VERSION);
 
         await reopened.close();
     });
@@ -391,6 +392,66 @@ describe('counter IndexedDB storage', () => {
         expect(await reopened.getLastScope(7)).toBeNull();
 
         await reopened.close();
+    });
+
+    it('migrates a version 1 database forward without dropping queued commands or drafts', async () => {
+        await createVersionOneDatabase(factory, databaseName);
+
+        const migrated = new CounterStore(factory, databaseName);
+        await migrated.openScope(alphaMain);
+
+        const commands = await migrated.listCommands();
+        const drafts = await migrated.getMetadata('drafts');
+
+        expect(commands).toHaveLength(1);
+        expect(commands[0].opId).toBe('op-old-schema');
+        expect(commands[0].state).toBe('pending');
+        expect(drafts).toBeNull();
+        expect(await migrated.getMetadata('schema_version')).toBe(2);
+        expect(await migrated.getMetadata('schema_migrated_from')).toBe(1);
+
+        await migrated.putCommand({
+            opId: 'op-after-migration',
+            repairId: 'repair-after',
+            type: 'intake',
+            state: 'pending',
+            baseVersion: 0,
+            dependsOn: 'op-old-schema',
+            expectedVersion: null,
+            attempts: 0,
+            nextAttemptAt: null,
+            claimFence: null,
+            error: null,
+            payload: {
+                op_id: 'op-after-migration',
+                type: 'intake',
+                repair_id: 'repair-after',
+                expected_version: null,
+                data: {
+                    customer: { name: 'After Migration', phone: null },
+                    device: { type: 'phone', brand: 'Example', model: 'Demo 2', lock_state: 'unknown' },
+                    complaint: 'No power',
+                    condition_note: null,
+                    sms_opt_in: false,
+                },
+            },
+        });
+
+        expect((await migrated.listCommands()).map((command) => command.opId).sort()).toEqual([
+            'op-after-migration',
+            'op-old-schema',
+        ]);
+
+        await migrated.close();
+    });
+
+    it('maps a version or connection-state error to a reloadable schema error', () => {
+        const version = toStorageError(new DOMException('Newer version exists.', 'VersionError'));
+        const closed = toStorageError(new DOMException('Connection closed.', 'InvalidStateError'));
+
+        expect(version.code).toBe('SCHEMA_OUTDATED');
+        expect(version.message).toContain('Reload');
+        expect(closed.code).toBe('SCHEMA_OUTDATED');
     });
 
     it('applies delta pages idempotently and refuses older projections', async () => {
@@ -744,4 +805,68 @@ function draftFor(customerName: string) {
         conditionNote: '',
         smsOptIn: false,
     };
+}
+
+async function createVersionOneDatabase(factory: IDBFactory, name: string): Promise<void> {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = factory.open(name, 1);
+
+        request.onupgradeneeded = () => {
+            const db = request.result;
+
+            db.createObjectStore('metadata', { keyPath: 'key' });
+            db.createObjectStore('scopes', { keyPath: 'key' });
+
+            for (const storeName of ['summaries', 'drafts', 'commands', 'receipts']) {
+                const store = db.createObjectStore(storeName, { keyPath: 'key' });
+                store.createIndex('scopeKey', 'scopeKey', { unique: false });
+            }
+
+            db.createObjectStore('cursors', { keyPath: 'scopeKey' });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+
+    const scopeKey = '7|shop-alpha|branch-alpha-main';
+
+    await new Promise<void>((resolve, reject) => {
+        const transaction = database.transaction('commands', 'readwrite');
+
+        transaction.objectStore('commands').put({
+            key: `${scopeKey}|op-old-schema`,
+            scopeKey,
+            opId: 'op-old-schema',
+            repairId: 'repair-old',
+            type: 'intake',
+            state: 'pending',
+            baseVersion: 0,
+            dependsOn: null,
+            expectedVersion: null,
+            attempts: 0,
+            nextAttemptAt: null,
+            claimFence: null,
+            error: null,
+            createdAt: new Date().toISOString(),
+            payload: {
+                op_id: 'op-old-schema',
+                type: 'intake',
+                repair_id: 'repair-old',
+                expected_version: null,
+                data: {
+                    customer: { name: 'Old Schema', phone: null },
+                    device: { type: 'phone', brand: 'Example', model: 'Demo 1', lock_state: 'unknown' },
+                    complaint: 'No power',
+                    condition_note: null,
+                    sms_opt_in: false,
+                },
+            },
+        });
+
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+    });
+
+    database.close();
 }

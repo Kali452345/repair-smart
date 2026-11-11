@@ -556,6 +556,156 @@ test('counter keeps the old build when an update asset cannot be downloaded', as
     await expect(page.locator('[data-offline-status]')).toContainText('Offline ready');
 });
 
+test('two counter tabs converge on one activated release', async ({ page, context }) => {
+    const second = await context.newPage();
+
+    await page.goto('/counter');
+    await second.goto('/counter');
+    await page.waitForSelector('#counter-root[data-state="unauthenticated"]');
+    await second.waitForSelector('#counter-root[data-state="unauthenticated"]');
+    await expect(page.locator('[data-offline-status]')).toContainText('Offline ready', { timeout: 20_000 });
+    await expect(second.locator('[data-offline-status]')).toContainText('Offline ready', { timeout: 20_000 });
+    await page.waitForTimeout(300);
+
+    const before = await page.evaluate(async () => {
+        const meta = await caches.open('repair-smart-counter-meta-v1');
+        const pointerResponse = await meta.match('/counter/active-release.json');
+        const pointer = pointerResponse ? await pointerResponse.json() : null;
+        const assets = await caches.open('repair-smart-counter-assets-v1');
+
+        return {
+            pointer,
+            assets: (await assets.keys()).map((request) => new URL(request.url).pathname).sort(),
+            cacheNames: await caches.keys(),
+        };
+    });
+
+    const { descriptor } = successfulUpdateDescriptor();
+
+    await context.route('**/counter/release.json', (route) => route.fulfill({
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ETag: '"multi-tab-update"' },
+        body: JSON.stringify(descriptor),
+    }));
+
+    await triggerReleaseCheck(page);
+    await expect(page.locator('[data-counter-update]')).toBeVisible({ timeout: 20_000 });
+
+    const loadA = page.waitForEvent('load', { timeout: 60_000 });
+    const loadB = second.waitForEvent('load', { timeout: 60_000 });
+
+    await page.click('[data-update-accept]');
+    await loadA;
+    await loadB;
+    await page.waitForSelector('#counter-root[data-state="unauthenticated"]');
+    await second.waitForSelector('#counter-root[data-state="unauthenticated"]');
+
+    for (const tab of [page, second]) {
+        const pointer = await tab.evaluate(async () => {
+            const meta = await caches.open('repair-smart-counter-meta-v1');
+            const response = await meta.match('/counter/active-release.json');
+
+            return response ? response.json() : null;
+        });
+
+        expect(pointer.release).toBe(descriptor.release);
+        expect(pointer.previous_release).toBe(before.pointer.release);
+        expect(pointer.previous_shell_cache).toBe(before.pointer.shell_cache);
+    }
+
+    const retained = await page.evaluate(async ({ shellCache, assets }) => {
+        const names = await caches.keys();
+        const assetCache = await caches.open('repair-smart-counter-assets-v1');
+        const cachedAssets = (await assetCache.keys()).map((request) => new URL(request.url).pathname);
+
+        return {
+            shellRetained: names.includes(shellCache),
+            assetsRetained: assets.every((url) => cachedAssets.includes(url)),
+        };
+    }, { shellCache: before.pointer.shell_cache, assets: before.assets });
+
+    expect(retained.shellRetained).toBe(true);
+    expect(retained.assetsRetained).toBe(true);
+
+    await context.unroute('**/counter/release.json');
+    await second.close();
+});
+
+test('an unresponsive counter tab defers the update until it can acknowledge', async ({ page, context }) => {
+    const second = await context.newPage();
+
+    await page.goto('/counter');
+    await second.goto('/counter');
+    await page.waitForSelector('#counter-root[data-state="unauthenticated"]');
+    await second.waitForSelector('#counter-root[data-state="unauthenticated"]');
+    await expect(page.locator('[data-offline-status]')).toContainText('Offline ready', { timeout: 20_000 });
+    await page.waitForTimeout(300);
+
+    const before = await page.evaluate(async () => {
+        const meta = await caches.open('repair-smart-counter-meta-v1');
+        const response = await meta.match('/counter/active-release.json');
+
+        return response ? response.json() : null;
+    });
+
+    const { descriptor } = successfulUpdateDescriptor();
+
+    await context.route('**/counter/release.json', (route) => route.fulfill({
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ETag: '"busy-tab-update"' },
+        body: JSON.stringify(descriptor),
+    }));
+
+    // Block the second tab's main thread so it cannot acknowledge.
+    const blocked = second.evaluate(() => {
+        const end = Date.now() + 4000;
+
+        while (Date.now() < end) {
+            // Deliberately busy.
+        }
+    });
+
+    await page.waitForTimeout(150);
+    await triggerReleaseCheck(page);
+    await expect(page.locator('[data-counter-update]')).toBeVisible({ timeout: 20_000 });
+    await page.click('[data-update-accept]');
+    await expect(page.locator('[data-update-status]')).toContainText('did not respond', { timeout: 30_000 });
+
+    const deferred = await page.evaluate(async () => {
+        const meta = await caches.open('repair-smart-counter-meta-v1');
+        const response = await meta.match('/counter/active-release.json');
+
+        return response ? response.json() : null;
+    });
+
+    expect(deferred.release).toBe(before.release);
+
+    await blocked;
+
+    const loadA = page.waitForEvent('load', { timeout: 60_000 });
+    const loadB = second.waitForEvent('load', { timeout: 60_000 });
+
+    await page.click('[data-update-accept]');
+    await loadA;
+    await loadB;
+    await page.waitForSelector('#counter-root[data-state="unauthenticated"]', { timeout: 60_000 });
+    await second.waitForSelector('#counter-root[data-state="unauthenticated"]', { timeout: 60_000 });
+
+    for (const tab of [page, second]) {
+        const pointer = await tab.evaluate(async () => {
+            const meta = await caches.open('repair-smart-counter-meta-v1');
+            const response = await meta.match('/counter/active-release.json');
+
+            return response ? response.json() : null;
+        });
+
+        expect(pointer.release).toBe(descriptor.release);
+    }
+
+    await context.unroute('**/counter/release.json');
+    await second.close();
+});
+
 test('counter reopens offline into the remembered branch with a valid lease', async ({ page, context }) => {
     await signIn(page, fixtures.owner);
     await page.goto('/counter');

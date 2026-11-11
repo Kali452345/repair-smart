@@ -3569,3 +3569,59 @@ Saving the draft and pausing claims before staging protects the two things the c
 - The pilot wants a persistent “update ready” state after staging.
 - A new IndexedDB schema requires a migration before activation.
 - Physical device testing shows different update/reload behavior.
+
+
+## ADR-077 - Multi-tab update acknowledgement and forward-only IndexedDB migrations
+
+### Decision
+
+Multi-tab coordination (`resources/counter/tabs.ts`):
+
+- Use a `BroadcastChannel` transport with a `storage`-event fallback.
+- Each tab announces presence and sends `tab-bye` on `pagehide`; closed tabs do not defer updates.
+- Before staging and again before activating, every known tab must positively acknowledge as idle within 1.5 seconds. A busy or unresponsive tab returns a deferral and keeps the active pointer unchanged.
+- Busy means update already in progress, sync in flight, draft still saving, or scoped storage not ready. An anonymous tab without a scope is idle.
+- After activation the page broadcasts the new release; other tabs reload and converge on the same pointer.
+- A staged announcement is informational and does not switch anything.
+
+IndexedDB migration:
+
+- Bump the database to version 2.
+- The upgrade is additive only: backfill `scopeKey` indexes, add a `state` index to `commands`, and write `schema_version`/`schema_migrated_from` metadata. Never drop or rewrite existing stores/records.
+- Set `onversionchange` to close the connection. Old-version opens fail with `VersionError`; `VersionError`/`InvalidStateError` map to `SCHEMA_OUTDATED` with reload guidance, so stale tabs fail closed instead of corrupting data.
+- Future schema changes follow the same pattern and must preserve queued commands.
+
+Retention/rollback:
+
+- The active pointer records `previous_release` and `previous_shell_cache`.
+- Activation retains the previous shell cache and all global verified assets; no automatic deletion occurs.
+- IndexedDB is forward-only. The previous v1 bundle cannot open a version-2 database; it shows `SCHEMA_OUTDATED`. A real rollback needs a v2-compatible bundle or explicit data discard (which loses pending work). Record this limitation in release notes.
+
+### Context
+
+F10-06 made updates all-or-nothing per tab, but a second tab could still have an unsaved draft or sync in flight when the pointer switched, and a stale tab running old code could open a newer IndexedDB without a migration plan. The pilot needs tabs to agree before an update and needs local data to survive the first schema evolution. Rollback safety must be explicit because IndexedDB cannot be downgraded in place.
+
+### Alternatives considered
+
+- Ignore other tabs. A background tab could lose an unsaved draft or write through a stale schema.
+- Reload every tab without acknowledgement. Busy tabs would be interrupted mid-work.
+- Use `localStorage` as the only bus. Storage events are less reliable and do not fire in the sending tab; BroadcastChannel is the primary, with storage fallback.
+- Treat unreachable tabs as closed. A frozen/unresponsive tab could then be interrupted; only an explicit `tab-bye` removes a tab.
+- Require a modal approval in every tab. Too slow for a counter with several tabs; positive idle acknowledgement is enough.
+- Drop and recreate the database on upgrade. It would destroy queued operations.
+- Store migration state only in memory. Reopening would not know the previous schema.
+- Implement automatic rollback. The old bundle cannot read the new schema; a real rollback needs a compatible build or data loss, so it must be a release decision.
+- Garbage-collect old caches immediately. Old tabs/assets may still be referenced; retention is safer until a policy exists.
+
+### Why this was selected
+
+Positive acknowledgement from every known tab is simple, bounded, and prevents the common data-loss cases without a blocking modal. Additive migrations preserve queued work and make the schema version explicit. Fail-closed stale connections prevent the old tab from corrupting or downgrading data. Retaining the previous pointer/caches keeps a v2-compatible rollback possible while avoiding an unsafe automatic one.
+
+### Revisit when
+
+- Pilot devices show a need for a longer acknowledgement timeout or explicit per-tab prompts.
+- The service worker needs to clean old release caches with a documented retention window.
+- IndexedDB needs a destructive migration; require an export/discard decision first.
+- A rollback-capable release process or dual-schema bundle is designed.
+- Background Sync or multi-device coordination is considered.
+- Physical Android/iOS multi-tab behavior is verified.
