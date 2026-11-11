@@ -12,6 +12,7 @@ reports/
   recovery/    Replay, conflict, upgrade, restore, and rollback evidence
   security/    Authorization, privacy, logging, and sensitive-data evidence
   performance/ Data, queue, lock, worker, and asset-budget measurements
+  release/     Regression gate, launch acceptance inventory, and release evidence
   onboarding/  Independent shop provisioning, ownership, branding, and access evidence
   api/         Counter HTTP contract, replay, response-size, and error-code evidence
   tracking/    Public tracking privacy, guest rendering, and staff handoff evidence
@@ -41,5 +42,6 @@ reports/
 - SMS: `reports/sms/YYYY-MM-DD-<short-commit>-<scenario>.md`
 - Security: `reports/security/YYYY-MM-DD-<short-commit>-<scenario>.md`
 - Performance: `reports/performance/YYYY-MM-DD-<short-commit>-<scenario>.md`
+- Release: `reports/release/YYYY-MM-DD-<short-commit>-<scenario>.md`
 
 Use the templates in each subdirectory.

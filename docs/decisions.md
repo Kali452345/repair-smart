@@ -4066,3 +4066,48 @@ The frozen envelope proves the oldest contract shape remains accepted and idempo
 - IndexedDB becomes backward-compatible or a rollback bundle is built.
 - Old release cache cleanup is scheduled.
 - A staging deployment/rollback rehearsal is performed (F12).
+
+
+## ADR-087 - Phase 11 regression gate complete locally with open launch gates
+
+### Decision
+
+Mark the Phase 11 gate complete locally after the full regression:
+
+- 328 PHP tests / 3040 assertions passed.
+- Formatting, strict TypeScript, 112 unit tests, 18 Chrome Playwright flows, the gated bandwidth harness, the WebKit iPhone flow, and the production build passed.
+- The 30-session benchmark and deployment-compatibility checks are recorded.
+- Phase 11 reports cover authorization, privacy/logging, race/rollback, device/data failures, accessibility, performance, and deployment compatibility.
+
+Do not approve launch. The following remain open launch gates:
+
+- Real staging/handset SMS delivery (EXT-004/006/007/008).
+- GitHub Actions execution/inspection (ADR-014; billing).
+- Physical Android/iOS installation, home-screen launch, OS backgrounding, and storage pressure.
+- Staging HTTP load/host sizing, reverse-proxy access-log masking, compression, and immutable asset caching.
+- Old-release cache cleanup, provider/mail retention/DPA, backups/restore, and incident ownership.
+
+Phase 12 may begin with deployment-target selection and documentation, but no staging or production deployment may proceed until the owner supplies the external inputs and the required gates are resolved.
+
+### Context
+
+F11-08 closes the Phase 11 hardening work. The automated suite is comprehensive and green locally, but several required checks are external: real SMS credentials/sender/handset, CI billing, physical devices, production-like hosting, and legal/retention inputs. Marking launch ready from local tests would overstate the evidence. Keeping Phase 11 open would block the non-destructive Phase 12 planning/selections that the owner needs.
+
+### Alternatives considered
+
+- Mark launch ready. Rejected; real SMS, CI, physical devices, and staging checks are unrun.
+- Keep Phase 11 open until every external input arrives. Rejected; deployment-target selection and staging planning can proceed without launching.
+- Hide the open gates in a general risk list. Rejected; they are explicit launch gates with owners/inputs.
+- Run a production deploy to generate evidence. Rejected; no hosting/approval and real SMS is blocked.
+
+### Why this was selected
+
+The local gate is honest and reproducible, while the remaining work is clearly external or staging-specific. Phase 12 can select/document a target and prepare staging without pretending the pilot is launch-ready. The open gates remain visible in the verification record and handoff.
+
+### Revisit when
+
+- EXT-004/006/007/008 are supplied and F09-08 passes.
+- GitHub Actions billing is resolved and both jobs are inspected.
+- Physical devices and staging HTTP/proxy/load checks are available.
+- F12 staging/production rehearsal produces evidence.
+- The owner approves launch.

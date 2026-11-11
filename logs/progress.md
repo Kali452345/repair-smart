@@ -4946,3 +4946,48 @@ Added frozen v1 command replay and additive index-migration checks, and consolid
 ### Next AI
 
 Start F11-08. Run the full PHP, TypeScript, unit, browser, build, formatting, and isolation checks; capture physical-device results and unresolved risks; prove every launch acceptance item has test or manual evidence; keep unrun checks visible as open gates. Record the regression report and the Phase 11 gate.
+
+## 2026-11-11 F11-08 Close the regression gate
+
+### Worked on
+
+Ran the full regression suite, inventoried launch acceptance evidence, and closed the Phase 11 gate locally with explicit open launch gates.
+
+### Changed
+
+- Ran PHP, formatting, TypeScript, unit, browser, bandwidth, WebKit, and production-build checks.
+- Added `reports/release/2026-11-11-a9b06f2-regression-gate.md` and `reports/release/README.md`.
+- Updated the reports layout, current bandwidth snapshot, Phase 11 gate, and testing flow count.
+- Recorded ADR-087: Phase 11 complete locally; launch not approved; open gates listed.
+- Preserved open gates: real SMS (EXT-004/006/007/008), GitHub Actions (ADR-014), physical devices, staging HTTP/load/proxy/cache checks, old-release cleanup, provider/mail retention, backups/restore, incident ownership.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `composer test` | 328 tests, 3040 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 112 tests passed |
+| `npm run test:e2e` | 18 passed, 1 skipped (gated bandwidth harness) |
+| `COUNTER_BANDWIDTH=1 npm run test:e2e -- --grep "bandwidth budget"` | 1 passed; core 32,437 B gzip, warm 0 B |
+| `npm run test:e2e -- --config=playwright.webkit.config.ts` | 1 WebKit iPhone flow passed |
+| `npm run build` | Passed; release `sha256-53c1bbd...` |
+
+### Verification
+
+- All automated suites pass locally.
+- Phase 11 gate is complete locally; no known launch-blocking automated defect.
+- Launch is not approved: real SMS, CI, physical devices, staging/proxy/load, and external policy/backup gates remain open.
+- The regression report names the physical-device limitations and unresolved risks.
+
+### Remaining
+
+- Phase 12 starts at F12-01 deployment target selection.
+- Owner must supply/approve hosting, staging, costs, and provisioning; EXT-003/EXT-004 remain pending.
+- Real SMS, CI, physical device checks, and production launch gates remain open.
+- F01-06 GitHub Actions execution remains deferred under ADR-014.
+
+### Next AI
+
+Start F12-01. Document the hosting requirements and candidate options (PHP, PostgreSQL roles, TLS, workers, scheduler, object storage, backups, restore, retention, cost, owners). Do not provision paid resources without owner approval. Record unavailable capabilities and the recommendation; if the owner has not selected a target, mark F12-01 blocked with the exact inputs needed.

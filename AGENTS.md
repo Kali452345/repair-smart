@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 closed the PWA shell through foreground/mobile recovery; physical Android/iOS install and the real SMS handset remain launch checks. Phase 11 has started: F11-01 authorization/invitation binding, F11-02 privacy/logging, F11-03 race/transaction failures, F11-04 device/data failure paths, F11-05 accessibility/small screens, F11-06 performance, and F11-07 deployment compatibility are complete. Phase 11 continues at F11-08 regression gate. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 closed the PWA shell through foreground/mobile recovery; physical Android/iOS install and the real SMS handset remain launch checks. Phase 11 closed authorization, privacy/logging, race/rollback, device/data failures, accessibility, performance, deployment compatibility, and the full regression gate locally. Phase 12 starts at F12-01 deployment target selection, pending owner hosting/cost approval and EXT-003/EXT-004. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -393,14 +393,15 @@ Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are comple
 - F11-05 added accessibility/zoom smoke coverage, fixed muted-text contrast to AA, and verified 44 px targets, keyboard/focus order, roles/names, and 200% zoom at 360 px. Evidence is in [reports/browser/2026-11-11-5f4a77d-accessibility.md](reports/browser/2026-11-11-5f4a77d-accessibility.md).
 - F11-06 added the 30-session benchmark, switched bootstrap to a shared branch lock, added the lookup index, and measured bootstrap p95 down from ~1.2 s to ~0.74 s. Evidence is in [reports/performance/2026-11-11-6366bbe-data-queue.md](reports/performance/2026-11-11-6366bbe-data-queue.md).
 - F11-07 added frozen v1 command replay, verified the additive lookup-index migration with a seeded repair, and consolidated update/worker/asset compatibility evidence. IndexedDB remains forward-only; a rollback needs a v2-compatible bundle or data discard. Evidence is in [reports/recovery/2026-11-11-bdce71b-deployment-compatibility.md](reports/recovery/2026-11-11-bdce71b-deployment-compatibility.md).
+- F11-08 ran the full regression (328 PHP tests / 3040 assertions, 112 unit, 18 Chrome E2E, bandwidth, WebKit, build) and closed the Phase 11 gate locally. Launch is not approved; real SMS, CI, physical devices, staging/proxy/load, backups, and policy gates remain open. Evidence is in [reports/release/2026-11-11-a9b06f2-regression-gate.md](reports/release/2026-11-11-a9b06f2-regression-gate.md).
 
 ### In Progress
 
-- F11-08: close the regression gate with the full PHP/TypeScript/unit/browser/build/formatting/isolation run and the unresolved-risk record.
+- F12-01: document deployment-target requirements/candidates and obtain owner approval; EXT-003/EXT-004 remain pending.
 
 ### Not Yet Implemented
 
-- Physical Android/iOS install/home-screen checks, old-release cache cleanup, real handset SMS evidence, and production launch gates.
+- Staging/production provisioning, physical Android/iOS install/home-screen checks, old-release cache cleanup, real handset SMS evidence, CI execution, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F11-01 through F11-07 are complete.** Authorization, privacy/logging, race/rollback, device/data failure, accessibility, performance, and deployment compatibility are verified. **Next task: F11-08 Close the regression gate.**
+**Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. Phase 11 is complete locally; launch is not approved.** **Next task: F12-01 Select and record the deployment target (owner hosting/cost input pending).**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F11-08 in the [phased plan](../docs/phased-implementation-plan.md#f11-08-close-the-regression-gate).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F12-01 in the [phased plan](../docs/phased-implementation-plan.md#f12-01-select-and-record-the-deployment-target).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Launch acceptance checks](../docs/testing.md), [Verification and release ownership](../docs/verification-and-release.md), [External inputs](../docs/external-inputs.md), and the Phase 11 gate in [Verification and release](../docs/verification-and-release.md#phase-11-gate-in-progress).
-4. Inspect the latest reports under `reports/`, `logs/errors.md`, `logs/progress.md`, `logs/handoff.md`, the package/composer scripts, `.github/workflows/ci.yml`, and the current git status.
+3. Read [Production and recovery gates](../docs/technical-design.md#11-production-and-recovery-gates), [Launch boundaries](../docs/launch-boundaries.md), [External inputs](../docs/external-inputs.md), and the Phase 11 gate in [Verification and release](../docs/verification-and-release.md#phase-11-gate).
+4. Inspect `docs/local-development.md`, `docs/verification-and-release.md`, `docs/security.md`, `.env.example`, `composer.json`, `package.json`, `scripts/`, `database/setup/`, and the regression report at `reports/release/2026-11-11-a9b06f2-regression-gate.md`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `3c838ce` (`Verify deployment compatibility and replay`)
+- HEAD: F11-08 regression gate commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F11-07 commit/push.
+- Working tree: expected clean after the F11-08 commit/push.
 
 ## Phase 04 result
 
@@ -79,14 +79,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F11-08 requirements
+## F12-01 requirements
 
-- Run PHP, TypeScript, unit, browser, build, formatting, and isolation checks.
-- Capture physical-device results and unresolved risks.
-- Prove every launch acceptance item has test or manual evidence.
-- Keep unrun checks visible as open gates.
-- Confirm launch-blocking defects are resolved and the evidence is reproducible.
-- Record the regression report and the Phase 11 gate.
+- Choose hosting with supported PHP, PostgreSQL roles, TLS, persistent workers, scheduler, object storage, and backups.
+- Document expected operating cost, retention, restore method, and owners.
+- Require owner approval before paid provisioning.
+- Prove the setup supports the required database permissions, persistent workers, and restoration.
+- Record unavailable capabilities before deploying.
+- If the owner has not selected a target, mark the task blocked with the exact inputs needed (EXT-003/EXT-004 and cost approval).
 
 ## Deferred CI gate
 
@@ -113,7 +113,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F11-08 full regression gate, evidence inventory, physical-device/unresolved-risk record, and Phase 11 gate.
+- F12-01 deployment-target requirements/candidates, owner approval, and capability/restore record.
 
 ## Broken or risky areas
 
@@ -159,7 +159,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added frozen v1 command replay, verified the additive index migration with a seeded repair, and recorded deployment compatibility.
+2026-11-11: ran the full regression, recorded the Phase 11 gate and launch inventory, and closed Phase 11 locally with launch gates open.
 
 ## Last test
 
@@ -168,8 +168,10 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `npm run typecheck`: passed.
 - `npm run test:unit`: 112 tests passed.
 - `npm run test:e2e`: 18 passed, 1 skipped (gated bandwidth harness).
-- `php artisan test --filter=DeploymentCompatibilityTest`: 2 tests, 11 assertions passed.
-- F11-07 evidence: `reports/recovery/2026-11-11-bdce71b-deployment-compatibility.md`.
+- `COUNTER_BANDWIDTH=1 npm run test:e2e -- --grep "bandwidth budget"`: 1 passed.
+- `npm run test:e2e -- --config=playwright.webkit.config.ts`: 1 passed.
+- `npm run build`: passed.
+- F11-08 evidence: `reports/release/2026-11-11-a9b06f2-regression-gate.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -182,24 +184,24 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Run the full PHP, TypeScript, unit, browser, build, formatting, and isolation checks.
-2. Inventory launch acceptance evidence and unresolved risks.
-3. Capture physical-device checks or record the exact limitation.
-4. Record the regression report and close or open the Phase 11 gate honestly.
-5. Continue to Phase 12 only from a documented state.
+1. Document hosting requirements and candidate options with costs/owners.
+2. Confirm supported PHP/PostgreSQL roles, TLS, workers, scheduler, object storage, and backups.
+3. Obtain owner approval before paid provisioning; do not deploy.
+4. Record unavailable capabilities and the restore method.
+5. If inputs are missing, mark F12-01 blocked with the exact owner decisions.
 
 ## Files most relevant to the next action
 
-- `reports/browser/`, `reports/bandwidth/`, `reports/recovery/`, `reports/security/`, `reports/performance/`
+- `docs/technical-design.md` section 11, `docs/launch-boundaries.md`, `docs/external-inputs.md`
+- `docs/local-development.md`, `docs/security.md`, `docs/verification-and-release.md`
+- `.env.example`, `composer.json`, `package.json`, `scripts/`, `database/setup/`
+- `docs/decisions.md` ADR-014, ADR-087
+- `reports/release/2026-11-11-a9b06f2-regression-gate.md`
 - `logs/errors.md`, `logs/progress.md`, `logs/handoff.md`
-- `docs/testing.md`, `docs/verification-and-release.md`, `docs/external-inputs.md`
-- `.github/workflows/ci.yml`, `composer.json`, `package.json`
-- `docs/decisions.md` ADR-014, ADR-086
-- `reports/recovery/2026-11-11-bdce71b-deployment-compatibility.md`
-- `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F11-08 regression gate commit
 - `3c838ce` F11-07 deployment compatibility
 - `e2ed746` F11-06 performance benchmark and tuning
 - `e1e20e3` F11-04/F11-05 storage recovery and accessibility

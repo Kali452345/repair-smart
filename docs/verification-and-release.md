@@ -339,7 +339,7 @@ Phase 09 automated implementation is complete locally, but the Phase 09 gate is 
 
 The Phase 10 gate is complete locally. Physical Android/iOS installation, OS backgrounding, the real handset SMS check, and CI execution remain launch gates. Staging must also verify HTTP compression and immutable `/build/assets/*` caching.
 
-## Phase 11 gate (in progress)
+## Phase 11 gate
 
 | Gate item | Status | Evidence |
 |---|---|---|
@@ -350,10 +350,18 @@ The Phase 10 gate is complete locally. Physical Android/iOS installation, OS bac
 | Accessibility/small screens | Complete | F11-05; [accessibility evidence](../reports/browser/2026-11-11-5f4a77d-accessibility.md), ADR-084 |
 | Data/queue performance | Complete | F11-06; [performance evidence](../reports/performance/2026-11-11-6366bbe-data-queue.md), ADR-085 |
 | Deployment compatibility | Complete | F11-07; [compatibility evidence](../reports/recovery/2026-11-11-bdce71b-deployment-compatibility.md), ADR-086 |
-| Regression gate | Open | F11-08 |
+| Regression gate | Complete locally | F11-08; [regression evidence](../reports/release/2026-11-11-a9b06f2-regression-gate.md), ADR-087 |
 | Physical device/real SMS/CI | Open launch gates | F10-09/F09-08/ADR-014 |
 
-F11-01 through F11-07 are complete: authorization, privacy/logging, race/rollback, device/data failures, accessibility, performance, and deployment compatibility are recorded. F11-08 (the regression gate) and the launch gates remain open.
+The Phase 11 gate is **complete locally**. No launch-blocking defect is known in the automated coverage. The launch gates remain open and must not be described as green:
+
+- Real staging/handset SMS delivery (EXT-004/006/007/008).
+- GitHub Actions execution/inspection (ADR-014).
+- Physical Android/iOS install, home-screen launch, OS backgrounding, and storage pressure.
+- Staging HTTP load/host sizing, reverse-proxy access-log masking, compression, and immutable asset caching.
+- Old-release cache cleanup, provider/mail retention/DPA, backups/restore, and incident ownership.
+
+Phase 12 may begin with deployment-target selection, but no staging/production deployment may proceed until the required external inputs and gates are resolved.
 
 ## Review cadence
 
