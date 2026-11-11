@@ -282,9 +282,25 @@ The Phase 00 gate is closed. Phase 01 is complete: F01-07 passed from a clean wo
 | Full local suite | Complete | 237 PHP tests / 1850 assertions; 29 Vitest tests; 3 Playwright tests |
 | Deferred CI | Open launch gate | [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) |
 
-The Phase 00 gate is closed. Phase 01 is complete: F01-07 passed from a clean worktree, and F01-06 CI is deferred at owner request because of the GitHub Actions billing issue. [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) requires the workflow to run and both jobs to be inspected before staging or launch. Phase 02 through Phase 07 local gates are complete; CI and the staging/browser walkthrough remain launch gates. Staging and launch external inputs remain pending and are tracked.
+## Phase 08 gate
 
-Phase 07 closes the online counter interface before local persistence. Phase 08 starts at F08-01 versioned IndexedDB storage.
+| Gate item | Status | Evidence |
+|---|---|---|
+| Versioned IndexedDB storage | Complete | F08-01; `storage.test.ts`, ADR-055 |
+| Bootstrap persistence and lease | Complete | F08-02; `storage.test.ts`, `startup.test.ts`, ADR-056 |
+| Atomic offline intake | Complete | F08-03; `storage.test.ts`, `startup.test.ts`, E2E offline intake, ADR-057 |
+| Durable status command dependencies | Complete | F08-04; `commands.test.ts`, `startup.test.ts`, ADR-058 |
+| Single-writer sync runner | Complete | F08-05; `sync.test.ts`, ADR-059 |
+| Receipt and delta reconciliation | Complete | F08-06; `storage.test.ts`, `sync.test.ts`, ADR-060 |
+| Conflict and rejection resolution | Complete | F08-07; `storage.test.ts`, `startup.test.ts`, ADR-061 |
+| Auth/identity/revocation recovery | Complete | F08-08; `storage.test.ts`, `sync.test.ts`, `startup.test.ts`, ADR-062 |
+| Offline state-transition verification | Complete | F08-09; [evidence](../reports/counter/2026-11-11-9b2034f-offline-state-gate.md); ADR-063 |
+| Full local suite | Complete | 237 PHP tests / 1850 assertions; 78 Vitest tests; 4 Playwright tests |
+| Deferred CI | Open launch gate | [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) |
+
+The Phase 00 gate is closed. Phase 01 is complete: F01-07 passed from a clean worktree, and F01-06 CI is deferred at owner request because of the GitHub Actions billing issue. [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) requires the workflow to run and both jobs to be inspected before staging or launch. Phase 02 through Phase 08 local gates are complete; CI and the staging/browser walkthrough remain launch gates. Staging and launch external inputs remain pending and are tracked.
+
+Phase 07 closed the online counter interface before local persistence. Phase 08 closed the offline data and sync boundary; full offline navigation, service-worker caching, and installability remain Phase 10. Phase 09 starts at F09-01 SMS outbox schema.
 
 ## Review cadence
 

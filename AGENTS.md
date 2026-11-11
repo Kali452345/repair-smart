@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 07 are complete. F08-01 through F08-08 are complete: versioned IndexedDB storage, offline intake, durable dependent commands, single-writer sync, reconciliation, conflict resolution, and auth/identity/revocation recovery. Phase 08 continues at F08-09 offline state-transition verification and the Phase 08 gate. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 08 are complete. Phase 08 delivered versioned IndexedDB storage, bootstrap/lease persistence, offline intake, durable dependent commands, single-writer foreground sync, receipt/delta reconciliation, conflict resolution, and auth/identity/revocation recovery; the Phase 08 gate is complete locally. Phase 09 starts at F09-01 SMS outbox schema. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -367,14 +367,15 @@ Phase 00 through Phase 07 are complete. F08-01 through F08-08 are complete: vers
 - Accepted commands commit receipts/state/summaries atomically; delta pages advance summaries and the cursor together with version protection, idempotent replay, and RESET_REQUIRED recovery that retains pending work.
 - Conflicts/rejections persist with typed errors and appear in a queue Needs attention section; staff can use server state, retry from current detail, or correct a rejected intake with a new operation while preserving attempts.
 - Auth loss pauses sync with a same-user sign-in path; identity switches clear synchronized records while retaining scoped pending work; discard requires confirmation; revoked writes become rejected issues.
+- The Phase 08 gate covers pending/sending/synced/auth-paused/invalid/conflict states, unavailable/lost/replayed/retained/quota/reset/revocation paths, and foreground-only startup/online/focus/manual sync. Full offline navigation/installability remains Phase 10.
 
 ### In Progress
 
-- F08-09: offline state-transition verification, interrupted/lost-response replay, quota/Background Sync behavior, queue response measurement, and the Phase 08 gate.
+- F09-01: tenant-scoped SMS delivery records, due-work index, unique repair/event key, state/lease fields, protected recipient/payload storage, and transactional outbox proof.
 
 ### Not Yet Implemented
 
-- SMS delivery, PWA installability, and production launch gates.
+- SMS provider delivery, PWA installability, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

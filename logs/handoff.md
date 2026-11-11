@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 07 are complete. F08-01 through F08-08 are complete.** The counter has versioned IndexedDB storage, offline intake, durable dependent commands, single-writer sync, reconciliation, conflict resolution, and auth/identity recovery. **Next task: F08-09 Verify offline state transitions and close the Phase 08 gate.**
+**Phase 00 through Phase 08 are complete.** Offline storage, leases, intake, dependent commands, foreground sync, reconciliation, conflict resolution, and auth/identity recovery are verified; the Phase 08 gate is complete locally. **Next task: F09-01 Add the SMS outbox and due-work schema.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F08-09 in the [phased plan](../docs/phased-implementation-plan.md#f08-09-verify-offline-state-transitions).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F09-01 in the [phased plan](../docs/phased-implementation-plan.md#f09-01-add-outbox-and-due-work-schema).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-061](../docs/decisions.md#adr-061---explicit-conflict-and-rejection-resolution), and [ADR-062](../docs/decisions.md#adr-062---auth-pause-identity-switching-and-explicit-pending-work-discard).
-4. Inspect `resources/counter/storage.ts`, `sync.ts`, `commands.ts`, `app.ts`, `views/queue.ts`, `tests/js/*`, `tests/e2e/counter-flow.spec.ts`, and `docs/verification-and-release.md`.
+3. Read [SMS outbox and delivery](../docs/technical-design.md#10-sms-outbox-and-delivery), [Repair workflow and tracking](../docs/technical-design.md#6-repair-workflow-and-tracking), and the Phase 08 gate in [Verification and release ownership](../docs/verification-and-release.md#phase-08-gate).
+4. Inspect `app/Repairs/ChangeRepairStatus.php`, `CreateRepair.php`, `RepairStatusEvent.php`, `tests/Feature/RepairStatusTransitionTest.php`, `database/setup/runtime-grants.sql`, and `docs/external-inputs.md`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `9b2034f` (`Handle counter auth pause and identity recovery`)
+- HEAD: F08-09 offline gate commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F08-08 commit/push.
+- Working tree: expected clean after the F08-09 commit/push.
 
 ## Phase 04 result
 
@@ -79,14 +79,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F08-09 requirements
+## F09-01 requirements
 
-- Simulate API unavailable, interrupted responses, repeated replay, storage quota, and refresh with retained data.
-- Measure queue response.
-- Verify behavior when Background Sync is unavailable.
-- Prove tests cover pending, sending, synced, auth-paused, invalid, and conflict states.
-- Record the Phase 08 gate in `docs/verification-and-release.md` and a report.
-- Leave full offline navigation/installability to Phase 10.
+- Add tenant-scoped SMS delivery records with a minimal due-work index.
+- Add a unique repair/event key, state fields, and lease/attempt timestamps.
+- Restrict due-work discovery to an internal dispatch path.
+- Protect recipient and payload storage; keep delivery details scoped.
+- Prove another shop's delivery details are unreadable by the runtime role.
+- Prove duplicate repair/event keys fail and due work rolls back with the repair event/outbox transaction.
 
 ## Deferred CI gate
 
@@ -113,7 +113,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F08-09 offline state-transition verification, response measurement, Background Sync fallback, and the Phase 08 gate.
+- F09-01 tenant-scoped SMS delivery records, due-work index, unique event key, state/lease fields, protected recipient/payload storage, and transactional rollback proof.
 
 ## Broken or risky areas
 
@@ -159,14 +159,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added auth pause, identity-switch cleanup with scoped pending retention, explicit discard confirmation, and revoked-write rejection.
+2026-11-11: closed the Phase 08 gate with offline state-transition, foreground-sync, replay/quota/retention, and queue-size/timing verification.
 
 ## Last test
 
 - `composer test`: 237 tests, 1850 assertions passed.
 - `composer lint`: passed.
-- `npm run typecheck`, `test:unit` (76), `test:e2e` (4), and `build`: passed.
-- F08-08 auth evidence: `reports/counter/2026-11-11-6209aa3-auth-recovery.md`.
+- `npm run typecheck`, `test:unit` (78), `test:e2e` (4), and `build`: passed.
+- F08-09 gate evidence: `reports/counter/2026-11-11-9b2034f-offline-state-gate.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -177,21 +177,22 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Exercise pending, sending, synced, auth-paused, invalid, and conflict states.
-2. Simulate unavailable API, interrupted/lost responses, repeated replay, refresh retention, quota, and no Background Sync.
-3. Measure queue response and record the Phase 08 gate.
-4. Run the full PHP/front-end/e2e suite and update handoff.
-5. Start Phase 09 SMS outbox next.
+1. Read the SMS outbox design and add scoped delivery records/due-work index.
+2. Add unique repair/event keys, state/lease fields, and protected recipient/payload storage.
+3. Restrict due-work discovery to internal dispatch and prove cross-shop isolation.
+4. Prove duplicate keys and due-work rollback in the repair/outbox transaction.
+5. Run the full PHP/front-end/e2e suite and continue with F09-02.
 
 ## Files most relevant to the next action
 
-- `resources/counter/storage.ts`, `sync.ts`, `commands.ts`, `app.ts`, `views/queue.ts`
-- `tests/js/storage.test.ts`, `sync.test.ts`, `startup.test.ts`, `commands.test.ts`
-- `tests/e2e/counter-flow.spec.ts`
-- `docs/technical-design.md` section 8
-- `docs/decisions.md` ADR-061, ADR-062
-- `reports/counter/2026-11-11-6209aa3-auth-recovery.md`
-- `docs/verification-and-release.md`
+- `docs/technical-design.md` section 10
+- `app/Repairs/CreateRepair.php`, `ChangeRepairStatus.php`, `RepairStatusEvent.php`
+- `database/migrations/`
+- `database/setup/runtime-grants.sql`
+- `tests/Feature/RepairStatusTransitionTest.php`, `RepairAtomicityTest.php`
+- `docs/external-inputs.md`
+- `docs/decisions.md` ADR-032, ADR-038, ADR-041, ADR-063
+- `reports/counter/2026-11-11-9b2034f-offline-state-gate.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints

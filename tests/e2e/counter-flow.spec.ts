@@ -202,6 +202,10 @@ test('offline intake survives a reload and syncs when reconnected', async ({ pag
     await expect(page.locator('[data-counter-transition]')).toHaveCount(0);
 
     await page.context().setOffline(false);
+
+    await expect(page.locator('#counter-root')).not.toContainText('Pending sync', { timeout: 20_000 });
+    await expect(page.locator('#counter-root')).not.toContainText(/LOCAL-[A-F0-9]{6}/);
+
     await page.reload();
     await waitForCounter(page);
 

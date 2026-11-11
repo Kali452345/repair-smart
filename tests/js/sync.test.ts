@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CounterApiError, type CounterApiPort } from '../../resources/counter/api';
 import { SyncRunner } from '../../resources/counter/sync';
 import type {
@@ -329,6 +329,34 @@ describe('single-writer sync runner', () => {
         });
         expect(store.claimed).toBe(1);
         expect(store.released).toBe(1);
+    });
+
+    it('marks a command sending while the request is in flight', async () => {
+        const store = new SyncStore();
+        const api = new SyncApi();
+        store.commands = [command({ opId: 'op-sending' })];
+        let resolveReceipt: (receipt: CommandReceipt) => void = () => {};
+        api.impl = async (payload) => new Promise<CommandReceipt>((resolve) => {
+            resolveReceipt = resolve;
+            void payload;
+        });
+
+        const running = runner(store, api).run();
+
+        await vi.waitFor(() => expect(store.commands[0].state).toBe('syncing'));
+
+        resolveReceipt({
+            op_id: 'op-sending',
+            repair_id: 'repair-1',
+            version: 2,
+            reference: 'RS-000010',
+            accepted_at: '2026-11-11T00:00:00+00:00',
+        });
+
+        const result = await running;
+
+        expect(result.accepted).toBe(1);
+        expect(store.commands[0].state).toBe('accepted');
     });
 
     it('refuses to run when another tab holds the lease', async () => {

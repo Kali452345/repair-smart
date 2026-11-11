@@ -194,6 +194,8 @@ F08-07 persists conflict/rejection error details on commands and surfaces them i
 
 F08-08 pauses sync on `401`/`419`, keeps the queue visible with a same-user sign-in path, and resumes pending work after reauthentication. `prepareIdentity()` clears synchronized summaries/cursors/receipts/accepted commands when a different user signs in while retaining scoped drafts/pending/conflict work. A confirmed discard action clears local pending work; `403`/`404` writes become rejected issues instead of retry loops.
 
+F08-09 closes Phase 08 with a state-transition matrix covering pending, sending, synced, auth-paused, invalid, and conflict states plus unavailable API, lost/interrupted responses, replay, quota, retained refresh data, identity switching, reset, and revoked writes. Sync is foreground-only (startup, online, focus, manual) and does not depend on Background Sync; full offline navigation/installability remains Phase 10. Evidence: `reports/counter/2026-11-11-9b2034f-offline-state-gate.md`.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

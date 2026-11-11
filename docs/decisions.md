@@ -2782,3 +2782,52 @@ Same-user reauthentication resumes legitimate work without special case logic, w
 - The pilot needs admin-assisted recovery of another user's locked pending work.
 - Identity cleanup needs a retention/expiry policy.
 - The server adds a session-refresh endpoint or step-up auth.
+
+
+## ADR-063 - Foreground sync triggers and the Phase 08 offline gate
+
+### Decision
+
+Do not depend on the Background Sync API for the pilot:
+
+- Sync runs on authorized bootstrap, browser `online`, window `focus`, and an explicit `Sync now` action.
+- The online trigger may retry even when the UI still marks the scope offline; successful acceptance clears the offline flag and refreshes the queue.
+- An open/foregrounded counter is required for automatic sync. Full offline navigation/installability and service-worker release coordination remain Phase 10.
+
+Close the Phase 08 gate with state and failure coverage:
+
+- Pending: offline intake/status and optimistic rows.
+- Sending: SyncRunner writes `syncing` before the request and verifies the lease.
+- Synced: atomic receipt/command/summary completion.
+- Auth-paused: queue retained, writes disabled, same-user sign-in path.
+- Invalid/rejected: form stays available or a typed issue is shown.
+- Conflict: local intent + server version/status with explicit resolution.
+- API unavailable, lost/interrupted responses, repeated replay, quota, retained-refresh data, identity switch, reset, and revoked writes.
+
+Record the bootstrap queue payload (1,555 bytes in the contract fixture) and local browser timings in the F08-09 report. Keep full offline navigation/installability in Phase 10.
+
+### Context
+
+Phase 08 is complete when the offline queue is safe and recoverable, not when the app can launch without a network. The pilot uses a foreground counter in a managed browser profile. Background Sync support varies, requires a service worker, and is part of the Phase 10 PWA/cache work. Foreground triggers are sufficient to drain queued work when the counter is open, and the manual action covers environments where events do not fire.
+
+### Alternatives considered
+
+- Require Background Sync. Browser support and service-worker coordination are not ready; the pilot needs a foreground path.
+- Sync only on a timer. Timers are throttled in background tabs and can waste battery.
+- Sync only on manual action. Reconnect recovery should be automatic when the counter is open.
+- Sync on every keystroke/focus event without guards. The controller guards `syncInFlight`, storage/lease readiness, and offline focus attempts.
+- Treat the bootstrap payload as the queue response and ignore its size. It is the bounded working set the queue renders; measure and retain the F05 budget.
+- Wait for Phase 10 to verify states. The offline data path must pass before SMS and PWA work begin.
+
+### Why this was selected
+
+Foreground triggers cover the real pilot workflow with less platform dependency and no premature service-worker complexity. The state matrix proves the durable queue can pause, resume, reject, conflict, and reset safely. Measuring the bootstrap payload/time keeps the offline UI bounded on mobile connections.
+
+### Revisit when
+
+- Phase 10 adds the service worker, cache coordination, and installability; Background Sync can be evaluated then.
+- The pilot requires closed-tab sync.
+- Queue latency or payload size grows.
+- Auth/session refresh provides a smoother reauthentication path.
+- A true multi-tab stress test or crash-injection harness is added.
+- CI can run the E2E suite and enforce the timing budgets.

@@ -3669,3 +3669,48 @@ Added auth pause, identity-switch cleanup of synchronized data, scoped retention
 ### Next AI
 
 Start F08-09. Simulate API unavailable, interrupted responses, repeated replay, storage quota, refresh with retained data, and Background Sync unavailable. Verify pending, sending, synced, auth-paused, invalid, and conflict states; measure queue response; record the Phase 08 gate in `docs/verification-and-release.md` and a report. Keep full offline navigation/installability for Phase 10.
+
+## 2026-11-11 F08-09 Verify offline state transitions
+
+### Worked on
+
+Verified the offline state matrix and foreground sync behavior, measured the bounded queue payload/timing, and closed the Phase 08 gate.
+
+### Changed
+
+- Added a sending-state SyncRunner test (deferred API response).
+- Added a foreground online/focus trigger test; the online trigger can retry while the UI still marks the scope offline.
+- Successful sync clears the offline flag and refreshes the queue.
+- Updated the offline E2E to verify automatic online-trigger sync before reload, then retained accepted state after reload.
+- Added the Phase 08 gate to `docs/verification-and-release.md`.
+- Added `reports/counter/2026-11-11-9b2034f-offline-state-gate.md`.
+- Recorded ADR-063 and updated architecture, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 78 tests passed |
+| `npm run test:e2e` | 4 Playwright tests passed |
+| `composer test` | 237 tests, 1850 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; counter JS 94.54 kB, counter CSS 24.46 kB |
+
+### Verification
+
+- State coverage: pending, sending, synced, auth-paused, invalid, conflict.
+- API unavailable, lost response, repeated replay, quota, retained refresh data, identity switch, reset, and revoked writes are covered.
+- Bootstrap queue payload is 1,555 bytes in the API fixture; local queue renders the bounded set.
+- Foreground startup/online/focus/manual triggers work; no Background Sync dependency.
+- Offline intake syncs on the online event, then survives reload as accepted.
+- Phase 08 gate is complete locally; full offline navigation/installability remains Phase 10.
+
+### Remaining
+
+- Phase 09 starts at F09-01 SMS outbox schema.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F09-01. Read the SMS design, add scoped delivery records with a minimal due-work index, unique repair/event key, state fields, lease timestamps, and protected recipient/payload storage. Restrict work discovery to an internal dispatch path and prove another shop's delivery details are unreadable, duplicate repair/event keys fail, and due work rolls back with the repair event/outbox transaction.

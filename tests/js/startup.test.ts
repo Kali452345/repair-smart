@@ -1673,6 +1673,24 @@ describe('counter startup', () => {
         expect(store.offlineCommands).toHaveLength(0);
     });
 
+    it('uses foreground online/focus triggers when Background Sync is unavailable', async () => {
+        const factory = vi.fn(noopSyncFactory);
+        const { controller } = makeController(new FakeApi(), new FakeStore(), factory);
+
+        await controller.start();
+        await vi.waitFor(() => expect(factory).toHaveBeenCalled());
+        await controller.syncNow(true);
+
+        factory.mockClear();
+        window.dispatchEvent(new Event('online'));
+        await vi.waitFor(() => expect(factory).toHaveBeenCalledTimes(1));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+
+        factory.mockClear();
+        window.dispatchEvent(new Event('focus'));
+        await vi.waitFor(() => expect(factory).toHaveBeenCalledTimes(1));
+    });
+
     it('runs the sync factory on startup and manual sync', async () => {
         const factory = vi.fn(noopSyncFactory);
         const { controller } = makeController(new FakeApi(), new FakeStore(), factory);

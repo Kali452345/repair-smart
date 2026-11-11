@@ -16,7 +16,8 @@ export class CounterController {
     private draftTimer: ReturnType<typeof setTimeout> | null = null;
     private syncInFlight = false;
     private syncListenersAttached = false;
-    private readonly boundSync = (): void => { void this.syncNow(false); };
+    private readonly boundOnlineSync = (): void => { void this.syncNow(false, true); };
+    private readonly boundFocusSync = (): void => { void this.syncNow(false); };
 
     public constructor(
         private readonly root: HTMLElement,
@@ -386,7 +387,7 @@ export class CounterController {
         this.toggleIntakeModes();
     }
 
-    public async syncNow(manual = true): Promise<void> {
+    public async syncNow(manual = true, retryWhileOffline = false): Promise<void> {
         const scope = this.state.scope;
         const csrfToken = this.state.csrfToken;
         const userId = this.state.user?.id;
@@ -399,7 +400,7 @@ export class CounterController {
             return;
         }
 
-        if (this.state.offline && !manual) {
+        if (this.state.offline && !manual && !retryWhileOffline) {
             return;
         }
 
@@ -430,6 +431,7 @@ export class CounterController {
             }
 
             if (result.accepted > 0) {
+                this.state = { ...this.state, offline: false, lease: 'valid' };
                 await this.refreshBootstrap(scope);
 
                 if (this.state.screen === 'detail' && this.state.detail) {
@@ -523,8 +525,8 @@ export class CounterController {
         }
 
         this.syncListenersAttached = true;
-        window.addEventListener('online', this.boundSync);
-        window.addEventListener('focus', this.boundSync);
+        window.addEventListener('online', this.boundOnlineSync);
+        window.addEventListener('focus', this.boundFocusSync);
     }
 
     private detachSyncTriggers(): void {
@@ -532,8 +534,8 @@ export class CounterController {
             return;
         }
 
-        window.removeEventListener('online', this.boundSync);
-        window.removeEventListener('focus', this.boundSync);
+        window.removeEventListener('online', this.boundOnlineSync);
+        window.removeEventListener('focus', this.boundFocusSync);
         this.syncListenersAttached = false;
     }
 
