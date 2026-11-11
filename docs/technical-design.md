@@ -229,6 +229,8 @@ Generate a 24-byte cryptographically random token and encode as unpadded base64u
 
 Project only shop display branding, current public label, public event label and event time. Use current event snapshot for the current status and timestamp. Omit customer name, phone, serial, complaint, employee identity, internal notes, money and private images. A successful status change is visible on next refresh. There is no websocket or periodic polling requirement for the public page.
 
+F11-03 verifies contention and rollback with committed fixtures and two real runtime connections: duplicate `(shop_id, op_id)` receipts fail with `23505`, branch/repair/outbox/token locks block a second writer with `55P03`, stale repair versions conflict after the first commit, and a forced repair transaction rollback leaves no partial side effects. Evidence: `reports/recovery/2026-11-11-dfc07d7-race-failure.md`.
+
 ## 7 Counter API contract
 
 All counter JSON routes use Laravel's web session and CSRF middleware, explicit JSON acceptance, a same-origin origin policy, `Cache-Control: private, no-store` and a trusted request ID. Keep auth and operational data out of HTTP caches and Cache Storage. An expired session returns JSON, so the sync runner can pause and retain the queue.

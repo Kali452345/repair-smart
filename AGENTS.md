@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 closed the PWA shell through foreground/mobile recovery; physical Android/iOS install and the real SMS handset remain launch checks. Phase 11 has started: F11-01 added the authorization matrix/invitation binding, and F11-02 strengthened redaction and recorded privacy sinks. Phase 11 continues at F11-03 races and transaction failures. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 closed the PWA shell through foreground/mobile recovery; physical Android/iOS install and the real SMS handset remain launch checks. Phase 11 has started: F11-01 authorization/invitation binding, F11-02 privacy/logging, and F11-03 race/transaction failure tests are complete. Phase 11 continues at F11-04 device/data failure paths. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -388,10 +388,11 @@ Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are comple
 - F10-09 verified foreground-only recovery without Background Sync, cache-eviction fail-closed/recovery, and installed-like offline reopen in Chrome Pixel 7 and WebKit iPhone 13 emulation. The Phase 10 gate is complete locally; physical device/install checks and the real SMS handset remain launch gates. Evidence is in [reports/browser/2026-11-11-d24abea-connectivity-recovery.md](reports/browser/2026-11-11-d24abea-connectivity-recovery.md).
 - F11-01 added the consolidated counter/panel/token/SQL authorization matrix, per-actor panel tests, no-side-effect snapshots, and restricted-role RLS isolation. It fixed an invitation gap where a signed-in wrong user could create an invited account when the email had no existing user. Evidence is in [reports/security/2026-11-11-813996f-authorization-matrix.md](reports/security/2026-11-11-813996f-authorization-matrix.md).
 - F11-02 strengthened redaction for free-form emails, international phones, session/CSRF/OTP values, token paths, and search terms; verified encrypted SMS/outbox and UUID-only job payloads, private/no-store responses, no analytics, no SMS callback route, and the external access-log requirement. Evidence is in [reports/security/2026-11-11-62edd0a-privacy-logging.md](reports/security/2026-11-11-62edd0a-privacy-logging.md).
+- F11-03 added deterministic two-connection contention tests for duplicate receipts, display-number allocation, same-repair versions, worker claims, token rotation, and forced repair rollback. Evidence is in [reports/recovery/2026-11-11-dfc07d7-race-failure.md](reports/recovery/2026-11-11-dfc07d7-race-failure.md).
 
 ### In Progress
 
-- F11-03: races and transaction failures across duplicate operation IDs, concurrent intake/status, tenant reuse, worker claims, token rotation, and forced rollbacks.
+- F11-04: device/data failure paths (tab close, full storage, cache eviction, expired lease, revoked access, invalid schema, conflict-blocked queue) and explicit discard UX.
 
 ### Not Yet Implemented
 

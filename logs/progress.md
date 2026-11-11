@@ -4740,3 +4740,50 @@ Traced synthetic identifiers through logs, exceptions, audit events, queued jobs
 ### Next AI
 
 Start F11-03. Stress duplicate operation IDs, concurrent intake display numbers, updates on the same repair, cross-tenant connection reuse, worker claims, tracking-token rotation, and forced rollbacks. Prove one winner or bounded conflict/retry behavior, no duplicate side effects, and rollback leaves no partial state. Run the SQL/concurrency checks as the restricted runtime role and record evidence under `reports/recovery/`.
+
+## 2026-11-11 F11-03 Test races and transaction failures
+
+### Worked on
+
+Added deterministic two-connection contention/rollback tests for the critical write paths and recorded recovery evidence.
+
+### Changed
+
+- Added `tests/Feature/RaceAndFailureTest.php` with committed fixtures (migrator + tenant setting) and two runtime connections:
+  - Duplicate `(shop_id, op_id)` receipt -> `23505`, one row.
+  - Branch lock -> `55P03`, retry allocates the next display number.
+  - Repair lock -> `55P03`, stale expected version -> `RepairVersionConflictException`, no extra event.
+  - Outbox lock -> `55P03`, active lease makes the second claim return null.
+  - Rotation lock -> `55P03`, post-commit rotation leaves one current token.
+  - Forced repair rollback leaves no partial repair/event/change/token/outbox/audit/customer/device rows.
+- Added `reports/recovery/2026-11-11-dfc07d7-race-failure.md`.
+- Recorded ADR-082 and updated testing, verification/release, and technical design docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=RaceAndFailureTest` | 6 tests, 22 assertions passed |
+| `composer test` | 326 tests, 3029 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 110 tests passed |
+| `npm run test:e2e` | 14 passed, 1 skipped (gated bandwidth harness) |
+
+### Verification
+
+- The second writer/claimer/rotator deterministically hits `55P03` while the first holds the row lock.
+- After commit, retries/conflicts behave as designed; no duplicate receipt, display number, claim, or token.
+- Forced rollback leaves no partial state.
+- Full suite and cleanup pass; committed test fixtures are removed by `tearDown`.
+
+### Remaining
+
+- F11-04 device/data failure paths is next.
+- F11-06 will add the 30-session throughput/latency workload.
+- Physical device/install checks and real handset SMS remain launch gates.
+- F01-06 GitHub Actions execution remains deferred under ADR-014.
+
+### Next AI
+
+Start F11-04. Simulate tab close, full storage, cache eviction, expired lease, revoked access, invalid local schema, and a queue blocked by conflict. Verify the user sees an actionable state, unsynced data is preserved while storage exists, and the UI explains irrecoverable browser data loss rather than silently discarding it. Add browser/unit evidence and record the report.

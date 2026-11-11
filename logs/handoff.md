@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F11-01 and F11-02 are complete.** The authorization matrix, invitation binding, and privacy/logging review are verified. **Next task: F11-03 Test races and transaction failures.**
+**Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F11-01 through F11-03 are complete.** Authorization, privacy/logging, and race/rollback verification are complete. **Next task: F11-04 Test device and data failure paths.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F11-03 in the [phased plan](../docs/phased-implementation-plan.md#f11-03-test-races-and-transaction-failures).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F11-04 in the [phased plan](../docs/phased-implementation-plan.md#f11-04-test-device-and-data-failure-paths).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Repair workflow and transaction order](../docs/technical-design.md#6-repair-workflow-and-tracking), [Counter API contract](../docs/technical-design.md#7-counter-api-contract), [ADR-080](../docs/decisions.md#adr-080---consolidated-authorization-matrix-and-invitation-identity-binding), [ADR-081](../docs/decisions.md#adr-081---privacylogging-redaction-scope-and-external-sink-requirements), and the Phase 11 gate in [Verification and release](../docs/verification-and-release.md#phase-11-gate-in-progress).
-4. Inspect `app/Repairs/`, `app/Counter/`, `app/Tenancy/`, `app/Sms/`, `app/Tracking/`, `app/Models/`, `tests/Feature/RepairConcurrencyTest.php`, `RepairAtomicityTest.php`, `CounterStatusCommandTest.php`, `OperationReceiptTest.php`, `SmsDispatchTest.php`, `TrackingTokenRotationTest.php`, `BranchRowLevelSecurityTest.php`, and `docs/testing.md`.
+3. Read [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol), [ADR-053](../docs/decisions.md#adr-053---transient-tracking-link-copyshare-and-post-intake-feedback), [ADR-061](../docs/decisions.md#adr-061---explicit-conflict-and-rejection-resolution), [ADR-062](../docs/decisions.md#adr-062---auth-pause-identity-switching-and-explicit-pending-work-discard), and the Phase 11 gate in [Verification and release](../docs/verification-and-release.md#phase-11-gate-in-progress).
+4. Inspect `resources/counter/storage.ts`, `sync.ts`, `app.ts`, `offline.ts`, `release.ts`, `views/`, `tests/js/storage.test.ts`, `sync.test.ts`, `startup.test.ts`, `offline.test.ts`, `tests/e2e/counter-flow.spec.ts`, and `reports/browser/2026-11-11-377ab93-offline-ready.md`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `c90e179` (`Review privacy logging and redaction sinks`)
+- HEAD: F11-03 race/rollback commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F11-02 commit/push.
+- Working tree: expected clean after the F11-03 commit/push.
 
 ## Phase 04 result
 
@@ -79,16 +79,15 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F11-03 requirements
+## F11-04 requirements
 
-- Stress duplicate operation IDs and exact/changed replay.
-- Stress concurrent intake display-number allocation.
-- Stress two updates on the same repair and expected-version conflicts.
-- Stress cross-tenant connection reuse/nested context rejection.
-- Stress SMS worker claims/leases and tracking-token rotation.
-- Force a transaction rollback and prove no partial state remains.
-- Prove each invariant holds and the database state stays consistent when processes retry or fail.
-- Run SQL/concurrency checks as the restricted runtime role; record evidence under `reports/recovery/`.
+- Simulate tab close, full storage, cache eviction, expired lease, revoked access, invalid local schema, and a queue blocked by conflict.
+- Verify safe storage recovery and an explicit discard UX.
+- Prove the user sees an actionable state.
+- Preserve unsynced data while storage still exists.
+- Explain irrecoverable browser data loss rather than silently discarding it.
+- Cover empty/filtered/error/loading states and keyboard/touch access.
+- Record browser/unit evidence and a report.
 
 ## Deferred CI gate
 
@@ -115,7 +114,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F11-03 races and transaction failures across duplicate IDs, concurrent intake/status, tenant reuse, worker claims, rotation, and forced rollback.
+- F11-04 device/data failure paths, safe recovery, and explicit discard UX.
 
 ## Broken or risky areas
 
@@ -161,17 +160,17 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: reviewed privacy/logging, strengthened redaction, verified encrypted SMS/outbox and UUID-only jobs, private response headers, and the reverse-proxy access-log requirement.
+2026-11-11: added deterministic two-connection race/rollback tests for duplicate receipts, display numbers, same-repair versions, worker claims, token rotation, and forced repair rollback.
 
 ## Last test
 
-- `composer test`: 320 tests, 3007 assertions passed.
+- `composer test`: 326 tests, 3029 assertions passed.
 - `composer lint`: passed.
 - `npm run typecheck`: passed.
 - `npm run test:unit`: 110 tests passed.
 - `npm run test:e2e`: 14 passed, 1 skipped (gated bandwidth harness).
-- `php artisan test --filter=PrivacyLoggingTest`: 3 tests, 43 assertions passed.
-- F11-02 evidence: `reports/security/2026-11-11-62edd0a-privacy-logging.md`.
+- `php artisan test --filter=RaceAndFailureTest`: 6 tests, 22 assertions passed.
+- F11-03 evidence: `reports/recovery/2026-11-11-dfc07d7-race-failure.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -184,26 +183,27 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Build a race/failure harness around the existing transaction and lock paths.
-2. Stress duplicate IDs, intake counters, same-repair updates, context reuse, worker claims, and rotation.
-3. Force rollback/failure and assert no partial state or duplicate side effects.
-4. Run SQL checks as the restricted runtime role and record the evidence.
-5. Run the full suites and continue with F11-04.
+1. Map each device/data failure path to its current UI and storage behavior.
+2. Add missing browser/unit evidence for tab close, full storage, eviction, expired lease, revocation, invalid schema, and conflict-blocked queue.
+3. Verify safe recovery, unsynced-data preservation, and explicit discard.
+4. Record the user-facing states and any accepted browser limitations.
+5. Run the full suites and continue with F11-05.
 
 ## Files most relevant to the next action
 
-- `app/Repairs/`, `app/Counter/`, `app/Tenancy/`, `app/Sms/`, `app/Tracking/`
-- `app/Models/`, `database/migrations/`, `database/setup/runtime-grants.sql`
-- `tests/Feature/RepairConcurrencyTest.php`, `RepairAtomicityTest.php`, `CounterStatusCommandTest.php`
-- `tests/Feature/OperationReceiptTest.php`, `SmsDispatchTest.php`, `TrackingTokenRotationTest.php`
-- `docs/technical-design.md` sections 6/7/10
-- `docs/decisions.md` ADR-080, ADR-081
-- `reports/security/2026-11-11-62edd0a-privacy-logging.md`
+- `resources/counter/storage.ts`, `sync.ts`, `app.ts`, `offline.ts`, `release.ts`
+- `resources/counter/views/`, `resources/views/counter/shell.blade.php`
+- `tests/js/storage.test.ts`, `sync.test.ts`, `startup.test.ts`, `offline.test.ts`
+- `tests/e2e/counter-flow.spec.ts`
+- `docs/technical-design.md` sections 8/9
+- `docs/decisions.md` ADR-053, ADR-061, ADR-062
+- `reports/browser/2026-11-11-377ab93-offline-ready.md`
 - `docs/verification-and-release.md` Phase 11 gate
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F11-03 race/rollback commit
 - `c90e179` F11-02 privacy and logging review
 - `73500ac` F11-01 authorization matrix and invitation identity binding
 - `6d94163` F10-09 foreground recovery and mobile offline verification

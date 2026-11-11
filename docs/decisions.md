@@ -3828,3 +3828,50 @@ The redactor now covers the realistic free-form identifiers while keeping logs u
 - IndexedDB retention/encryption policy changes.
 - Provider DPA/retention or mail provider changes.
 - Log/backup retention policy is approved.
+
+
+## ADR-082 - Deterministic two-connection race and rollback tests
+
+### Decision
+
+Use committed fixtures plus two real runtime database connections for race/failure verification (`RaceAndFailureTest`):
+
+- Create one shop/branch/owner/repair through the migration connection, applying the tenant setting because forced RLS also applies to that role.
+- Open two runtime connections; use `SELECT ... FOR UPDATE` with a 250 ms `lock_timeout` to assert contention (`55P03`).
+- After the first connection commits, exercise the retry/conflict path.
+- Cover duplicate `(shop_id, op_id)` receipts, branch display-number allocation, same-repair version conflicts, SMS worker claims, token rotation, and forced repair rollback.
+- Clean up all business/directory rows in `tearDown`; roll back any open transactions and purge the second connection.
+
+The tests complement, not replace, the existing service/HTTP suites:
+
+- `RepairConcurrencyTest` for the branch lock.
+- `RepairAtomicityTest` for duplicate history/rollback.
+- `CounterIntakeCommandTest`/`CounterStatusCommandTest` for replay/conflict.
+- `SmsDispatchTest` for claims/leases.
+- `TrackingTokenRotationTest` for one-current-token.
+- `TenantContextTest`/`BranchRowLevelSecurityTest` for connection reuse and RLS.
+
+### Context
+
+F11-03 needs evidence that database invariants hold when two writers contend, not just when calls are sequential. PHPUnit's `DatabaseTransactions` cannot share uncommitted fixtures with a second connection, so a committed minimal fixture is required. Multi-process forking is heavier, can destabilize PostgreSQL/CI, and does not add much over deterministic row locks for the invariants here. F11-06 will add throughput/latency load with many sessions.
+
+### Alternatives considered
+
+- Only sequential tests. They miss the row-lock/unique-constraint behavior under contention.
+- `pcntl_fork` or parallel HTTP processes. More realistic timing but nondeterministic, harder to clean up, and not necessary to prove the invariants.
+- `DatabaseTransactions` plus a second connection. The second connection cannot see uncommitted fixtures.
+- Truncate the whole test database between tests. Destructive and masks cleanup defects.
+- Use the migrator role for the race writes. The task requires the restricted runtime role; the migrator is only setup/cleanup.
+- Increase the lock timeout to wait. A deterministic `55P03` is faster and proves the lock is held.
+
+### Why this was selected
+
+Committed minimal fixtures make the second connection see the same rows. A short lock timeout deterministically proves the first writer holds the lock, and the post-commit retry/conflict proves the invariant. The tests are fast, isolated, and clean up explicitly. Existing focused suites remain the detailed behavior proof, while this test is the contention/failure proof.
+
+### Revisit when
+
+- F11-06 runs the 30-session performance workload; add contention/latency measurements there.
+- A true multi-process stress harness is needed for queue/worker or infrastructure failure behavior.
+- Lock timeouts/retry policy change.
+- New locking/unique invariants are added.
+- CI can run the concurrency suite reliably.
