@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 07 are complete. F08-01 through F08-04 are complete: versioned IndexedDB storage, atomic bootstrap/lease persistence, read-only offline fallback, atomic offline intake, and durable dependent status commands. Phase 08 continues at F08-05 single-writer sync runner. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 07 are complete. F08-01 through F08-05 are complete: versioned IndexedDB storage, atomic bootstrap/lease persistence, offline intake, durable dependent status commands, and the single-writer sync runner. Phase 08 continues at F08-06 receipt and delta reconciliation. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -363,14 +363,15 @@ Phase 00 through Phase 07 are complete. F08-01 through F08-04 are complete: vers
 - The full bootstrap snapshot, 100-summary cap, cursor, clock floor, and 24-hour lease persist atomically; a valid lease opens a read-only offline queue, while expiry/rollback fails closed and retains queued records.
 - Offline intake stores an immutable command and optimistic `LOCAL-...` summary in one transaction, survives reload, keeps pending rows across later bootstraps, and safely falls back only for retryable network/5xx failures.
 - Status commands persist with base/predicted versions and predecessor links; online commands store receipts and acceptance, offline/blocked commands stay pending, and conflicts/rejections block only the affected repair.
+- A single sync writer per scope drains ready commands under a Web Lock/IndexedDB lease with fenced acknowledgements, deterministic backoff, automatic reconnect triggers, and a manual Sync now action.
 
 ### In Progress
 
-- F08-05: single-writer sync runner with browser lock/IndexedDB lease, claim fencing, deterministic retry/backoff, and startup/online/focus/manual triggers.
+- F08-06: transactional receipt/delta reconciliation, cursor advancement, and RESET_REQUIRED recovery that retains drafts and queued operations.
 
 ### Not Yet Implemented
 
-- Receipt/delta reconciliation, conflict resolution, SMS delivery, and production launch gates.
+- Conflict resolution, SMS delivery, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

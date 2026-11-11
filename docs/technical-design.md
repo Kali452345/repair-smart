@@ -186,6 +186,8 @@ F08-03 adds offline intake. The client generates repair/operation UUIDs, writes 
 
 F08-04 stores status commands before sending and links each to the latest pending command for the same repair. `expectedVersion` is the accepted detail version plus pending status commands; statuses after a pending intake wait for it, a second status waits for the first, and unrelated repairs remain ready. Online commands receive receipts and become `accepted`; offline/blocked commands stay `pending` with optimistic summaries; conflicts/rejections block further commands for that repair until F08-07.
 
+F08-05 adds the single-writer sync runner. Web Locks wraps a 30-second IndexedDB lease with an owner/fence; stale writers fail with `SYNC_LEASE_LOST`. The runner drains ready commands FIFO, stores receipts, marks accepted/conflict/rejected, retries network/5xx failures with deterministic exponential backoff, and leaves authentication failures pending. Startup, online/focus, and a manual `Sync now` action trigger it; reconnect auto-syncs a pending offline intake.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

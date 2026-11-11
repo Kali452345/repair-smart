@@ -35,8 +35,14 @@ export function unresolvedCommand(commands: StoredCommand[], repairId: string): 
     ) ?? null;
 }
 
-export function readyCommands(commands: StoredCommand[]): StoredCommand[] {
+export function retryDelayMs(attempts: number): number {
+    return Math.min(60_000, 2_000 * (2 ** Math.min(attempts, 5)));
+}
+
+export function readyCommands(commands: StoredCommand[], now: number = Date.now()): StoredCommand[] {
     return commands
-        .filter((command) => command.state === 'pending' && commandCanSend(command, commands))
+        .filter((command) => command.state === 'pending'
+            && commandCanSend(command, commands)
+            && (command.nextAttemptAt === null || Date.parse(command.nextAttemptAt) <= now))
         .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.opId.localeCompare(right.opId));
 }

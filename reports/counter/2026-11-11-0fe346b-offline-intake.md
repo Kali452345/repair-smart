@@ -20,7 +20,7 @@
 | Offline submit | With the API unavailable, the form saves locally and returns to the queue |
 | Retryable online failure | A network/5xx intake failure falls back to the local command |
 | Non-retryable failure | `422 VALIDATION_FAILED` stays on the form and creates no local command |
-| Reload UI | Playwright goes offline, queues an intake, reloads online, and still sees the pending local job |
+| Reload UI | F08-05 later superseded this: reconnect/reload now syncs the pending job automatically |
 | Online path | Normal online intake still uses the server receipt and opens job detail |
 
 ## Tests
@@ -41,6 +41,10 @@
 - Controller tests: `tests/js/startup.test.ts`
 - Browser flow: `tests/e2e/counter-flow.spec.ts` (offline intake reload scenario)
 - E2E runner: `scripts/run-e2e.sh`
+
+## Superseding change
+
+F08-05 adds the sync runner and startup/online/focus triggers. On reconnect/reload, the pending intake is now accepted automatically; the current E2E asserts the command reaches `accepted` and the pending marker disappears.
 
 ## Open issues
 

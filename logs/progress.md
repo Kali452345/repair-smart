@@ -3455,3 +3455,55 @@ Moved status changes onto the durable command path, predicted expected versions,
 ### Next AI
 
 Start F08-05. Add an exclusive browser lock with an expiring IndexedDB lease fallback, persist send state and claim fencing, use deterministic retry/backoff, and trigger sync on startup, online/focus, and manual retry. Prove two tabs and a stale lease cannot corrupt the queue; network flapping/lost responses replay the same operation ID; independent jobs continue.
+
+## 2026-11-11 F08-05 Implement a single-writer sync runner
+
+### Worked on
+
+Added the single-writer sync runner, IndexedDB lease/fencing, deterministic retry/backoff, and automatic/manual sync triggers.
+
+### Changed
+
+- Added `resources/counter/sync.ts`:
+  - Web Locks wrapper when available, with an IndexedDB lease fallback.
+  - `sync_lock:<scope>` metadata with owner/expiry and monotonic `sync_fence`.
+  - Claim-fenced `updateCommandState`, stale syncing-command recovery, and FIFO ready-command draining.
+  - Receipts, accepted summaries, conflict/rejection handling, auth stop, and retry backoff.
+- Extended command records with `attempts`, `nextAttemptAt`, and `claimFence`.
+- Added `retryDelayMs()` and due-time filtering to `readyCommands()`.
+- Controller now triggers sync after bootstrap, on online/focus, and from a manual `Sync now` action; accepted runs refresh queue/detail with a result notice.
+- Added a queue `Sync now` button when offline or pending rows exist.
+- Added sync-runner tests, IndexedDB lock/fencing tests, controller trigger tests, and updated the offline E2E to assert reconnect sync.
+- Added `reports/counter/2026-11-11-749f761-sync-runner.md`; annotated the F08-03 report as superseded on reconnect behavior.
+- Recorded ADR-059 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 64 tests passed |
+| `npm run test:e2e` | 4 Playwright tests passed |
+| `composer test` | 237 tests, 1850 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; counter JS 80.46 kB, counter CSS 24.14 kB |
+
+### Verification
+
+- Only one owner can claim an unexpired lease; a second owner receives `locked`.
+- A stale fence is rejected with `SYNC_LEASE_LOST` and cannot write accepted state.
+- The next claim resets leftover syncing commands and replays them safely.
+- Intake is accepted before its dependent status; a second status waits.
+- A retryable failure stores attempt 1 and a 4-second next attempt; retry uses the same operation ID.
+- A conflict marks one repair and the runner continues to an independent repair.
+- Startup/manual sync triggers work; online reload accepts a pending offline intake.
+- The E2E command store shows the intake command `accepted` after reconnect.
+
+### Remaining
+
+- F08-06 receipt/delta reconciliation is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F08-06. Save acknowledgements, server references, versions, and the branch cursor transactionally; pull delta pages until caught up; handle RESET_REQUIRED by refreshing authorized summaries while retaining drafts/queued operations. Prove a crash before cursor save reprocesses safely, an older response cannot overwrite a newer accepted version, and reset keeps pending records.

@@ -2549,3 +2549,61 @@ Persisting every command before sending gives the online and offline paths one c
 - F08-08 adds reauthentication and pending work locking.
 - The queue needs reasons/notes on status commands or bulk status actions.
 - Version prediction must account for accepted commands not yet reflected in the local detail version.
+
+
+## ADR-059 - Single-writer sync runner with lease fencing and retry backoff
+
+### Decision
+
+Add `resources/counter/sync.ts`:
+
+- Use the Web Locks API (`repair-smart-sync:<scopeKey>`) when available, wrapping the run.
+- Always claim an IndexedDB metadata lease:
+  - Key `sync_lock:<scopeKey>` with owner, expiry (30 seconds default), and a monotonically increasing fence persisted under `sync_fence:<scopeKey>`.
+  - A second owner cannot claim an unexpired lease. Releasing clears the lock but keeps the fence counter.
+- Add command fields `attempts`, `nextAttemptAt`, and `claimFence`.
+- `updateCommandState()` verifies the current lock when a claim is supplied and throws `SYNC_LEASE_LOST` for a stale fence.
+- On claim, reset any leftover `syncing` commands to `pending`; server receipts make replay safe.
+- Drain `readyCommands()` FIFO:
+  - Mark `syncing` with the claim.
+  - Send with the same operation ID.
+  - Store the receipt, mark `accepted`, and write a non-pending summary.
+  - On `401`/`419`, return pending and stop with `auth_expired`.
+  - On conflict, mark `conflict` and continue with other repairs.
+  - On `422`/`403`/`404`, mark `rejected` and continue.
+  - On network/5xx, increment attempts, set a deterministic `nextAttemptAt` (`2s * 2^attempts`, capped at 60s), and stop with `retrying`.
+- Wire the controller:
+  - Run after authorized bootstrap.
+  - Listen for `online` and window `focus`.
+  - Add a `Sync now` action when offline or pending rows exist.
+  - Refresh the queue/detail and show accepted/conflict/retry notices.
+
+### Context
+
+F08-04 made commands durable but left them unsent. F08-05 needs one writer per scope so two tabs cannot send or acknowledge the same queue concurrently. Browser locks are not available everywhere, so the IndexedDB lease is the fallback and the fencing layer for stale writers. Lost responses must replay the same operation ID, and one blocked repair must not stop unrelated work.
+
+### Alternatives considered
+
+- Rely only on Web Locks. Safari/older browsers may not provide it, and the offline pilot needs a fallback.
+- Use `localStorage` as the lock. It is synchronous but lacks the transactional fencing and expiry semantics available in IndexedDB.
+- Let every tab drain the queue. Duplicate sends are idempotent but acknowledgements/retries can race and confuse the local state.
+- Delete syncing commands on crash. The command is the durable intent; reset to pending and replay.
+- Retry immediately without backoff. Network flapping would hammer the API and burn battery.
+- Stop the whole queue on one conflict. Independent repairs should continue.
+- Mark a stale-leader acceptance anyway. A stale runner must not overwrite the current owner's state.
+- Sync only on a manual button. The counter should recover automatically after reconnection.
+- Advance the cursor during sync now. Receipt/delta reconciliation is F08-06 and needs its own transaction.
+
+### Why this was selected
+
+The lock plus lease/ fencing gives a single writer with a browser-independent fallback. The command state and retry metadata make crashes and lost responses recoverable without losing intent. Continuing past conflicts keeps independent jobs moving, while `lease_lost` and `auth_expired` stop unsafe work. Startup/online/focus triggers make reconnect recovery automatic, and the manual button gives staff a visible retry path.
+
+### Revisit when
+
+- F08-06 adds receipt/delta reconciliation and cursor transactions.
+- F08-07 adds conflict/rejection resolution and dependent recomputation.
+- F08-08 adds reauthentication and logout/revocation recovery.
+- The lease TTL or 20-command loop limit needs tuning from pilot evidence.
+- A true multi-tab browser stress test is added.
+- The runner needs periodic lease renewal for very large queues.
+- The server adds rate limits that require a different backoff schedule.

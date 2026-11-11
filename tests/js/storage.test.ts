@@ -56,6 +56,9 @@ describe('counter IndexedDB storage', () => {
             baseVersion: 0,
             dependsOn: null,
             expectedVersion: null,
+            attempts: 0,
+            nextAttemptAt: null,
+            claimFence: null,
             payload: {
                 op_id: 'op-alpha',
                 type: 'intake',
@@ -166,6 +169,9 @@ describe('counter IndexedDB storage', () => {
             baseVersion: 0,
             dependsOn: null,
             expectedVersion: null,
+            attempts: 0,
+            nextAttemptAt: null,
+            claimFence: null,
             payload: {
                 op_id: 'op-retained',
                 type: 'intake',
@@ -203,6 +209,9 @@ describe('counter IndexedDB storage', () => {
             baseVersion: 0,
             dependsOn: null,
             expectedVersion: null,
+            attempts: 0,
+            nextAttemptAt: null,
+            claimFence: null,
             payload: {
                 op_id: 'op-offline',
                 type: 'intake',
@@ -286,6 +295,68 @@ describe('counter IndexedDB storage', () => {
             version: 2,
             pending: true,
         });
+    });
+
+    it('allows one sync claim and fences stale writers', async () => {
+        await store.openScope(alphaMain);
+        await store.putCommand({
+            opId: 'op-claim',
+            repairId: 'repair-alpha',
+            type: 'intake',
+            state: 'pending',
+            baseVersion: 0,
+            dependsOn: null,
+            expectedVersion: null,
+            attempts: 0,
+            nextAttemptAt: null,
+            claimFence: null,
+            payload: {
+                op_id: 'op-claim',
+                type: 'intake',
+                repair_id: 'repair-alpha',
+                expected_version: null,
+                data: {
+                    customer: { name: 'Claim Customer', phone: null },
+                    device: { type: 'phone', brand: 'Example', model: 'Demo 1', lock_state: 'unknown' },
+                    complaint: 'No power',
+                    condition_note: null,
+                    sms_opt_in: false,
+                },
+            },
+        });
+
+        const first = await store.claimSyncLock('tab-one');
+
+        expect(first).not.toBeNull();
+        await expect(store.claimSyncLock('tab-two')).resolves.toBeNull();
+        expect(await store.isSyncLockCurrent(first!)).toBe(true);
+
+        await expect(store.updateCommandState('op-claim', 'accepted', { ...first!, fence: first!.fence + 10 }))
+            .rejects.toMatchObject({ code: 'SYNC_LEASE_LOST' });
+
+        await store.updateCommandState('op-claim', 'pending', first!, {
+            attempts: 1,
+            nextAttemptAt: '2026-11-11T00:00:04.000Z',
+        });
+
+        const command = await store.getCommand('op-claim');
+
+        expect(command).toMatchObject({
+            state: 'pending',
+            attempts: 1,
+            nextAttemptAt: '2026-11-11T00:00:04.000Z',
+            claimFence: first!.fence,
+        });
+
+        await store.releaseSyncLock(first!);
+        expect(await store.isSyncLockCurrent(first!)).toBe(false);
+
+        const second = await store.claimSyncLock('tab-two');
+
+        expect(second).not.toBeNull();
+        expect(second!.fence).toBe(first!.fence + 1);
+        await expect(store.updateCommandState('op-claim', 'accepted', first!))
+            .rejects.toMatchObject({ code: 'SYNC_LEASE_LOST' });
     });
 
     it('requires an active scope before scoped records can be used', async () => {

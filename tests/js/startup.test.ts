@@ -3,7 +3,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CounterController } from '../../resources/counter/app';
 import { CounterApiError, type CounterApiPort } from '../../resources/counter/api';
-import { CounterStorageError, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type PendingIntakeSummary, type StoredCommand, type StoredCursor, type StoredReceipt, type StoredRepairSummary } from '../../resources/counter/storage';
+import { CounterStorageError, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type PendingIntakeSummary, type StoredCommand, type StoredCursor, type StoredReceipt, type StoredRepairSummary, type SyncClaim } from '../../resources/counter/storage';
+import type { SyncResult, SyncRunnerOptions, SyncRunnerPort } from '../../resources/counter/sync';
 import type { CommandReceipt, CounterBootstrap, CounterCommandPayload, CounterRepairDetail, CounterSession, IntakeCommandPayload, RepairDetail, RepairStatusChoice, RepairSummary, TrackingLinkResponse } from '../../resources/counter/types';
 
 const statuses: RepairStatusChoice[] = [
@@ -220,11 +221,49 @@ class FakeStore implements CounterStorePort {
         return this.offlineCommands.find((command) => command.opId === opId) ?? null;
     }
 
-    public async updateCommandState(opId: string, state: StoredCommand['state']): Promise<void> {
+    public async updateCommandState(
+        opId: string,
+        state: StoredCommand['state'],
+        _claim?: SyncClaim,
+        retry?: { attempts: number; nextAttemptAt: string | null },
+    ): Promise<void> {
         const command = this.offlineCommands.find((candidate) => candidate.opId === opId);
 
         if (command) {
             command.state = state;
+
+            if (retry) {
+                command.attempts = retry.attempts;
+                command.nextAttemptAt = retry.nextAttemptAt;
+            }
+        }
+    }
+
+    public syncLock: SyncClaim | null = null;
+
+    public async claimSyncLock(ownerId: string, ttlMs = 30_000): Promise<SyncClaim | null> {
+        if (this.syncLock && Date.parse(this.syncLock.expiresAt) > Date.now() && this.syncLock.ownerId !== ownerId) {
+            return null;
+        }
+
+        this.syncLock = {
+            ownerId,
+            fence: (this.syncLock?.fence ?? 0) + 1,
+            expiresAt: new Date(Date.now() + ttlMs).toISOString(),
+        };
+
+        return this.syncLock;
+    }
+
+    public async isSyncLockCurrent(claim: SyncClaim): Promise<boolean> {
+        return this.syncLock?.ownerId === claim.ownerId
+            && this.syncLock.fence === claim.fence
+            && Date.parse(this.syncLock.expiresAt) > Date.now();
+    }
+
+    public async releaseSyncLock(claim: SyncClaim): Promise<void> {
+        if (this.syncLock?.ownerId === claim.ownerId && this.syncLock.fence === claim.fence) {
+            this.syncLock = null;
         }
     }
 
@@ -318,11 +357,25 @@ function fillIntake(root: HTMLElement, values: Record<string, string | boolean>)
     }
 }
 
-function makeController(api = new FakeApi(), store = new FakeStore()): { controller: CounterController; root: HTMLElement; store: FakeStore } {
+const noopSyncFactory = (_options: SyncRunnerOptions): SyncRunnerPort => ({
+    run: async (): Promise<SyncResult> => ({
+        status: 'completed',
+        accepted: 0,
+        conflicts: 0,
+        rejected: 0,
+        retried: 0,
+    }),
+});
+
+function makeController(
+    api = new FakeApi(),
+    store = new FakeStore(),
+    syncFactory: (options: SyncRunnerOptions) => SyncRunnerPort = noopSyncFactory,
+): { controller: CounterController; root: HTMLElement; store: FakeStore } {
     const root = document.createElement('div');
     document.body.append(root);
 
-    return { controller: new CounterController(root, api, undefined, store), root, store };
+    return { controller: new CounterController(root, api, undefined, store, syncFactory), root, store };
 }
 
 beforeEach(() => {
@@ -841,6 +894,9 @@ describe('counter startup', () => {
             baseVersion: 1,
             dependsOn: null,
             expectedVersion: 1,
+            attempts: 0,
+            nextAttemptAt: null,
+            claimFence: null,
             createdAt: '2026-11-11T00:00:00.000Z',
         });
         await controller.openDetail('repair-1');
@@ -1308,6 +1364,20 @@ describe('counter startup', () => {
         await controller.signOut();
 
         expect(store.closeScopeCalls).toBe(1);
+    });
+
+    it('runs the sync factory on startup and manual sync', async () => {
+        const factory = vi.fn(noopSyncFactory);
+        const { controller } = makeController(new FakeApi(), new FakeStore(), factory);
+
+        await controller.start();
+        await vi.waitFor(() => expect(factory).toHaveBeenCalled());
+
+        const startupCalls = factory.mock.calls.length;
+
+        await controller.syncNow(true);
+
+        expect(factory).toHaveBeenCalledTimes(startupCalls + 1);
     });
 
     it('reacts to shop selector changes', async () => {

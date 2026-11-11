@@ -103,6 +103,16 @@ function row(repair: RepairSummary, statuses: RepairStatusChoice[]): string {
     `;
 }
 
+function syncButton(state: CounterState): string {
+    const pending = state.bootstrap?.recent.some((repair) => repair.pending) ?? false;
+
+    if (!state.offline && !pending) {
+        return '';
+    }
+
+    return '<button type="button" data-counter-sync class="mt-4 inline-flex min-h-11 items-center justify-center rounded-md border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Sync now</button>';
+}
+
 function storageStatus(state: CounterState): string {
     if (state.storageStatus === 'ready') {
         return '<p data-storage-status class="mt-4 text-xs text-stone-500">Device storage ready for this branch.</p>';
@@ -187,6 +197,7 @@ export function renderQueue(state: CounterState): string {
                 <p data-counter-notice role="status" aria-live="polite" hidden class="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"></p>
                 ${offlineBanner(state)}
                 ${offlineBanner(state)}
+            ${syncButton(state)}
             ${storageStatus(state)}
             </div>
         `;
@@ -219,6 +230,7 @@ export function renderQueue(state: CounterState): string {
             </div>
 
             ${offlineBanner(state)}
+            ${syncButton(state)}
             ${storageStatus(state)}
             <p class="mt-2 text-xs leading-5 text-stone-500">Cursor ${escapeHtml(bootstrap.cursor)}. Data stays scoped to the selected shop and branch.</p>
         </div>

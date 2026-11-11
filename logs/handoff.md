@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 07 are complete. F08-01 through F08-04 are complete.** The counter has versioned IndexedDB storage, atomic bootstrap/lease persistence, offline intake, and durable dependent status commands. **Next task: F08-05 Implement the single-writer sync runner.**
+**Phase 00 through Phase 07 are complete. F08-01 through F08-05 are complete.** The counter has versioned IndexedDB storage, atomic bootstrap/lease persistence, offline intake, durable dependent status commands, and a single-writer sync runner. **Next task: F08-06 Reconcile receipts and deltas.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F08-05 in the [phased plan](../docs/phased-implementation-plan.md#f08-05-implement-a-single-writer-sync-runner).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F08-06 in the [phased plan](../docs/phased-implementation-plan.md#f08-06-reconcile-receipts-and-deltas).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-057](../docs/decisions.md#adr-057---offline-intake-with-an-atomic-pending-command-and-optimistic-summary), and [ADR-058](../docs/decisions.md#adr-058---durable-status-commands-with-predecessor-and-version-planning).
-4. Inspect `resources/counter/storage.ts`, `resources/counter/commands.ts`, `resources/counter/app.ts`, `tests/js/commands.test.ts`, `tests/js/storage.test.ts`, `tests/js/startup.test.ts`, and `tests/e2e/counter-flow.spec.ts`.
+3. Read [Offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-058](../docs/decisions.md#adr-058---durable-status-commands-with-predecessor-and-version-planning), and [ADR-059](../docs/decisions.md#adr-059---single-writer-sync-runner-with-lease-fencing-and-retry-backoff).
+4. Inspect `resources/counter/sync.ts`, `resources/counter/storage.ts`, `resources/counter/commands.ts`, `resources/counter/app.ts`, `app/Counter/CounterChangesController.php`, `app/Counter/CounterFeed.php`, `tests/js/sync.test.ts`, and `tests/Feature/CounterBootstrapDeltaTest.php`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `749f761` (`Queue counter status commands with dependencies`)
+- HEAD: F08-05 sync runner commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F08-04 commit/push.
+- Working tree: expected clean after the F08-05 commit/push.
 
 ## Phase 04 result
 
@@ -79,15 +79,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F08-05 requirements
+## F08-06 requirements
 
-- Add a single-writer sync runner.
-- Use an exclusive browser lock where supported, with an expiring IndexedDB lease fallback.
-- Persist send state, claim fencing, deterministic retry times, and backoff.
-- Trigger on startup, online/focus, and manual retry.
-- Prove two tabs and a stale lease cannot corrupt the queue.
-- Prove network flapping/lost responses replay the same operation ID.
-- Prove independent jobs continue when one repair is blocked.
+- Save acknowledgements, server references, versions, and the branch cursor transactionally.
+- Pull delta pages until caught up.
+- Handle `RESET_REQUIRED` by refreshing authorized summaries while retaining drafts and queued operations.
+- Prove a crash before cursor save reprocesses safely.
+- Prove an older response cannot overwrite a newer accepted version.
+- Prove a scope reset keeps pending records.
 
 ## Deferred CI gate
 
@@ -114,7 +113,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F08-05 single-writer sync runner, browser-lock/IDB lease fallback, claim fencing, deterministic retry/backoff, and trigger wiring.
+- F08-06 transactional receipt/delta reconciliation, cursor advancement, and RESET_REQUIRED recovery that retains drafts and queued operations.
 
 ## Broken or risky areas
 
@@ -160,14 +159,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added durable status commands, version prediction, predecessor chaining, receipt persistence, and dependent-command gating.
+2026-11-11: added the single-writer sync runner, Web Lock/IDB lease fencing, retry/backoff, automatic reconnect sync, and manual Sync now feedback.
 
 ## Last test
 
 - `composer test`: 237 tests, 1850 assertions passed.
 - `composer lint`: passed.
-- `npm run typecheck`, `test:unit` (57), `test:e2e` (4), and `build`: passed.
-- F08-04 command evidence: `reports/counter/2026-11-11-c8ca713-status-queue.md`.
+- `npm run typecheck`, `test:unit` (64), `test:e2e` (4), and `build`: passed.
+- F08-05 sync evidence: `reports/counter/2026-11-11-749f761-sync-runner.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -178,20 +177,21 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add a single-writer runner with an exclusive browser lock and an expiring IndexedDB fallback.
-2. Persist claim/send state and use deterministic retry/backoff.
-3. Drain ready commands in order, replaying the same operation ID after lost responses.
-4. Wire startup/online/focus/manual triggers; prove tab/stale-lease safety and independent progress.
+1. Apply accepted receipts, server references, versions, and the branch cursor in one local transaction.
+2. Pull delta pages until caught up, preserving pending commands/drafts.
+3. Handle RESET_REQUIRED by replacing authorized summaries while retaining pending records.
+4. Prove crash-before-cursor reprocessing, stale-response protection, and reset retention.
 5. Run the full PHP/front-end/e2e suite and update handoff.
 
 ## Files most relevant to the next action
 
-- `resources/counter/storage.ts`, `commands.ts`, `app.ts`, `types.ts`
-- `tests/js/commands.test.ts`, `storage.test.ts`, `startup.test.ts`
-- `tests/e2e/counter-flow.spec.ts`
-- `docs/technical-design.md` section 8
-- `docs/decisions.md` ADR-057, ADR-058
-- `reports/counter/2026-11-11-c8ca713-status-queue.md`
+- `resources/counter/sync.ts`, `storage.ts`, `commands.ts`, `app.ts`
+- `tests/js/sync.test.ts`, `storage.test.ts`, `startup.test.ts`
+- `app/Counter/CounterChangesController.php`, `CounterFeed.php`
+- `tests/Feature/CounterBootstrapDeltaTest.php`
+- `docs/technical-design.md` sections 7-8
+- `docs/decisions.md` ADR-058, ADR-059
+- `reports/counter/2026-11-11-749f761-sync-runner.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints

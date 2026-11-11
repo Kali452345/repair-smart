@@ -1,9 +1,12 @@
 import { CounterApi, CounterApiError, type CounterApiPort } from './api';
 import { BrowserScopeStorage, firstScope, resolveStoredScope, scopeFor, type ScopeStorage } from './state';
 import { blockingCommand, commandCanSend, predictedExpectedVersion, unresolvedCommand } from './commands';
-import { CounterStorageError, CounterStore, leaseState, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type StoredCommand } from './storage';
+import { CounterStorageError, CounterStore, leaseState, scopeKeyFor, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type StoredCommand } from './storage';
+import { SyncRunner, type SyncRunnerOptions, type SyncRunnerPort, type SyncResult } from './sync';
 import { createInitialState, type ActiveScope, type CounterBootstrap, type CounterState, type IntakeCommandPayload, type StatusCommandPayload } from './types';
 import { renderApp } from './views/app';
+
+type SyncFactory = (options: SyncRunnerOptions) => SyncRunnerPort;
 
 export class CounterController {
     private state: CounterState;
@@ -11,12 +14,16 @@ export class CounterController {
     private detailVersion = 0;
     private readonly canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
     private draftTimer: ReturnType<typeof setTimeout> | null = null;
+    private syncInFlight = false;
+    private syncListenersAttached = false;
+    private readonly boundSync = (): void => { void this.syncNow(false); };
 
     public constructor(
         private readonly root: HTMLElement,
         private readonly api: CounterApiPort = new CounterApi(),
         private readonly storage: ScopeStorage = new BrowserScopeStorage(),
         private readonly store: CounterStorePort = new CounterStore(),
+        private readonly syncFactory: SyncFactory = (options) => new SyncRunner(options),
     ) {
         this.state = { ...createInitialState(), canShare: this.canShare };
     }
@@ -205,8 +212,121 @@ export class CounterController {
         await this.loadDetail(scope, detail.id, false);
     }
 
+    public async syncNow(manual = true): Promise<void> {
+        const scope = this.state.scope;
+        const csrfToken = this.state.csrfToken;
+        const userId = this.state.user?.id;
+
+        if (!scope || !csrfToken || !userId || this.state.storageStatus !== 'ready' || this.state.lease !== 'valid' || this.syncInFlight) {
+            if (manual) {
+                this.showNotice('Sync needs an authorized scope with ready device storage.');
+            }
+
+            return;
+        }
+
+        if (this.state.offline && !manual) {
+            return;
+        }
+
+        this.syncInFlight = true;
+
+        try {
+            const runner = this.syncFactory({
+                store: this.store,
+                api: this.api,
+                shopSlug: scope.shop.slug,
+                branchId: scope.branch.id,
+                scopeKey: scopeKeyFor({
+                    userId,
+                    shopId: scope.shop.id,
+                    shopSlug: scope.shop.slug,
+                    branchId: scope.branch.id,
+                    branchName: scope.branch.name,
+                }),
+                csrfToken,
+                ownerId: newId(),
+            });
+            const result = await runner.run();
+
+            if (result.status === 'auth_expired') {
+                this.handleError(new CounterApiError(401, 'UNAUTHENTICATED', 'Sign in again to sync queued work.'));
+
+                return;
+            }
+
+            if (result.accepted > 0) {
+                await this.refreshBootstrap(scope);
+
+                if (this.state.screen === 'detail' && this.state.detail) {
+                    await this.loadDetail(scope, this.state.detail.id, false);
+                }
+            }
+
+            if (manual || result.accepted > 0 || result.conflicts > 0 || result.rejected > 0 || result.status === 'retrying' || result.status === 'lease_lost') {
+                this.state = { ...this.state, notice: this.syncMessage(result) };
+                this.render();
+            }
+        } catch {
+            if (manual) {
+                this.showNotice('Queued work could not be synced. It remains on this device.');
+            }
+        } finally {
+            this.syncInFlight = false;
+        }
+    }
+
+    private syncMessage(result: SyncResult): string {
+        if (result.accepted > 0) {
+            return `Synced ${result.accepted} queued ${result.accepted === 1 ? 'operation' : 'operations'}.`;
+        }
+
+        if (result.status === 'locked') {
+            return 'Another counter tab is syncing queued work.';
+        }
+
+        if (result.status === 'lease_lost') {
+            return 'The sync lease changed. Try again from this tab.';
+        }
+
+        if (result.status === 'retrying') {
+            return 'The connection failed. Queued work is preserved and will retry later.';
+        }
+
+        if (result.conflicts > 0) {
+            return `${result.conflicts} queued ${result.conflicts === 1 ? 'change needs' : 'changes need'} review.`;
+        }
+
+        if (result.rejected > 0) {
+            return `${result.rejected} queued ${result.rejected === 1 ? 'change was' : 'changes were'} rejected.`;
+        }
+
+        return 'Nothing to sync.';
+    }
+
+    private attachSyncTriggers(): void {
+        if (this.syncListenersAttached || typeof window === 'undefined') {
+            return;
+        }
+
+        this.syncListenersAttached = true;
+        window.addEventListener('online', this.boundSync);
+        window.addEventListener('focus', this.boundSync);
+    }
+
+    private detachSyncTriggers(): void {
+        if (!this.syncListenersAttached || typeof window === 'undefined') {
+            return;
+        }
+
+        window.removeEventListener('online', this.boundSync);
+        window.removeEventListener('focus', this.boundSync);
+        this.syncListenersAttached = false;
+    }
+
     public async signOut(): Promise<void> {
         this.cancelDraftSave();
+        this.detachSyncTriggers();
         const userId = this.state.user?.id;
         const csrfToken = this.state.csrfToken;
 
@@ -361,6 +481,8 @@ export class CounterController {
                 storageMessage,
             };
             this.render();
+            this.attachSyncTriggers();
+            void this.syncNow(false);
         } catch (error) {
             if (version !== this.scopeVersion) {
                 return;
@@ -405,6 +527,7 @@ export class CounterController {
                     lastSyncedAt: snapshot.capturedAt,
                 };
                 this.render();
+                this.attachSyncTriggers();
 
                 return;
             }
@@ -526,6 +649,9 @@ export class CounterController {
             .forEach((button) => button.addEventListener('click', () => {
                 void this.submitStatus(button.dataset.counterTransition ?? '');
             }));
+
+        this.root.querySelector<HTMLButtonElement>('[data-counter-sync]')
+            ?.addEventListener('click', () => void this.syncNow(true));
 
         this.root.querySelector<HTMLButtonElement>('[data-detail-get-link]')
             ?.addEventListener('click', () => void this.getTrackingLink());
@@ -796,6 +922,9 @@ export class CounterController {
                 baseVersion: detail.version,
                 dependsOn: predecessor?.opId ?? null,
                 expectedVersion,
+                attempts: 0,
+                nextAttemptAt: null,
+                claimFence: null,
             };
 
             await this.store.putCommand(command);
@@ -1306,6 +1435,9 @@ export class CounterController {
                         baseVersion: 0,
                         dependsOn: null,
                         expectedVersion: null,
+                        attempts: 0,
+                        nextAttemptAt: null,
+                        claimFence: null,
                     });
                     await this.store.putReceipt({
                         opId: payload.op_id,
@@ -1413,6 +1545,9 @@ export class CounterController {
                 baseVersion: 0,
                 dependsOn: null,
                 expectedVersion: null,
+                attempts: 0,
+                nextAttemptAt: null,
+                claimFence: null,
             }, summary);
 
             const pendingSummary = {

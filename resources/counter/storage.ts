@@ -6,6 +6,7 @@ export type CounterStorageErrorCode =
     | 'QUOTA_EXCEEDED'
     | 'SCOPE_REQUIRED'
     | 'SCOPE_MISMATCH'
+    | 'SYNC_LEASE_LOST'
     | 'FAILED';
 
 export class CounterStorageError extends Error {
@@ -104,7 +105,22 @@ export interface StoredCommand {
     baseVersion: number;
     dependsOn: string | null;
     expectedVersion: number | null;
+    attempts: number;
+    nextAttemptAt: string | null;
+    claimFence: number | null;
     createdAt: string;
+}
+
+export interface SyncClaim {
+    ownerId: string;
+    fence: number;
+    expiresAt: string;
+}
+
+export class SyncLeaseLostError extends CounterStorageError {
+    public constructor() {
+        super('SYNC_LEASE_LOST', 'Another counter tab owns the sync runner lease.');
+    }
 }
 
 export interface StoredReceipt {
@@ -174,7 +190,15 @@ export interface CounterStorePort {
     ): Promise<void>;
     listCommands(): Promise<StoredCommand[]>;
     putCommand(command: Omit<StoredCommand, 'key' | 'scopeKey' | 'createdAt'>): Promise<void>;
-    updateCommandState(opId: string, state: StoredCommand['state']): Promise<void>;
+    updateCommandState(
+        opId: string,
+        state: StoredCommand['state'],
+        claim?: SyncClaim,
+        retry?: { attempts: number; nextAttemptAt: string | null },
+    ): Promise<void>;
+    claimSyncLock(ownerId: string, ttlMs?: number): Promise<SyncClaim | null>;
+    isSyncLockCurrent(claim: SyncClaim): Promise<boolean>;
+    releaseSyncLock(claim: SyncClaim): Promise<void>;
     putReceipt(receipt: Omit<StoredReceipt, 'key' | 'scopeKey' | 'storedAt'>): Promise<void>;
     putSummary(summary: Omit<StoredRepairSummary, 'key' | 'scopeKey'>): Promise<void>;
     putDraft(draftId: string, payload: IntakeDraftPayload): Promise<void>;
@@ -450,12 +474,29 @@ export class CounterStore implements CounterStorePort {
         });
     }
 
-    public async updateCommandState(opId: string, state: StoredCommand['state']): Promise<void> {
+    public async updateCommandState(
+        opId: string,
+        state: StoredCommand['state'],
+        claim?: SyncClaim,
+        retry?: { attempts: number; nextAttemptAt: string | null },
+    ): Promise<void> {
         const scopeKey = this.scopeKey;
 
         await this.guard(async () => {
             const database = await this.database();
-            const transaction = database.transaction(STORES.commands, 'readwrite');
+            const stores = claim ? [STORES.commands, STORES.metadata] : [STORES.commands];
+            const transaction = database.transaction(stores, 'readwrite');
+
+            if (claim) {
+                const lock = await requestResult(
+                    transaction.objectStore(STORES.metadata).get(`sync_lock:${scopeKey}`),
+                ) as { value?: SyncClaim } | undefined;
+
+                if (!lock?.value || !this.claimMatches(lock.value, claim)) {
+                    throw new SyncLeaseLostError;
+                }
+            }
+
             const store = transaction.objectStore(STORES.commands);
             const command = await requestResult(store.get(recordKey(scopeKey, opId))) as StoredCommand | undefined;
 
@@ -463,10 +504,90 @@ export class CounterStore implements CounterStorePort {
                 throw new CounterStorageError('FAILED', 'The queued command was not found.');
             }
 
-            store.put({ ...command, state });
+            store.put({
+                ...command,
+                state,
+                ...(claim ? { claimFence: claim.fence } : {}),
+                ...(retry ? { attempts: retry.attempts, nextAttemptAt: retry.nextAttemptAt } : {}),
+            });
 
             await transactionComplete(transaction);
         });
+    }
+
+    public async claimSyncLock(ownerId: string, ttlMs: number = 30_000): Promise<SyncClaim | null> {
+        const scopeKey = this.scopeKey;
+
+        return this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.metadata, 'readwrite');
+            const store = transaction.objectStore(STORES.metadata);
+            const key = `sync_lock:${scopeKey}`;
+            const fenceKey = `sync_fence:${scopeKey}`;
+            const existing = await requestResult(store.get(key)) as { value?: SyncClaim } | undefined;
+            const fence = await requestResult(store.get(fenceKey)) as { value?: number } | undefined;
+            const now = Date.now();
+
+            if (existing?.value && Date.parse(existing.value.expiresAt) > now && existing.value.ownerId !== ownerId) {
+                await transactionComplete(transaction);
+
+                return null;
+            }
+
+            const nextFence = Math.max(existing?.value?.fence ?? 0, fence?.value ?? 0) + 1;
+            const claim: SyncClaim = {
+                ownerId,
+                fence: nextFence,
+                expiresAt: new Date(now + ttlMs).toISOString(),
+            };
+
+            store.put({ key, value: claim });
+            store.put({ key: fenceKey, value: nextFence });
+
+            await transactionComplete(transaction);
+
+            return claim;
+        });
+    }
+
+    public async isSyncLockCurrent(claim: SyncClaim): Promise<boolean> {
+        const scopeKey = this.scopeKey;
+
+        return this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.metadata, 'readonly');
+            const record = await requestResult(
+                transaction.objectStore(STORES.metadata).get(`sync_lock:${scopeKey}`),
+            ) as { value?: SyncClaim } | undefined;
+
+            await transactionComplete(transaction);
+
+            return record?.value ? this.claimMatches(record.value, claim) : false;
+        });
+    }
+
+    public async releaseSyncLock(claim: SyncClaim): Promise<void> {
+        const scopeKey = this.scopeKey;
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.metadata, 'readwrite');
+            const store = transaction.objectStore(STORES.metadata);
+            const key = `sync_lock:${scopeKey}`;
+            const record = await requestResult(store.get(key)) as { value?: SyncClaim } | undefined;
+
+            if (record?.value && this.claimMatches(record.value, claim)) {
+                store.delete(key);
+            }
+
+            await transactionComplete(transaction);
+        });
+    }
+
+    private claimMatches(current: SyncClaim, claim: SyncClaim): boolean {
+        return current.ownerId === claim.ownerId
+            && current.fence === claim.fence
+            && Date.parse(current.expiresAt) > Date.now();
     }
 
     public async putSummary(summary: Omit<StoredRepairSummary, 'key' | 'scopeKey'>): Promise<void> {

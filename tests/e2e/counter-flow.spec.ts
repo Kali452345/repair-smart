@@ -179,7 +179,7 @@ test('owner completes intake, status update, tracking link and logout', async ({
     await expect(page.getByRole('link', { name: 'Staff sign-in' })).toHaveAttribute('href', '/login');
 });
 
-test('offline intake survives a reload as a pending local job', async ({ page }) => {
+test('offline intake survives a reload and syncs when reconnected', async ({ page }) => {
     await signIn(page, fixtures.owner);
     await page.goto('/counter');
     await waitForCounter(page);
@@ -205,9 +205,25 @@ test('offline intake survives a reload as a pending local job', async ({ page })
     await page.reload();
     await waitForCounter(page);
 
-    await expect(page.locator('#counter-root')).toContainText('Pending sync');
-    await expect(page.locator('#counter-root')).toContainText(/LOCAL-[A-F0-9]{6}/);
+    await expect(page.locator('#counter-root')).not.toContainText('Pending sync', { timeout: 20_000 });
+    await expect(page.locator('#counter-root')).not.toContainText(/LOCAL-[A-F0-9]{6}/);
 
-    await page.locator('[data-queue-row][data-pending="1"]').first().click();
-    await expect(page.locator('[data-counter-notice]')).toContainText('saved on this device');
+    const commandStates = await page.evaluate(() => new Promise<string[]>((resolve, reject) => {
+        const request = indexedDB.open('repair-smart-counter');
+
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+            const database = request.result;
+            const transaction = database.transaction('commands', 'readonly');
+            const getAll = transaction.objectStore('commands').getAll();
+
+            getAll.onsuccess = () => {
+                resolve((getAll.result as Array<{ state: string }>).map((command) => command.state));
+                database.close();
+            };
+            getAll.onerror = () => reject(getAll.error);
+        };
+    }));
+
+    expect(commandStates).toContain('accepted');
 });
