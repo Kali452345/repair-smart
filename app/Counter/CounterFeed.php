@@ -40,11 +40,14 @@ final class CounterFeed
     public function bootstrap(User $actor, Shop $shop, string $branchId): array
     {
         return $this->tenantContext->run($shop->id, function () use ($actor, $shop, $branchId): array {
+            // Reads only need to keep the branch cursor stable while the
+            // snapshot is assembled. A shared lock lets concurrent
+            // bootstraps proceed; writers still take an exclusive lock.
             $branch = Branch::query()
                 ->where('shop_id', $shop->id)
                 ->whereKey($branchId)
                 ->where('active', true)
-                ->lockForUpdate()
+                ->sharedLock()
                 ->first();
 
             if (! $branch) {

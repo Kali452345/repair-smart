@@ -331,6 +331,8 @@ F11-04 makes device/data failures actionable. Storage errors map to reload/close
 
 F11-05 adds accessibility verification: role/name and keyboard/focus smoke checks, 44 px touch targets, sampled AA contrast (muted counter text darkened to stone-600), non-color status text, and 200% CSS zoom at 360 px. Counter API rate limits are config-bound and raised only in the isolated E2E process. Evidence: `reports/browser/2026-11-11-5f4a77d-accessibility.md`.
 
+F11-06 adds a 30-session benchmark and tuning. `CounterFeed::bootstrap()` now uses a shared branch lock so read snapshots proceed concurrently while writers keep the exclusive branch lock; the lookup query gains `(shop_id, branch_id, display_number)`. On a 2-vCPU/1.9-GiB host with 100 repairs, bootstrap p95 fell from ~1.2 s to ~0.74 s; intake/status p95 stayed ~1.7-2.0 s under 30 simultaneous writers, which is serialized by design. Worker throughput was ~77 messages/s with a no-op provider. The remaining read latency is host CPU/process contention, not a missing query index; production sizing must use a larger staging host and an HTTP load test. Evidence: `reports/performance/2026-11-11-6366bbe-data-queue.md`.
+
 ## 9 PWA cache and release protocol
 
 Use a stable, identity-free `/counter/` shell route and a worker scoped to `/counter/`. Do not put private content in the shell or precache HTML returned after auth. Scope worker routing to the shell, manifest resources and allowlisted immutable counter assets. Let API, login, Filament, public token and other requests use normal network behavior. A fresh online session can retrieve and cache the core asset set on its first successful setup.

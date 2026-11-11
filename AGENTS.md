@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 closed the PWA shell through foreground/mobile recovery; physical Android/iOS install and the real SMS handset remain launch checks. Phase 11 has started: F11-01 authorization/invitation binding, F11-02 privacy/logging, F11-03 race/transaction failures, F11-04 device/data failure paths, and F11-05 accessibility/small screens are complete. Phase 11 continues at F11-06 data/queue performance. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 closed the PWA shell through foreground/mobile recovery; physical Android/iOS install and the real SMS handset remain launch checks. Phase 11 has started: F11-01 authorization/invitation binding, F11-02 privacy/logging, F11-03 race/transaction failures, F11-04 device/data failure paths, F11-05 accessibility/small screens, and F11-06 performance are complete. Phase 11 continues at F11-07 deployment compatibility. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -391,10 +391,11 @@ Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are comple
 - F11-03 added deterministic two-connection contention tests for duplicate receipts, display-number allocation, same-repair versions, worker claims, token rotation, and forced repair rollback. Evidence is in [reports/recovery/2026-11-11-dfc07d7-race-failure.md](reports/recovery/2026-11-11-dfc07d7-race-failure.md).
 - F11-04 added actionable storage failure/retry states, explicit data-loss wording, tab-close and discard browser flows, and E2E-only login/counter rate-limit overrides. Evidence is in [reports/recovery/2026-11-11-5f4a77d-device-data-failure.md](reports/recovery/2026-11-11-5f4a77d-device-data-failure.md).
 - F11-05 added accessibility/zoom smoke coverage, fixed muted-text contrast to AA, and verified 44 px targets, keyboard/focus order, roles/names, and 200% zoom at 360 px. Evidence is in [reports/browser/2026-11-11-5f4a77d-accessibility.md](reports/browser/2026-11-11-5f4a77d-accessibility.md).
+- F11-06 added the 30-session benchmark, switched bootstrap to a shared branch lock, added the lookup index, and measured bootstrap p95 down from ~1.2 s to ~0.74 s. Evidence is in [reports/performance/2026-11-11-6366bbe-data-queue.md](reports/performance/2026-11-11-6366bbe-data-queue.md).
 
 ### In Progress
 
-- F11-06: data/queue performance with a synthetic active branch, 30 concurrent staff sessions, latency/contention/worker throughput, and index/budget tuning.
+- F11-07: old-client/backend compatibility, old pending command replay after deploy, update/worker rollback, and index migration.
 
 ### Not Yet Implemented
 

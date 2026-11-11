@@ -4839,3 +4839,56 @@ Added accessibility/zoom browser coverage, fixed a real AA contrast miss, and st
 ### Next AI
 
 Start F11-06. Generate a synthetic active branch and exercise 30 concurrent staff sessions with representative reads/writes. Measure list, command, and delta latency, branch lock contention, and worker throughput; record hardware, connection settings, workload, and results. Tune indexes/asset budgets from the measurements and identify any pilot-blocking bottleneck.
+
+## 2026-11-11 F11-06 Verify data and queue performance
+
+### Worked on
+
+Built a 30-session benchmark, found the exclusive bootstrap branch lock as the main read bottleneck, tuned it, and measured the result.
+
+### Changed
+
+- Added `scripts/benchmark-counter.php`:
+  - Refuses non-`_test`/`_bench` databases.
+  - Seeds one branch, 30 staff, 100 active repairs, statuses, and change rows.
+  - Forks 30 sessions with bootstrap/changes/lookup iterations plus one intake/status each.
+  - Measures p50/p95/max, wall time, SMS worker throughput, and EXPLAIN plans.
+  - Cleans up every synthetic row.
+- Changed `CounterFeed::bootstrap()` to a shared branch lock; concurrent reads no longer serialize, while writes keep the exclusive branch lock.
+- Added `repairs_shop_branch_display_index` on `(shop_id, branch_id, display_number)`; the lookup plan uses it.
+- Recorded before/after results: bootstrap p50 848→501 ms, p95 1,200→742 ms; intake/status p95 ~1.7-2.0 s under 30 writers; worker ~77 messages/s.
+- Added `reports/performance/2026-11-11-6366bbe-data-queue.md` and `reports/performance/README.md`.
+- Recorded ADR-085 and updated reports README, testing, technical design, local-development, and verification/release docs.
+- Stabilized the accessibility Tab check and update sync retry after late renders/startup sync.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php scripts/benchmark-counter.php 30 5 100` | Completed with 0 errors |
+| `composer test` | 326 tests, 3029 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 112 tests passed |
+| `npm run test:e2e` | 18 passed, 1 skipped (gated bandwidth harness) |
+| `npm run build` | Passed; counter CSS 25.78 kB, counter JS 112.51 kB; release `sha256-53c1bbd...` |
+
+### Verification
+
+- 30-session run completed; no session errors.
+- Shared bootstrap lock improved p50/p95; writes remain serialized by design.
+- Lookup uses the new index; changes uses the existing seq index; bootstrap uses the shop/status index.
+- Worker processed 30 pending intents at ~77/s with a no-op provider.
+- All PHP/unit/typecheck/lint/E2E/build checks pass.
+
+### Remaining
+
+- F11-07 deployment compatibility is next.
+- Staging HTTP load test and larger host sizing remain staging checks.
+- Real provider latency is still excluded; F09-08 is blocked.
+- Physical install/SMS/CI gates remain open.
+- F01-06 GitHub Actions execution remains deferred under ADR-014.
+
+### Next AI
+
+Start F11-07. Run an old compiled counter client against the candidate backend, queue an old-version operation before deploy and replay it after deploy, exercise an update failure, worker rollback, and index migration, and prove old pending commands reach a valid outcome without silent discard. Verify current and previous release assets load as designed.

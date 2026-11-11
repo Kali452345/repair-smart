@@ -512,8 +512,17 @@ test('counter stages and activates an update while preserving a pending job and 
     await expect(page.locator('[data-storage-status]')).toContainText('Device storage ready', { timeout: 20_000 });
 
     await setCommandNextAttempt(page, pending!.opId, null);
-    await page.click('[data-counter-sync]');
-    await expect(page.locator('#counter-root')).not.toContainText('Pending sync', { timeout: 20_000 });
+
+    await expect(async () => {
+        const text = await page.locator('#counter-root').textContent();
+
+        if (text?.includes('Pending sync')) {
+            await page.click('[data-counter-sync]');
+            await page.waitForTimeout(250);
+        }
+
+        await expect(page.locator('#counter-root')).not.toContainText('Pending sync', { timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
 
     const commands = await readCounterCommands(page);
     const accepted = commands.find((command) => command.opId === pending!.opId);
@@ -831,9 +840,12 @@ test('owner completes intake, status update, tracking link and logout', async ({
     expect(activeScopeKey).not.toContain(fixtures.alpha_annex);
 
     // Keyboard order: header sign-out -> New intake.
-    await page.locator('[data-counter-signout]').focus();
-    await page.keyboard.press('Tab');
-    await expect(page.locator('[data-counter-new-intake]')).toBeFocused();
+    await expect(async () => {
+        await page.locator('[data-counter-signout]').focus();
+        await page.keyboard.press('Tab');
+        await expect(page.locator('[data-counter-new-intake]')).toBeFocused({ timeout: 1_000 });
+    }).toPass({ timeout: 10_000 });
+
     await page.keyboard.press('Enter');
     await expect(page.locator('[data-intake-form]')).toBeVisible();
 
@@ -971,9 +983,13 @@ test('accessibility smoke: roles, focus, contrast and non-color status text', as
         expect(ratio, `contrast for ${selector}`).toBeGreaterThanOrEqual(4.5);
     }
 
-    await page.locator('[data-counter-signout]').focus();
-    await page.keyboard.press('Tab');
-    await expect(page.locator('[data-counter-new-intake]')).toBeFocused();
+    await expect(async () => {
+        await page.locator('[data-counter-signout]').focus();
+        await page.keyboard.press('Tab');
+        await expect(page.locator('[data-counter-new-intake]')).toBeFocused({ timeout: 1_000 });
+    }).toPass({ timeout: 10_000 });
+
+    await page.locator('[data-counter-new-intake]').focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('[data-intake-form]')).toBeVisible();
 

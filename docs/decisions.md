@@ -3963,3 +3963,60 @@ The smoke test is fast, deterministic, and checks the most important accessibili
 - Browser UI zoom/OS text scaling is tested on real devices.
 - Touch target sizes or long-label layouts change.
 - Rate-limit values need production tuning.
+
+
+## ADR-085 - Shared bootstrap lock, lookup index, and 30-session benchmark
+
+### Decision
+
+Performance harness:
+
+- Add `scripts/benchmark-counter.php`:
+  - Refuses non-`_test`/`_bench` databases.
+  - Seeds one synthetic branch, 30 staff, 100 active repairs, statuses, and change rows.
+  - Forks 30 staff sessions; each performs bootstrap/changes/lookup iterations plus one intake and one status update.
+  - Aggregates p50/p95/max latency and wall time.
+  - Measures SMS worker throughput with a no-op accepting provider.
+  - Runs EXPLAIN (ANALYZE, BUFFERS) plans and cleans up every synthetic row.
+
+Tuning:
+
+- Change `CounterFeed::bootstrap()` from `lockForUpdate()` to `sharedLock()` on the branch. Reads keep the cursor stable and can run concurrently; writers still take an exclusive branch lock.
+- Add `repairs_shop_branch_display_index` on `(shop_id, branch_id, display_number)` for explicit repair lookup (migration `2026_11_11_000034`).
+- Keep the branch write lock for intake/status; display-number and version correctness depend on it.
+- No asset-budget change: the current build is ~32.7 KB gzip core, under the 200 KB target.
+
+Results (2 vCPU, 1.9 GiB, 100 repairs, 30 sessions):
+
+- Bootstrap p50 848 ms -> 501 ms; p95 1,200 ms -> 742 ms.
+- Intake/status p95 ~1.7-2.0 s under 30 simultaneous writers; branch lock serialization is expected.
+- Lookup now uses the new composite index.
+- Worker throughput ~77 messages/s with a no-op provider.
+- The remaining read latency is CPU/process contention on the 2-vCPU host, not a missing DB index.
+
+### Context
+
+F11-06 needs a repeatable workload to find pilot-blocking bottlenecks. The benchmark showed exclusive bootstrap locks serializing all reads, while the actual repair/status queries were sub-millisecond. The pilot host is much smaller than a production host, so the result is a tuning signal, not a production SLA.
+
+### Alternatives considered
+
+- Remove the bootstrap branch lock entirely. A writer could change the cursor between the repair snapshot and cursor read, causing a missed repair in the delta.
+- Use `REPEATABLE READ` for bootstrap. A larger isolation change; the shared lock is simpler and keeps the existing transaction model.
+- Change writes to `SKIP LOCKED` or optimistic allocation. Display numbers/versions need serialization; skipping could duplicate or gap numbers.
+- Add more indexes. The measured queries already use existing/new indexes; adding unused indexes increases write cost.
+- Change the asset budget. The current core is far below 200 KB; no need.
+- Only run sequential timing. It would miss the branch lock contention and CPU saturation that 30 sessions expose.
+- Run HTTP load through `artisan serve`. The built-in server is single-threaded; direct service calls isolate the database/lock behavior. A staging HTTP test remains a follow-up.
+
+### Why this was selected
+
+The shared lock fixes the measured read serialization without weakening the branch-consistency guarantee. The lookup index matches the exact filter set and is confirmed by EXPLAIN. The harness is repeatable, cleans up, and records the host/workload so the result is interpretable. Keeping the write lock preserves correctness; the report documents that production sizing must be based on a larger host and a real HTTP load test.
+
+### Revisit when
+
+- Staging/production host sizing is selected; rerun with an HTTP load test and realistic staff count.
+- The real SMS provider is configured; include network latency in worker throughput.
+- The branch has materially more historical repairs/changes; rerun EXPLAIN.
+- The bootstrap snapshot can use a different consistency mechanism.
+- More than 30 concurrent staff or multi-branch load is expected.
+- CI can run the benchmark reliably.
