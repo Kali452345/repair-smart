@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F08-04 status queue commit
+- HEAD: `749f761` (`Queue counter status commands with dependencies`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F08-04 commit/push.
 
@@ -196,6 +196,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
+- `749f761` F08-04 durable dependent status queue
 - `c8ca713` F08-03 atomic offline intake
 - `0fe346b` F08-02 bootstrap/lease persistence
 - `7486352` F08-01 versioned IndexedDB storage
