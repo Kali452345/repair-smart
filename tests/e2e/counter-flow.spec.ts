@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Page } from '@playwright/test';
 
 interface E2eFixtures {
     password: string;
@@ -706,6 +706,64 @@ test('an unresponsive counter tab defers the update until it can acknowledge', a
     await second.close();
 });
 
+test('cache eviction does not report offline ready and recovers when reconnected', async ({ page, context }) => {
+    test.setTimeout(60_000);
+    await page.goto('/counter');
+    await page.waitForSelector('#counter-root[data-state="unauthenticated"]');
+    await expect(page.locator('[data-offline-status]')).toContainText('Offline ready', { timeout: 20_000 });
+
+    await page.evaluate(async () => {
+        for (const name of await caches.keys()) {
+            await caches.delete(name);
+        }
+    });
+
+    await context.setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+    await expect(page.locator('[data-offline-status]')).not.toContainText('Offline ready');
+    await expect(page.locator('[data-offline-status]')).toContainText(/incomplete|unavailable/i, { timeout: 30_000 });
+    await expect(page.locator('[data-offline-retry]')).toBeVisible();
+
+    // Reconnecting fires the online handler, which repairs the cache without a click.
+    await context.setOffline(false);
+    await expect(page.locator('[data-offline-status]')).toContainText('Offline ready', { timeout: 30_000 });
+    await expect(page.locator('[data-offline-retry]')).toBeHidden();
+});
+
+test('mobile emulation reopens the counter offline from the installed-like shell', async ({ browser }) => {
+    const context = await browser.newContext({ ...devices['Pixel 7'] });
+    const page = await context.newPage();
+
+    await signIn(page, fixtures.owner);
+    await page.goto('/counter');
+    await waitForCounter(page);
+    await selectAlphaMain(page);
+    await expect(page.locator('[data-offline-status]')).toContainText('Offline ready', { timeout: 30_000 });
+
+    const manifest = await page.evaluate(async () => {
+        const response = await fetch('/counter/manifest.webmanifest');
+        const data = await response.json() as { display?: string; scope?: string };
+
+        return { display: data.display, scope: data.scope };
+    });
+
+    expect(manifest).toEqual({ display: 'standalone', scope: '/counter' });
+
+    await page.close();
+    await context.setOffline(true);
+
+    const offline = await context.newPage();
+    await offline.goto('/counter');
+    await offline.waitForSelector('#counter-root[data-state="ready"]', { timeout: 30_000 });
+    await expect(offline.locator('[data-counter-scope]')).toContainText('Alpha Main');
+    await expect(offline.locator('[data-offline-banner]')).toBeVisible();
+    await expect(offline.locator('[data-queue-row]').first()).toBeVisible();
+
+    await context.setOffline(false);
+    await context.close();
+});
+
 test('counter reopens offline into the remembered branch with a valid lease', async ({ page, context }) => {
     await signIn(page, fixtures.owner);
     await page.goto('/counter');
@@ -850,6 +908,17 @@ test('offline intake survives a reload and syncs when reconnected', async ({ pag
     await expect(page.locator('#counter-root')).toContainText('saved on this device');
     await expect(page.locator('[data-detail-share-url]')).toHaveCount(0);
     await expect(page.locator('[data-counter-transition]')).toHaveCount(0);
+
+    const backgroundSyncTags = await page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.ready;
+        const sync = (registration as ServiceWorkerRegistration & {
+            sync?: { getTags(): Promise<string[]> };
+        }).sync;
+
+        return sync ? await sync.getTags() : [];
+    });
+
+    expect(backgroundSyncTags).toEqual([]);
 
     await page.context().setOffline(false);
 

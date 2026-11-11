@@ -4576,3 +4576,58 @@ Measured the published bandwidth budgets with a repeatable browser harness and r
 ### Next AI
 
 Start F10-09. Test supported mobile browsers and install modes for foreground recovery, cache eviction, and installed offline navigation. If Background Sync is used, keep it an enhancement with the same auth/queue rules. Prove a device without Background Sync still sends pending jobs when reopened online, and cache eviction returns to connected setup without a false offline-ready state. Complete the Phase 10 gate.
+
+## 2026-11-11 F10-09 Validate connectivity recovery on devices
+
+### Worked on
+
+Verified foreground-only recovery without Background Sync, cache-eviction readiness, and installed-like offline navigation in Chrome mobile emulation and WebKit iPhone emulation.
+
+### Changed
+
+- Added a cache-eviction Playwright flow:
+  - Deletes shell/asset/meta caches while online, goes offline, and triggers a readiness check.
+  - Proves the UI shows `Offline setup is incomplete. Retry when online.` rather than `Offline ready`.
+  - Reconnecting repairs the cache automatically and returns to `Offline ready`.
+- Extended the offline intake flow to assert `registration.sync.getTags()` is empty (no Background Sync dependency) while the pending job syncs after reconnection.
+- Added a Pixel 7 Chrome flow for signed-in offline reopen from the cached shell.
+- Installed Playwright WebKit + system dependencies and added `playwright.webkit.config.ts` plus `tests/e2e/mobile-webkit.spec.ts`:
+  - iPhone 13 emulation, manifest start/scope/standalone, service-worker control, no Background Sync tags.
+  - Close online, go offline, reopen into Alpha Main with queue/banner and no horizontal overflow.
+- Updated Playwright config to ignore the WebKit-only spec in the default Chrome suite and added the WebKit config to TypeScript checking.
+- Added `reports/browser/2026-11-11-d24abea-connectivity-recovery.md`.
+- Recorded ADR-079 and updated technical design, security, testing, local-development, and verification/release docs.
+- Closed the Phase 10 gate locally with physical device/handset checks recorded as launch gates.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run test:e2e` | 14 Playwright flows passed; 1 skipped (gated bandwidth harness) |
+| `COUNTER_BANDWIDTH=1 npm run test:e2e -- --grep "bandwidth budget"` | 1 passed |
+| `npm run test:e2e -- --config=playwright.webkit.config.ts` | 1 WebKit iPhone flow passed |
+| `composer test` | 307 tests, 2328 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 110 tests passed |
+| `npm run build` | Passed; counter CSS 25.78 kB, counter JS 111.18 kB; release `sha256-2ed27c...e32c` |
+
+### Verification
+
+- No Background Sync tags are registered; pending intake syncs through foreground triggers after reconnect.
+- Cache eviction never leaves `Offline ready`; reconnect repairs the cache and hides Retry.
+- Pixel 7 and WebKit iPhone reopen into the saved Alpha Main scope offline with queue/banner.
+- WebKit manifest scope/start/standalone and no-overflow checks pass.
+- Phase 10 gate is complete locally; physical install/OS backgrounding and real SMS remain launch checks.
+
+### Remaining
+
+- Phase 11 starts at F11-01 complete authorization matrix.
+- Physical Android/iOS install/home-screen launch remains a launch check.
+- Old-release cache cleanup is deferred.
+- The Phase 09 real SMS gate remains open under F09-08.
+- F01-06 GitHub Actions execution remains deferred under ADR-014.
+
+### Next AI
+
+Start F11-01. Build a complete authorization matrix across anonymous, platform-only, owner, front desk, disabled membership, wrong branch, wrong shop, multi-shop users, and direct IDs for every resource, command, admin action, and token path. Prove every denied attempt produces no data or side effect, and run SQL tests as the actual restricted runtime role.

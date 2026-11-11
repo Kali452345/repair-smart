@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 has started: F10-01 manifest/icons/install, F10-02 release descriptor, F10-03 worker/static cache, F10-04 offline readiness/cold reopen, F10-05 release discovery, F10-06 update staging/activation, F10-07 multi-tab updates/migrations, and F10-08 bandwidth measurement are complete. Phase 10 continues at F10-09 device connectivity recovery. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 closed manifest/icons/install, release descriptor, worker/static cache, offline readiness, release discovery, update staging/activation, multi-tab/migrations, bandwidth, and foreground/mobile recovery; physical Android/iOS install and the real SMS handset remain launch checks. Phase 11 starts at F11-01 complete authorization matrix. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -385,14 +385,15 @@ Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-
 - Every known counter tab must acknowledge as idle before staging and before the pointer switch; busy/unresponsive tabs defer the update, closed tabs do not. Activation broadcasts to other tabs, which reload onto the same release. Old shells/assets are retained and the pointer records the previous release.
 - IndexedDB is at version 2; migrations are additive, preserve queued commands, and stale connections fail closed with `SCHEMA_OUTDATED` and reload guidance.
 - F10-08 measured cold core shell assets at 32,128 B gzip, warm static assets at 0 B, intake at 425 B gzip, status at 309 B gzip, guest tracking HTML at 1,168 B gzip, conditional checks at 304/0 B, and an accepted update at only new assets. Production must enable compression and immutable `/build/assets/*` caching. Evidence is in [reports/bandwidth/2026-11-11-2ed27c-bandwidth.md](reports/bandwidth/2026-11-11-2ed27c-bandwidth.md).
+- F10-09 verified foreground-only recovery without Background Sync, cache-eviction fail-closed/recovery, and installed-like offline reopen in Chrome Pixel 7 and WebKit iPhone 13 emulation. The Phase 10 gate is complete locally; physical device/install checks and the real SMS handset remain launch gates. Evidence is in [reports/browser/2026-11-11-d24abea-connectivity-recovery.md](reports/browser/2026-11-11-d24abea-connectivity-recovery.md).
 
 ### In Progress
 
-- F10-09: device connectivity recovery, installed offline navigation, cache eviction, and foreground/Background Sync behavior.
+- F11-01: complete authorization matrix across anonymous, platform-only, owner, front desk, disabled membership, wrong branch, wrong shop, multi-shop, and direct-ID paths.
 
 ### Not Yet Implemented
 
-- Old-release cache cleanup policy, real handset SMS evidence, and production launch gates.
+- Physical Android/iOS install/home-screen checks, old-release cache cleanup, real handset SMS evidence, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

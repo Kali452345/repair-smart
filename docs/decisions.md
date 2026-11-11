@@ -3684,3 +3684,46 @@ The harness is repeatable, phase-specific, and directly asserts the published bu
 - The public CSS or core bundle grows materially.
 - The guest page gains a logo or other static assets.
 - Background Sync or provider callbacks add new request types.
+
+
+## ADR-079 - Foreground-only recovery and mobile cache-eviction verification
+
+### Decision
+
+Recovery and device verification:
+
+- Do not use Background Sync as a dependency. The counter uses startup, `online`, `focus`, and manual sync triggers; `registration.sync.getTags()` is empty in Chrome and WebKit before/after pending work.
+- Cache eviction is fail-closed in the readiness UI:
+  - After caches are deleted, the shell must not continue to say `Offline ready`.
+  - A readiness check shows `Offline setup is incomplete. Retry when online.` and exposes Retry.
+  - Reconnecting triggers the automatic online repair and returns to `Offline ready`.
+- Add Chrome Pixel 7 mobile emulation and a focused WebKit iPhone 13 flow:
+  - Sign in, install-like manifest metadata, service-worker control, close, offline reopen, saved scope/queue, offline banner, no horizontal overflow.
+- Use `playwright.webkit.config.ts` on port 8011 for the focused WebKit flow; keep the default Chrome suite ignoring that spec.
+- Close the Phase 10 gate locally with physical Android/iOS installation, OS backgrounding, and the real handset SMS check recorded as launch gates.
+
+### Context
+
+The pilot uses Android Chrome and iOS Safari, and Background Sync is not consistently available. The counter already recovers in the foreground, but F10-09 needs proof that a browser without Background Sync still syncs pending work and that evicted caches do not leave a false offline-ready state. Physical devices are unavailable on this host, so WebKit and mobile emulation are the strongest available evidence. The Phase 10 gate must close without overstating physical-device verification.
+
+### Alternatives considered
+
+- Rely on Background Sync. It is not supported consistently, especially on iOS; the foreground path must remain the guarantee.
+- Add Background Sync as a fallback. It would add registration/auth/queue complexity without proving the cross-browser path.
+- Keep showing `Offline ready` after eviction. Staff would trust a shell that cannot actually open offline.
+- Reload automatically after eviction. Offline reload cannot render the shell; the open page should fail closed instead.
+- Test only desktop Chrome. It misses WebKit/Safari service-worker and layout behavior.
+- Skip WebKit because no iPhone is available. Installing Playwright WebKit gives useful engine coverage, provided the limitation is recorded.
+- Claim physical installation from emulation. It would misrepresent the evidence.
+
+### Why this was selected
+
+Foreground recovery matches the product guarantee and the documented pilot constraints. The readiness UI fails closed on eviction and recovers through the same online trigger staff already use. Pixel 7 Chrome and WebKit iPhone coverage exercise the supported engines and installed-like start URL without pretending emulation is a physical device. The gate is closed locally with explicit launch checks remaining.
+
+### Revisit when
+
+- Physical Android/iOS devices are available.
+- Background Sync becomes a required enhancement with explicit auth/queue rules.
+- Cache eviction behavior differs on a real iOS device.
+- Old release cache cleanup is designed.
+- The Phase 09 SMS gate and GitHub Actions gate are resolved.

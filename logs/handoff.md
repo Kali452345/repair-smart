@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F10-01 through F10-08 are complete.** The counter has install metadata, a release descriptor, a scoped static cache, offline readiness/cold reopen, release discovery, verified update staging/activation, multi-tab coordination/migrations, and measured bandwidth budgets. **Next task: F10-09 Validate connectivity recovery on devices.**
+**Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open.** The counter has install metadata, a release descriptor, a scoped static cache, offline readiness/cold reopen, release discovery, verified update staging/activation, multi-tab coordination/migrations, measured bandwidth budgets, and foreground/mobile recovery. **Next task: F11-01 Run a complete authorization matrix.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F10-09 in the [phased plan](../docs/phased-implementation-plan.md#f10-09-validate-connectivity-recovery-on-devices).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F11-01 in the [phased plan](../docs/phased-implementation-plan.md#f11-01-run-a-complete-authorization-matrix).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol), [ADR-077](../docs/decisions.md#adr-077---multi-tab-update-acknowledgement-and-forward-only-indexeddb-migrations), and [ADR-078](../docs/decisions.md#adr-078---measured-counter-bandwidth-budgets-and-caching-requirements).
-4. Inspect `resources/counter/sw.js`, `offline.ts`, `pwa.ts`, `app.ts`, `sync.ts`, `storage.ts`, `tests/e2e/counter-flow.spec.ts`, `tests/js/offline.test.ts`, `reports/bandwidth/2026-11-11-2ed27c-bandwidth.md`, and `docs/verification-and-release.md`.
+3. Read [Tenant context and security boundaries](../docs/technical-design.md#4-tenant-context-and-security-boundaries), [Launch checks](../docs/testing.md), [ADR-079](../docs/decisions.md#adr-079---foreground-only-recovery-and-mobile-cache-eviction-verification), and the Phase 10 gate in [Verification and release](../docs/verification-and-release.md#phase-10-gate-in-progress).
+4. Inspect `app/Policies/`, `app/Tenancy/`, `app/Http/Controllers/`, `routes/web.php`, `routes/api.php` or the counter route group, `app/Filament/`, `tests/Support/TenantFixtures.php`, `tests/Feature/`, and `database/setup/runtime-grants.sql`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `64e7e7c` (`Measure counter bandwidth budgets`)
+- HEAD: F10-09 recovery/device commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F10-08 commit/push.
+- Working tree: expected clean after the F10-09 commit/push.
 
 ## Phase 04 result
 
@@ -79,14 +79,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F10-09 requirements
+## F11-01 requirements
 
-- Test supported mobile browsers and install modes for foreground recovery.
-- If Background Sync is used, keep it an enhancement with the same auth/queue rules; do not rely on it for the cross-browser guarantee.
-- Prove a device without Background Sync still sends pending jobs when reopened on working internet.
-- Prove cache eviction returns to connected setup without showing a false offline-ready state.
-- Complete the Phase 10 gate: installed offline navigation, update consent, no data loss during upgrade, and measured bandwidth.
-- Record device/browser limitations honestly if a physical device is unavailable.
+- Test anonymous, platform-only, owner, front desk, disabled membership, wrong branch, and wrong shop for every resource, command, admin action, and token path.
+- Include multi-shop users and direct-ID attempts.
+- Prove every denied attempt produces no data or side effect.
+- Run SQL tests as the actual restricted runtime role.
+- Cover counter API, owner/platform panels, guest tracking, and public routes.
+- Record the matrix and any gaps; fix or explicitly accept them.
 
 ## Deferred CI gate
 
@@ -113,7 +113,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F10-09 device connectivity recovery, cache eviction, and the Phase 10 gate.
+- F11-01 complete authorization matrix and evidence.
 
 ## Broken or risky areas
 
@@ -159,7 +159,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: measured the counter bandwidth budgets, added a gated Playwright harness, and documented the compression/immutable-caching deployment requirements.
+2026-11-11: verified foreground-only recovery, cache-eviction readiness, and installed-like offline reopen in Chrome Pixel 7 and WebKit iPhone 13 emulation; closed the Phase 10 gate locally.
 
 ## Last test
 
@@ -167,39 +167,42 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `composer lint`: passed.
 - `npm run typecheck`: passed.
 - `npm run test:unit`: 110 tests passed.
-- `npm run test:e2e`: 12 passed, 1 skipped (gated bandwidth harness).
+- `npm run test:e2e`: 14 passed, 1 skipped (gated bandwidth harness).
 - `COUNTER_BANDWIDTH=1 npm run test:e2e -- --grep "bandwidth budget"`: 1 passed.
-- F10-08 evidence: `reports/bandwidth/2026-11-11-2ed27c-bandwidth.md`.
+- `npm run test:e2e -- --config=playwright.webkit.config.ts`: 1 WebKit iPhone flow passed.
+- F10-09 evidence: `reports/browser/2026-11-11-d24abea-connectivity-recovery.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
 
 - **GitHub Actions billing/account availability.** Owner action required before staging/launch evidence.
 - **SMS staging inputs.** EXT-004/EXT-006/EXT-007/EXT-008 are pending; F09-08 real delivery and the Phase 09 gate remain open.
+- **Physical device checks.** Android Chrome/iOS Safari installation, home-screen launch, OS backgrounding, and the real handset SMS run remain launch checks; Chrome Pixel 7 and WebKit iPhone emulation are the current evidence.
 - Refresh or revoke the exposed GitHub CLI token before further privileged GitHub operations.
 - External policy inputs remain open for SMS consent/retention, hosting, sender approval, incident ownership, and pilot participants.
 
 ## Recommended next action
 
-1. Exercise foreground recovery and installed offline navigation on supported browsers/modes.
-2. Prove a browser without Background Sync still syncs pending jobs when reopened online.
-3. Prove cache eviction returns to connected setup without a false offline-ready state.
-4. Record device/browser limitations and complete the Phase 10 gate.
-5. Run the full suites and record the gate.
+1. Build the full authorization matrix from the current routes, policies, panels, and token paths.
+2. Add HTTP/SQL/RLS tests as the restricted runtime role for every denied path.
+3. Prove denials leave no data or side effect, including direct IDs and multi-shop users.
+4. Record the matrix and any accepted gaps in a report.
+5. Run the full suites and continue with F11-02.
 
 ## Files most relevant to the next action
 
-- `resources/counter/sw.js`, `offline.ts`, `pwa.ts`, `app.ts`, `sync.ts`, `storage.ts`
-- `tests/e2e/counter-flow.spec.ts`, `tests/e2e/bandwidth.spec.ts`, `tests/js/`
-- `docs/verification-and-release.md` Phase 10 gate, `docs/testing.md`
-- `docs/technical-design.md` section 9
-- `docs/decisions.md` ADR-077, ADR-078
-- `reports/bandwidth/2026-11-11-2ed27c-bandwidth.md`
-- `reports/browser/2026-11-11-10cf16c-multitab-migrations.md`
+- `app/Policies/`, `app/Tenancy/`, `app/Http/Controllers/`, `app/Filament/`
+- `routes/web.php`, counter API route group, public tracking routes
+- `tests/Support/TenantFixtures.php`, `tests/Feature/`, `database/setup/runtime-grants.sql`
+- `docs/technical-design.md` section 4, `docs/testing.md`
+- `docs/decisions.md` ADR-014, ADR-079
+- `reports/browser/2026-11-11-d24abea-connectivity-recovery.md`
+- `docs/verification-and-release.md` Phase 10 gate
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F10-09 recovery/device commit
 - `64e7e7c` F10-08 bandwidth harness and report
 - `820b26b` F10-07 multi-tab coordination and IndexedDB migrations
 - `10cf16c` F10-06 counter update staging/activation

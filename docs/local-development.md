@@ -276,6 +276,8 @@ The command prompts for a password twice. To generate one instead, pass `--gener
 - It rejects missing files, non-counter imports, Filament/admin assets, and unsupported API/shell values.
 - `/counter/release.json` serves the descriptor with ETag/Last-Modified and 304 support. The counter checks it at startup/foreground with a 30-minute cooldown and shows a dismissible update banner. Accepting an update saves drafts, pauses new claims, stages/verifies missing assets, switches `/counter/active-release.json`, and reloads; failures keep the old build. Other open tabs must acknowledge as idle before staging/activation; an unresponsive tab defers the update. IndexedDB is at version 2; migrations are additive and preserve queued commands, and stale tabs ask for a reload.
 - Bandwidth evidence: `COUNTER_BANDWIDTH=1 npm run test:e2e -- --grep "bandwidth budget"` writes `test-results/bandwidth.json`. The default E2E run skips this harness. Staging/production must enable gzip or brotli and serve `/build/assets/*` with immutable caching; the local PHP server does neither.
+- WebKit iPhone check: `npx playwright install webkit`, `sudo npx playwright install-deps webkit`, then `npm run test:e2e -- --config=playwright.webkit.config.ts`. The focused config runs on port 8011 and only the `mobile-webkit.spec.ts` flow. The default Chrome suite ignores that spec.
+- Cache eviction safety: deleting the counter caches while offline should show an incomplete-setup warning, never `Offline ready`; reconnecting repairs the cache automatically. Background Sync is not used.
 
 ## Public web entry
 

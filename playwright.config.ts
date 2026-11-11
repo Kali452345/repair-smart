@@ -10,6 +10,7 @@ const serverEnv = Object.fromEntries(
 
 export default defineConfig({
     testDir: 'tests/e2e',
+    testIgnore: '**/mobile-webkit.spec.ts',
     fullyParallel: false,
     workers: 1,
     timeout: 120_000,

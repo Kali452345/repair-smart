@@ -300,7 +300,7 @@ The Phase 00 gate is closed. Phase 01 is complete: F01-07 passed from a clean wo
 
 The Phase 00 gate is closed. Phase 01 is complete: F01-07 passed from a clean worktree, and F01-06 CI is deferred at owner request because of the GitHub Actions billing issue. [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) requires the workflow to run and both jobs to be inspected before staging or launch. Phase 02 through Phase 08 local gates are complete; CI and the staging/browser walkthrough remain launch gates. Staging and launch external inputs remain pending and are tracked.
 
-Phase 07 closed the online counter interface before local persistence. Phase 08 closed the offline data and sync boundary; full offline navigation, service-worker caching, and installability remain Phase 10.
+Phase 07 closed the online counter interface before local persistence. Phase 08 closed the offline data and sync boundary. Phase 10 closed the PWA shell, worker cache, offline readiness, release discovery, update activation, multi-tab/migration behavior, bandwidth budgets, and foreground/mobile recovery locally; physical device and CI checks remain launch gates.
 
 ## Phase 09 gate
 
@@ -331,11 +331,13 @@ Phase 09 automated implementation is complete locally, but the Phase 09 gate is 
 | Update staging/activation | Complete | F10-06; Playwright update/failure flows, ADR-076 |
 | Multi-tab coordination/migrations | Complete | F10-07; `tabs.test.ts`, `storage.test.ts`, Playwright flows, ADR-077 |
 | Bandwidth budget | Complete | F10-08; [bandwidth evidence](../reports/bandwidth/2026-11-11-2ed27c-bandwidth.md), ADR-078 |
-| Device connectivity recovery/install gate | Open | F10-09 |
+| Foreground recovery and cache eviction | Complete | F10-09; [connectivity evidence](../reports/browser/2026-11-11-d24abea-connectivity-recovery.md), ADR-079 |
+| Installed-like offline navigation | Complete locally | Chrome Pixel 7 and WebKit iPhone 13 emulation |
+| Physical Android/iOS install and handset run | Open launch check | No physical devices on this host |
 | Real staging/handset SMS delivery | Open - blocked | F09-08; EXT-004/006/007/008 pending |
 | Deferred CI | Open launch gate | ADR-014 |
 
-Phase 10 automated implementation is complete through F10-08. The device/install gate (F10-09), real handset SMS delivery, and CI execution remain open. Staging must also verify HTTP compression and immutable `/build/assets/*` caching.
+The Phase 10 gate is complete locally. Physical Android/iOS installation, OS backgrounding, the real handset SMS check, and CI execution remain launch gates. Staging must also verify HTTP compression and immutable `/build/assets/*` caching.
 
 ## Review cadence
 

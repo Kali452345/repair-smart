@@ -18,6 +18,7 @@
         "tests/js/**/*.ts",
         "tests/e2e/**/*.ts",
         "vitest.config.ts",
-        "playwright.config.ts"
+        "playwright.config.ts",
+        "playwright.webkit.config.ts"
     ]
 }
