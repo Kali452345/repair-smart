@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 08 are complete. F09-01 through F09-05 are complete.** The SMS outbox, transactional intents, owner opt-out, templates, provider contract/fake, claim/lease worker, retry policy, and ambiguous reconciliation are in place. **Next task: F09-06 Implement and verify the provider adapter.**
+**Phase 00 through Phase 08 are complete. F09-01 through F09-06 are complete.** The SMS outbox, transactional intents, owner opt-out, templates, provider contract/fake, claim/lease worker, retries/ambiguous reconciliation, and the config-bound Hubtel adapter are in place. **Next task: F09-07 Reconcile delivery and expose safe status.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F09-06 in the [phased plan](../docs/phased-implementation-plan.md#f09-06-implement-and-verify-the-provider-adapter).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F09-07 in the [phased plan](../docs/phased-implementation-plan.md#f09-07-reconcile-delivery-and-expose-safe-status).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [SMS outbox and delivery](../docs/technical-design.md#10-sms-outbox-and-delivery), [ADR-067](../docs/decisions.md#adr-067---scheduled-sms-discovery-and-short-claim-leases), and [ADR-068](../docs/decisions.md#adr-068---retry-policy-pre-send-eligibility-and-ambiguous-reconciliation), then verify the current official Hubtel Business SMS docs before coding.
-4. Inspect `app/Sms/SmsProvider.php`, `SmsSendResult.php`, `UnconfiguredSmsProvider.php`, `app/Jobs/ProcessSmsOutboxMessage.php`, `app/Providers/AppServiceProvider.php`, `config/services.php`, `tests/Support/FakeSmsProvider.php`, `docs/external-inputs.md`, and `docs/security.md`.
+3. Read [SMS outbox and delivery](../docs/technical-design.md#10-sms-outbox-and-delivery), [ADR-068](../docs/decisions.md#adr-068---retry-policy-pre-send-eligibility-and-ambiguous-reconciliation), and [ADR-069](../docs/decisions.md#adr-069---hubtel-business-sms-adapter-and-classification), then re-check the current official Hubtel status/receipt docs before coding.
+4. Inspect `app/Sms/HubtelSmsProvider.php` (`lookupStatus`), `SmsDeliveryService.php`, `app/Models/SmsOutboxMessage.php`, `app/Enums/SmsDeliveryState.php`, `app/Sms/SmsSweep.php`, `routes/console.php`, `tests/Feature/HubtelSmsProviderTest.php`, and `tests/Feature/SmsRetryTest.php`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `2e496f6` (`Add SMS retries and ambiguous recovery`)
+- HEAD: F09-06 Hubtel adapter commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F09-05 commit/push.
+- Working tree: expected clean after the F09-06 commit/push.
 
 ## Phase 04 result
 
@@ -79,16 +79,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F09-06 requirements
+## F09-07 requirements
 
-- Use Hubtel Business SMS as the first adapter candidate.
-- Verify the current official docs, approved sender, endpoint, credentials/schema, status response, and limits before implementing.
-- Keep credentials and sender IDs outside the repository; bind config from the environment/secret store.
-- Implement HTTP timeouts and fixtures from verified response shapes.
-- Classify accepted, permanent rejection, temporary/retryable failure, and uncertain/ambiguous response.
-- Sanitize provider errors; never log credentials, recipient numbers, or message payloads.
-- Prove mocked transport covers success, throttling, auth failure, invalid number, and uncertain response.
-- Do not claim a real staging delivery; F09-08 verifies an approved handset.
+- Poll the provider for accepted messages with known message IDs.
+- Apply monotonic delivery transitions (accepted → delivered/failed) without regressing delivered.
+- Sanitize operator-visible delivery summaries.
+- Handle duplicate and delayed provider statuses safely.
+- If callbacks are enabled, verify their authenticity; otherwise document polling-only and keep callback routes unregistered.
+- Prove duplicate/delayed statuses do not regress delivered and repair state remains untouched.
 
 ## Deferred CI gate
 
@@ -115,7 +113,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F09-06 Hubtel Business SMS adapter, config-bound credentials/sender, HTTP timeouts, verified response fixtures, and sanitized transport error classification.
+- F09-07 delivery polling, monotonic status transitions, sanitized operator summaries, and duplicate/delayed status safety.
 
 ## Broken or risky areas
 
@@ -161,15 +159,15 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added retry/backoff, pre-I/O eligibility suppression, ambiguous abandoned-send recovery, and owner retry/close reconciliation.
+2026-11-11: added the verified Hubtel Business SMS adapter with config binding, sanitized classification, timeouts, and message-status lookup.
 
 ## Last test
 
-- `composer test`: 282 tests, 2105 assertions passed.
+- `composer test`: 293 tests, 2199 assertions passed.
 - `composer lint`: passed.
-- `php artisan test --filter=SmsRetryTest`: 15 tests, 79 assertions passed.
+- `php artisan test --filter=HubtelSmsProviderTest`: 11 tests, 94 assertions passed.
 - `npm run test:e2e` (4) and `npm run build`: passed.
-- F09-05 evidence: `reports/sms/2026-11-11-bedb69c-retries-ambiguous.md`.
+- F09-06 evidence: `reports/sms/2026-11-11-4dd51b5-hubtel-adapter.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -180,26 +178,28 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Verify current Hubtel Business SMS account/docs/sender requirements.
-2. Implement the config-bound adapter with timeouts and sanitized classification.
-3. Add HTTP fixtures for success, throttling, auth failure, invalid number, and uncertain response.
-4. Prove no credentials or personal data appear in logs and the provider is bound without changing the outbox contract.
-5. Run the full PHP/front-end/e2e suite and continue with F09-07.
+1. Add scheduled polling for accepted messages with known provider IDs.
+2. Apply monotonic delivered/failed transitions and sanitized operator summaries.
+3. Prove duplicate and delayed statuses cannot regress delivered or double-apply.
+4. Keep callback routes unregistered unless authenticity is verified; document polling-only.
+5. Run the full PHP/front-end/e2e suite and continue with F09-08.
 
 ## Files most relevant to the next action
 
-- `app/Sms/SmsProvider.php`, `SmsSendResult.php`, `UnconfiguredSmsProvider.php`
-- `app/Providers/AppServiceProvider.php`, `config/services.php`
-- `app/Jobs/ProcessSmsOutboxMessage.php`, `app/Sms/SmsRetryPolicy.php`
-- `tests/Support/FakeSmsProvider.php`, `tests/Feature/SmsDispatchTest.php`
+- `app/Sms/HubtelSmsProvider.php` (`lookupStatus`)
+- `app/Sms/SmsDeliveryService.php`, `SmsRetryPolicy.php`
+- `app/Models/SmsOutboxMessage.php`, `app/Enums/SmsDeliveryState.php`
+- `app/Sms/SmsSweep.php`, `routes/console.php`, `app/Console/Commands/`
+- `tests/Feature/HubtelSmsProviderTest.php`, `SmsRetryTest.php`
 - `docs/external-inputs.md` (EXT-006/EXT-007/EXT-008)
 - `docs/technical-design.md` section 10
-- `docs/decisions.md` ADR-066, ADR-067, ADR-068
-- `reports/sms/2026-11-11-bedb69c-retries-ambiguous.md`
+- `docs/decisions.md` ADR-068, ADR-069
+- `reports/sms/2026-11-11-4dd51b5-hubtel-adapter.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F09-06 Hubtel adapter commit
 - `2e496f6` F09-05 SMS retries and ambiguous recovery
 - `bedb69c` F09-04 scheduled SMS dispatch and claiming
 - `25a5698` F09-03 SMS templates and provider contract

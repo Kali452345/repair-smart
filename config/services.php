@@ -28,6 +28,17 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'hubtel' => [
+        'sms' => [
+            'base_url' => env('HUBTEL_SMS_BASE_URL', 'https://sms.hubtel.com'),
+            'client_id' => env('HUBTEL_SMS_CLIENT_ID'),
+            'client_secret' => env('HUBTEL_SMS_CLIENT_SECRET'),
+            'sender_id' => env('HUBTEL_SMS_SENDER_ID'),
+            'timeout' => (int) env('HUBTEL_SMS_TIMEOUT', 10),
+            'connect_timeout' => (int) env('HUBTEL_SMS_CONNECT_TIMEOUT', 5),
+        ],
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 08 are complete. F09-01 through F09-05 are complete: the tenant-scoped SMS outbox, transactional intents, suppression/opt-out, templates, provider contract/fake, scheduled claim/lease worker, retries, and ambiguous recovery are in place. Phase 09 continues at F09-06 the real provider adapter. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 08 are complete. F09-01 through F09-06 are complete: the tenant-scoped SMS outbox, transactional intents, suppression/opt-out, templates, provider contract/fake, claim/lease worker, retries/ambiguous recovery, and the config-bound Hubtel adapter are in place. Phase 09 continues at F09-07 delivery reconciliation and safe status. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -373,14 +373,15 @@ Phase 00 through Phase 08 are complete. F09-01 through F09-05 are complete: the 
 - Deterministic intake/Ready templates contain only the shop name and trusted tracking URL. The typed provider contract distinguishes accepted, failed, and ambiguous outcomes, carries bounded provider IDs/errors, and has a deterministic test fake.
 - `sms:dispatch-due` sweeps enabled shops every minute; jobs claim due rows with a 60-second owner/lease, send outside the lock, and record accepted/failed/ambiguous under a stale-owner fence. The unconfigured provider fails closed until F09-06.
 - Retryable failures back off 1/5/30 minutes up to four attempts; provider Retry-After can lengthen a delay. Ambiguous/abandoned sends never auto-resend. Pre-I/O eligibility rechecks suppress stale consent/shop/branch/status, and owners can explicitly retry or close ambiguous deliveries from the Tracking links page.
+- The Hubtel Business SMS adapter is config-bound (Basic auth, HTTPS, timeouts), maps documented provider statuses/HTTP errors into sanitized accepted/permanent/retryable/ambiguous outcomes, and supports message-status lookup. Incomplete config keeps the fail-closed provider.
 
 ### In Progress
 
-- F09-06: Hubtel Business SMS adapter, config-bound credentials/sender, HTTP timeouts, verified response fixtures, and sanitized transport error classification.
+- F09-07: poll known provider message IDs, apply monotonic accepted/delivered/failed transitions, sanitize operator summaries, and prove duplicate/delayed statuses cannot regress delivered.
 
 ### Not Yet Implemented
 
-- Provider status reconciliation (F09-07), real handset verification (F09-08), PWA installability, and production launch gates.
+- Real handset verification (F09-08), PWA installability, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

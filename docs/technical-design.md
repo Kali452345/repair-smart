@@ -358,6 +358,8 @@ F09-04 adds internal dispatch and worker claiming. `sms:dispatch-due` runs every
 
 F09-05 adds retry and recovery policy. Retryable failures use 1/5/30-minute backoff and a four-attempt cap; a longer provider Retry-After wins. Ambiguous outcomes never retry automatically, and an expired `sending` lease becomes ambiguous rather than being reclaimed for resend. Immediately before provider I/O the worker rechecks shop/branch/consent/recipient/collection/status and suppresses with a bounded reason when ineligible. Owners can explicitly retry (attempts reset) or close an ambiguous row from the Tracking links page, with sanitized audit. Evidence: `reports/sms/2026-11-11-bedb69c-retries-ambiguous.md`.
 
+F09-06 implements the Hubtel Business SMS adapter after verifying the current public send/status docs. It binds only with complete `HUBTEL_SMS_*` configuration, otherwise the fail-closed provider remains. Requests use HTTPS, Basic auth, PascalCase `From`/`To`/`Content`, a 1-11 alphanumeric sender, the E.164 number without `+`, and bounded timeouts. Documented SMS/HTTP results map to stable sanitized outcomes: invalid destination/source/content/parameters/credit stop; 429/5xx retry; missing IDs, malformed/unknown bodies, 408, and connection errors are ambiguous. Status lookup is available for F09-07. Evidence: `reports/sms/2026-11-11-4dd51b5-hubtel-adapter.md`.
+
 ## 11 Production and recovery gates
 
 - Separate local, CI, staging, and production credentials and data. Use synthetic staging tenants. Set real TLS, APP_URL, trusted hosts/proxies, cookie security, upload limits, rate limits, mail and SMS credentials from a secret store. Use test recipients in staging.

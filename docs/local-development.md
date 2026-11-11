@@ -354,6 +354,14 @@ Do not commit `.env`, `vendor/`, `node_modules/`, generated build output, SQLite
 
 Use the synthetic Alpha/Beta shops, branches, users, customers, devices, and repairs in [Staging fixtures](fixtures.md). Fixture passwords are generated locally or supplied by the test process; they are never committed. Local SMS uses the fake provider, so synthetic phone numbers are never delivery targets. Real launch inputs are tracked separately in [External inputs](external-inputs.md).
 
+## SMS provider configuration
+
+- Local tests use `FakeSmsProvider` or the fail-closed `UnconfiguredSmsProvider`; no real SMS is sent.
+- Bind Hubtel Business SMS by setting `HUBTEL_SMS_CLIENT_ID`, `HUBTEL_SMS_CLIENT_SECRET`, and `HUBTEL_SMS_SENDER_ID` in the server environment or secret store. Never commit real values.
+- Optional tuning: `HUBTEL_SMS_BASE_URL` (default `https://sms.hubtel.com`), `HUBTEL_SMS_TIMEOUT` (10s), and `HUBTEL_SMS_CONNECT_TIMEOUT` (5s).
+- Actual delivery needs a queue worker and the scheduled `sms:dispatch-due` command; local development does not run them by default.
+- Do not use fixture phone numbers for real delivery.
+
 ## Local host notes
 
 - The host reports a pending kernel upgrade from `7.0.0-1014-aws` to `7.0.0-1016-aws`. The new kernel was not activated during F00-03. This is unrelated to the application runtime.

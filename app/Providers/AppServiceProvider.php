@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Shop;
 use App\Policies\BranchPolicy;
 use App\Policies\ShopPolicy;
+use App\Sms\HubtelSmsProvider;
 use App\Sms\SmsProvider;
 use App\Sms\UnconfiguredSmsProvider;
 use App\Tenancy\TenantContext;
@@ -23,7 +24,17 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(TenantContext::class, fn () => new TenantContext);
-        $this->app->singleton(SmsProvider::class, UnconfiguredSmsProvider::class);
+        $this->app->singleton(SmsProvider::class, function ($app): SmsProvider {
+            $config = (array) $app['config']->get('services.hubtel.sms', []);
+
+            if (filled($config['client_id'] ?? null)
+                && filled($config['client_secret'] ?? null)
+                && filled($config['sender_id'] ?? null)) {
+                return $app->make(HubtelSmsProvider::class);
+            }
+
+            return new UnconfiguredSmsProvider;
+        });
     }
 
     /**

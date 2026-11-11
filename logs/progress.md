@@ -3989,3 +3989,57 @@ Added retry/backoff, pre-I/O eligibility rechecks, ambiguous abandoned-send hand
 ### Next AI
 
 Start F09-06. Read the current official Hubtel Business SMS documentation before coding, then implement a config-bound adapter with HTTP timeouts, sanitized error classification, and fixtures from verified response shapes. Keep credentials/sender outside the repository. Mock the transport for success, throttling, auth failure, invalid number, and uncertain response; prove no credentials or personal data appear in logs. Record external-input blockers if the account/sender is still unavailable.
+
+## 2026-11-11 F09-06 Implement and verify the provider adapter
+
+### Worked on
+
+Verified the current Hubtel Business SMS docs and implemented a config-bound adapter with timeouts, sanitized classification, status lookup, and mocked transport tests.
+
+### Changed
+
+- Checked official Hubtel send/status/auth docs on 2026-11-11.
+- Added `HubtelSmsProvider`:
+  - `POST https://sms.hubtel.com/v1/messages/send` with Basic auth.
+  - PascalCase `From`/`To`/`Content`; E.164 leading `+` stripped only inside the adapter.
+  - HTTPS enforcement, 1-11 alphanumeric sender validation, 10s/5s default timeouts.
+  - Documented SMS status/HTTP mapping with sanitized messages.
+  - 429/5xx retryable with numeric Retry-After; invalid/auth/credit/forbidden permanent; missing ID/malformed/unknown/408/connection errors ambiguous.
+  - `GET /v1/messages/{messageId}` status lookup mapping.
+- Added `services.hubtel.sms` config and `.env.example` placeholders.
+- Bound `HubtelSmsProvider` only with complete credentials/sender; otherwise `UnconfiguredSmsProvider`.
+- Added `tests/Feature/HubtelSmsProviderTest.php`.
+- Added `reports/sms/2026-11-11-4dd51b5-hubtel-adapter.md`.
+- Recorded ADR-069 and updated architecture, security, technical design, testing, external inputs, and local-development docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=HubtelSmsProviderTest` | 11 tests, 94 assertions passed |
+| `composer test` | 293 tests, 2199 assertions passed |
+| `composer lint` | Passed |
+| `npm run test:e2e` | 4 Playwright tests passed |
+| `npm run build` | Passed; counter CSS 24.65 kB, counter JS 94.54 kB |
+
+### Verification
+
+- Request uses POST/Basic auth, `To` without `+`, and the configured sender.
+- 200/201 status 0 with messageId is accepted; no ID is ambiguous.
+- Documented statuses 1/2/3/4/5/6/7/8/12/100 map to permanent sanitized codes.
+- 401/402/403 permanent; 429/5xx retryable; Retry-After captured.
+- Malformed/unknown bodies and connection exceptions are ambiguous.
+- Provider response body/recipient/secret do not appear in returned errors; no adapter warning/error logs.
+- Missing/invalid config fails closed with no HTTP request.
+- Status lookup maps Delivered/Sent/Pending/Failed/404/500.
+- Container binding selects Hubtel only with complete config.
+
+### Remaining
+
+- F09-07 delivery reconciliation/status polling is next.
+- EXT-006/EXT-007/EXT-008 remain pending; no real send yet.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F09-07. Use the adapter's status lookup to poll accepted messages with known provider IDs, apply monotonic transitions to delivered/failed, sanitize operator summaries, and avoid regressing delivered rows on duplicate/delayed statuses. If callbacks are enabled, verify their authenticity; otherwise document polling-only and keep any callback route unregistered. Prove duplicate/delayed statuses are safe and repair state remains untouched.

@@ -3120,3 +3120,59 @@ The policy retries only clearly unaccepted transient failures, respects provider
 - Attempt/backoff values need tuning from provider evidence.
 - A multi-process worker stress test is added.
 - Consent/retention policy changes recipient handling on opt-out.
+
+
+## ADR-069 - Hubtel Business SMS adapter and classification
+
+### Decision
+
+Implement `HubtelSmsProvider` behind `SmsProvider`:
+
+- Verified current public docs on 2026-11-11:
+  - `POST https://sms.hubtel.com/v1/messages/send`
+  - HTTP Basic Business SMS Client ID/Secret
+  - JSON `From`, `To`, `Content`
+  - Sender approved, max 11 alphanumeric
+  - Recipient international digits without `+`
+  - `messageId` plus numeric `status`; `status = 0` means accepted, not delivered
+  - `GET /v1/messages/{messageId}` for status
+- Configuration in `services.hubtel.sms` from `HUBTEL_SMS_*` env values; blank credentials bind `UnconfiguredSmsProvider` and fail closed.
+- Require HTTPS, validate the sender, strip the E.164 `+` for Hubtel, use timeouts/connect timeout, and send credentials only via Basic auth.
+- Map documented SMS statuses and HTTP responses to stable, sanitized `SmsSendResult` codes:
+  - Invalid destination/source/content/time/parameter/credit are permanent failures.
+  - Auth/credit/forbidden are permanent operator-action failures.
+  - 429 and 5xx are retryable; numeric `Retry-After` is captured.
+  - Missing IDs, malformed/unknown bodies, 408, connection errors, and transport exceptions are ambiguous.
+- Status lookup maps `Delivered`, `Sent`/`Pending`, documented failure states, 404, and unknown/error responses to `SmsStatusResult`.
+- Never use the GET quick-send endpoints; credentials stay out of query strings/logged URLs.
+- Never include provider response bodies, recipient numbers, or credentials in returned messages or logs.
+
+### Context
+
+The outbox/worker/provider contract is ready, but without a real adapter every send fails closed. Hubtel is the first candidate per the technical design and external-input register. Provider semantics differ from our internal states: a 2xx with status 0 is only acceptance, some 2xx codes are malformed requests, and a timeout may mean the provider accepted the message. The adapter must translate those safely.
+
+### Alternatives considered
+
+- Use the Hubtel personal SMS host. It is rate-limited and has different casing/credentials; the pilot is a business.
+- Use the GET quick-send endpoint. It puts credentials in query strings.
+- Build a custom raw Guzzle client. Laravel HTTP gives consistent fakes/timeouts/tests.
+- Hard-code credentials/sender. External inputs are still pending and secrets must stay out of source.
+- Treat every 2xx as accepted. 201 can carry status 100/1/2, and 401/402/403 are distinct.
+- Treat every failure as retryable. Invalid number/content/credentials would loop.
+- Treat unknown statuses as failed. A new provider code might still mean uncertain acceptance; ambiguous is safer.
+- Log provider bodies for debugging. They can contain recipient numbers/content/credentials.
+- Return provider `statusDescription` directly. It is untrusted text and can leak detail; use mapped messages.
+- Implement callbacks now. F09-07 owns receipt reconciliation and callback authentication.
+
+### Why this was selected
+
+The adapter follows the verified public shape and maps provider semantics into the existing four-outcome contract without weakening the no-blind-resend rule. Config binding prevents accidental sends with incomplete credentials, and the fake/mocked transport keeps tests deterministic. Sanitized mapped messages keep operator output and logs free of provider payloads.
+
+### Revisit when
+
+- EXT-006/EXT-007/EXT-008 are supplied and a real sandbox/staging send is possible.
+- F09-07 implements status polling/callbacks and may need richer status results.
+- F09-08 verifies real handset delivery and segmentation.
+- Hubtel adds/changes status codes or `Retry-After` date format.
+- The provider account requires a different host, IP allowlist, or sender configuration.
+- A second provider is considered; record the reason and prove equivalent staging behavior.
