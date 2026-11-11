@@ -333,6 +333,8 @@ F11-05 adds accessibility verification: role/name and keyboard/focus smoke check
 
 F11-06 adds a 30-session benchmark and tuning. `CounterFeed::bootstrap()` now uses a shared branch lock so read snapshots proceed concurrently while writers keep the exclusive branch lock; the lookup query gains `(shop_id, branch_id, display_number)`. On a 2-vCPU/1.9-GiB host with 100 repairs, bootstrap p95 fell from ~1.2 s to ~0.74 s; intake/status p95 stayed ~1.7-2.0 s under 30 simultaneous writers, which is serialized by design. Worker throughput was ~77 messages/s with a no-op provider. The remaining read latency is host CPU/process contention, not a missing query index; production sizing must use a larger staging host and an HTTP load test. Evidence: `reports/performance/2026-11-11-6366bbe-data-queue.md`.
 
+F11-07 verifies deployment compatibility with a frozen v1 command envelope and an additive index migration rollback/up against a seeded repair. Existing F10-06/F10-07 flows cover old pending work, update failure, and previous-release asset retention; IndexedDB remains forward-only, so a rollback needs a v2-compatible bundle or explicit data discard. Evidence: `reports/recovery/2026-11-11-bdce71b-deployment-compatibility.md`.
+
 ## 9 PWA cache and release protocol
 
 Use a stable, identity-free `/counter/` shell route and a worker scoped to `/counter/`. Do not put private content in the shell or precache HTML returned after auth. Scope worker routing to the shell, manifest resources and allowlisted immutable counter assets. Let API, login, Filament, public token and other requests use normal network behavior. A fresh online session can retrieve and cache the core asset set on its first successful setup.

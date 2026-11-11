@@ -4892,3 +4892,57 @@ Built a 30-session benchmark, found the exclusive bootstrap branch lock as the m
 ### Next AI
 
 Start F11-07. Run an old compiled counter client against the candidate backend, queue an old-version operation before deploy and replay it after deploy, exercise an update failure, worker rollback, and index migration, and prove old pending commands reach a valid outcome without silent discard. Verify current and previous release assets load as designed.
+
+## 2026-11-11 F11-07 Test deployment compatibility
+
+### Worked on
+
+Added frozen v1 command replay and additive index-migration checks, and consolidated update/worker/release-asset compatibility evidence.
+
+### Changed
+
+- Added `tests/Feature/DeploymentCompatibilityTest.php`:
+  - Sends a frozen v1 intake envelope twice; both accepted, one repair/receipt/event.
+  - Asserts the additive lookup index is deployed.
+- Exercised the index migration with the migrator role:
+  - Seeded a committed `RS-000001` repair.
+  - Rolled back one migration (drop index), confirmed the repair/reference remained.
+  - Applied the migration (re-add index), confirmed the same repair/reference.
+  - Reset the disposable test DB.
+- Consolidated compatibility evidence in `reports/recovery/2026-11-11-bdce71b-deployment-compatibility.md`:
+  - F10-06 update/draft/pending-work replay and failed-update retention.
+  - F10-07 previous/current shell and asset retention, pointer previous release, IndexedDB v1→v2 migration.
+  - F11-03/F09-04/F09-05 forced rollback, one claim, ambiguous abandoned send.
+  - Forward-only rollback limitation documented.
+- Recorded ADR-086 and updated testing, verification/release, and technical design docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=DeploymentCompatibilityTest` | 2 tests, 11 assertions passed |
+| Index rollback/up with seeded `RS-000001` | Repairs/reference unchanged before/after |
+| `composer test` | 328 tests, 3040 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 112 tests passed |
+| `npm run test:e2e` | 18 passed, 1 skipped (gated bandwidth harness) |
+| `npm run build` | Passed; counter CSS 25.78 kB, counter JS 112.51 kB; release `sha256-53c1bbd...` |
+
+### Verification
+
+- Frozen v1 replay leaves exactly one repair/receipt/event.
+- The additive lookup index migration preserves repair data across rollback/up.
+- Update failure, old pending work, previous-release assets, worker rollback, and IndexedDB migration evidence all remain green.
+- Full local suite passes.
+
+### Remaining
+
+- F11-08 regression gate is next.
+- A true old-bundle staging deploy and physical device/install checks remain launch checks.
+- Real SMS delivery remains blocked by EXT-004/006/007/008.
+- F01-06 GitHub Actions execution remains deferred under ADR-014.
+
+### Next AI
+
+Start F11-08. Run the full PHP, TypeScript, unit, browser, build, formatting, and isolation checks; capture physical-device results and unresolved risks; prove every launch acceptance item has test or manual evidence; keep unrun checks visible as open gates. Record the regression report and the Phase 11 gate.

@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F11-01 through F11-06 are complete.** Authorization, privacy/logging, race/rollback, device/data failure, accessibility, and performance verification are complete. **Next task: F11-07 Test deployment compatibility.**
+**Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F11-01 through F11-07 are complete.** Authorization, privacy/logging, race/rollback, device/data failure, accessibility, performance, and deployment compatibility are verified. **Next task: F11-08 Close the regression gate.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F11-07 in the [phased plan](../docs/phased-implementation-plan.md#f11-07-test-deployment-compatibility).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F11-08 in the [phased plan](../docs/phased-implementation-plan.md#f11-08-close-the-regression-gate).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol), [Counter API contract](../docs/technical-design.md#7-counter-api-contract), [ADR-072](../docs/decisions.md#adr-072---build-time-counter-release-descriptor-and-asset-allowlist), [ADR-076](../docs/decisions.md#adr-076---pointer-based-update-staging-and-atomic-activation), [ADR-077](../docs/decisions.md#adr-077---multi-tab-update-acknowledgement-and-forward-only-indexeddb-migrations), and the Phase 11 gate in [Verification and release](../docs/verification-and-release.md#phase-11-gate-in-progress).
-4. Inspect `resources/counter/`, `scripts/generate-counter-release.mjs`, `public/build/counter-release.json`, `tests/e2e/counter-flow.spec.ts`, `tests/js/release-descriptor.test.ts`, `tests/js/storage.test.ts`, `tests/Feature/RaceAndFailureTest.php`, `tests/Feature/CounterStatusCommandTest.php`, `logs/handoff.md` checkpoints, and `reports/performance/2026-11-11-6366bbe-data-queue.md`.
+3. Read [Launch acceptance checks](../docs/testing.md), [Verification and release ownership](../docs/verification-and-release.md), [External inputs](../docs/external-inputs.md), and the Phase 11 gate in [Verification and release](../docs/verification-and-release.md#phase-11-gate-in-progress).
+4. Inspect the latest reports under `reports/`, `logs/errors.md`, `logs/progress.md`, `logs/handoff.md`, the package/composer scripts, `.github/workflows/ci.yml`, and the current git status.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `e2ed746` (`Benchmark and tune counter data paths`)
+- HEAD: F11-07 deployment compatibility commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F11-06 commit/push.
+- Working tree: expected clean after the F11-07 commit/push.
 
 ## Phase 04 result
 
@@ -79,15 +79,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F11-07 requirements
+## F11-08 requirements
 
-- Run an old compiled counter client against the candidate backend.
-- Queue an old-version operation before deploy and replay it after deploy.
-- Exercise an app update failure.
-- Exercise worker rollback and index migration.
-- Prove old pending commands reach a valid outcome without silent discard.
-- Prove current and previous release assets load as designed.
-- Record the compatible previous release or exact rollback limitation.
+- Run PHP, TypeScript, unit, browser, build, formatting, and isolation checks.
+- Capture physical-device results and unresolved risks.
+- Prove every launch acceptance item has test or manual evidence.
+- Keep unrun checks visible as open gates.
+- Confirm launch-blocking defects are resolved and the evidence is reproducible.
+- Record the regression report and the Phase 11 gate.
 
 ## Deferred CI gate
 
@@ -114,7 +113,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F11-07 old-client/backend compatibility, old pending command replay, update/worker rollback, and index migration.
+- F11-08 full regression gate, evidence inventory, physical-device/unresolved-risk record, and Phase 11 gate.
 
 ## Broken or risky areas
 
@@ -160,17 +159,17 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added the 30-session benchmark, switched bootstrap to a shared branch lock, added the lookup index, and recorded the before/after performance.
+2026-11-11: added frozen v1 command replay, verified the additive index migration with a seeded repair, and recorded deployment compatibility.
 
 ## Last test
 
-- `composer test`: 326 tests, 3029 assertions passed.
+- `composer test`: 328 tests, 3040 assertions passed.
 - `composer lint`: passed.
 - `npm run typecheck`: passed.
 - `npm run test:unit`: 112 tests passed.
 - `npm run test:e2e`: 18 passed, 1 skipped (gated bandwidth harness).
-- `php scripts/benchmark-counter.php 30 5 100`: completed with 0 errors.
-- F11-06 evidence: `reports/performance/2026-11-11-6366bbe-data-queue.md`.
+- `php artisan test --filter=DeploymentCompatibilityTest`: 2 tests, 11 assertions passed.
+- F11-07 evidence: `reports/recovery/2026-11-11-bdce71b-deployment-compatibility.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -183,25 +182,25 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Build an old-client/candidate-backend compatibility fixture.
-2. Queue an old-version operation, deploy the candidate, replay, and assert a valid outcome.
-3. Exercise update failure, worker rollback, and index migration.
-4. Confirm current/previous release assets load and record the rollback limitation.
-5. Run the full suites and continue with F11-08.
+1. Run the full PHP, TypeScript, unit, browser, build, formatting, and isolation checks.
+2. Inventory launch acceptance evidence and unresolved risks.
+3. Capture physical-device checks or record the exact limitation.
+4. Record the regression report and close or open the Phase 11 gate honestly.
+5. Continue to Phase 12 only from a documented state.
 
 ## Files most relevant to the next action
 
-- `resources/counter/`, `scripts/generate-counter-release.mjs`, `public/build/counter-release.json`
-- `tests/e2e/counter-flow.spec.ts`, `tests/js/release-descriptor.test.ts`, `storage.test.ts`
-- `tests/Feature/CounterStatusCommandTest.php`, `RaceAndFailureTest.php`
-- `docs/technical-design.md` sections 7/9
-- `docs/decisions.md` ADR-072, ADR-076, ADR-077
-- `reports/performance/2026-11-11-6366bbe-data-queue.md`
-- `docs/verification-and-release.md` Phase 11 gate
+- `reports/browser/`, `reports/bandwidth/`, `reports/recovery/`, `reports/security/`, `reports/performance/`
+- `logs/errors.md`, `logs/progress.md`, `logs/handoff.md`
+- `docs/testing.md`, `docs/verification-and-release.md`, `docs/external-inputs.md`
+- `.github/workflows/ci.yml`, `composer.json`, `package.json`
+- `docs/decisions.md` ADR-014, ADR-086
+- `reports/recovery/2026-11-11-bdce71b-deployment-compatibility.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F11-07 deployment compatibility commit
 - `e2ed746` F11-06 performance benchmark and tuning
 - `e1e20e3` F11-04/F11-05 storage recovery and accessibility
 - `908f510` F11-03 race and transaction failure tests

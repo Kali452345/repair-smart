@@ -4020,3 +4020,49 @@ The shared lock fixes the measured read serialization without weakening the bran
 - The bootstrap snapshot can use a different consistency mechanism.
 - More than 30 concurrent staff or multi-branch load is expected.
 - CI can run the benchmark reliably.
+
+
+## ADR-086 - Frozen v1 command compatibility and additive migration checks
+
+### Decision
+
+Deployment compatibility:
+
+- Add `DeploymentCompatibilityTest`:
+  - Sends a frozen v1 intake envelope twice; both requests succeed with the same receipt, one repair, one receipt, one status event.
+  - Asserts the additive lookup index is deployed.
+- Exercise the additive index migration with the migrator role:
+  - Seed a committed `RS-000001` repair.
+  - Run `migrate:rollback --step=1` (drop the index).
+  - Confirm the repair is still present and the lookup works.
+  - Run `migrate` (re-add the index) and confirm the same repair/reference.
+  - Reset the disposable test DB afterward.
+- Keep update/worker compatibility evidence:
+  - F10-06 update failure retains the old pointer/build; successful update preserves a pending command + draft and syncs once.
+  - F10-07 retains the previous shell cache/assets and records `previous_release`/`previous_shell_cache`.
+  - F11-03/F09-04/F09-05 cover forced rollback and one-claim/ambiguous worker behavior.
+- Document the forward-only IndexedDB rollback limitation: the previous v1 bundle cannot open a v2 database; a rollback needs a v2-compatible bundle or explicit data discard. Old shell/assets are retained for a v2-compatible rollback.
+
+### Context
+
+F11-07 needs evidence that an old client's queued work still reaches a valid outcome after a backend/release change, and that additive schema changes do not lose data. A true stored old JS bundle is not available without maintaining an old build artifact; the API is versioned `v1`, so a frozen envelope plus the existing release/update E2E provides concrete evidence. The index migration must be exercised with the migrator role because the runtime role is intentionally denied DDL.
+
+### Alternatives considered
+
+- Keep a full old build artifact and serve it. More realistic, but requires a second asset pipeline/contract test and is not needed while the API remains v1; the old pending-command E2E covers the data path.
+- Drop/re-add the index as the runtime role in a PHPUnit test. The runtime role correctly cannot DDL.
+- Assume the additive migration is safe. The rollback/up check with a seeded repair proves it.
+- Add an automated rollback UI. IndexedDB is forward-only; a v2-compatible bundle or data discard decision is required.
+- Delete old release caches to save space. Retention is deliberate; cleanup is a later policy.
+
+### Why this was selected
+
+The frozen envelope proves the oldest contract shape remains accepted and idempotent. The seeded rollback/up check proves the additive index migration does not touch repair data. The existing update/worker E2E covers the data-preserving behavior and old-asset retention. The rollback limitation is explicit, so a release decision cannot assume a safe downgrade.
+
+### Revisit when
+
+- The counter API version changes or the command envelope changes.
+- A real old-bundle staging deploy is available.
+- IndexedDB becomes backward-compatible or a rollback bundle is built.
+- Old release cache cleanup is scheduled.
+- A staging deployment/rollback rehearsal is performed (F12).
