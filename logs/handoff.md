@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F08-09 offline gate commit
+- HEAD: `ccd1bc2` (`Verify offline state transitions and close Phase 08`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F08-09 commit/push.
 
@@ -197,6 +197,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
+- `ccd1bc2` F08-09 offline state gate
 - `9b2034f` F08-08 auth pause and identity recovery
 - `6209aa3` F08-07 conflict and rejection resolution
 - `f8fc815` F08-06 receipt/delta reconciliation
