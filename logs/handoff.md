@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F10-08 bandwidth commit
+- HEAD: `64e7e7c` (`Measure counter bandwidth budgets`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F10-08 commit/push.
 
@@ -200,7 +200,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F10-08 bandwidth harness/report commit
+- `64e7e7c` F10-08 bandwidth harness and report
 - `820b26b` F10-07 multi-tab coordination and IndexedDB migrations
 - `10cf16c` F10-06 counter update staging/activation
 - `6fa750e` F10-05 counter release discovery and update prompt
