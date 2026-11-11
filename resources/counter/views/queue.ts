@@ -83,6 +83,7 @@ function row(repair: RepairSummary, statuses: RepairStatusChoice[]): string {
             data-counter-job="${escapeHtml(repair.repair_id)}"
             data-queue-row
             data-status="${escapeHtml(repair.status)}"
+            data-pending="${repair.pending ? '1' : '0'}"
             data-search="${escapeHtml(search)}"
             class="block min-h-11 min-w-0 break-words rounded-lg border border-stone-200 bg-white p-4 shadow-sm transition hover:border-stone-300 hover:bg-stone-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
         >
@@ -90,8 +91,9 @@ function row(repair: RepairSummary, statuses: RepairStatusChoice[]): string {
                 <div class="min-w-0">
                     <p class="font-semibold text-stone-900">${escapeHtml(repair.reference)}</p>
                     <p class="mt-1 text-sm text-stone-600">${escapeHtml(repair.device_summary)}</p>
+                    ${repair.pending ? '<p class="mt-1 text-xs font-medium text-amber-800">Pending sync · local reference</p>' : ''}
                 </div>
-                <span class="max-w-full break-words rounded-full bg-teal-50 px-2.5 py-1 text-right text-xs font-medium text-teal-800">${escapeHtml(label)}</span>
+                <span class="max-w-full break-words rounded-full ${repair.pending ? 'bg-amber-100 text-amber-900' : 'bg-teal-50 text-teal-800'} px-2.5 py-1 text-right text-xs font-medium">${escapeHtml(label)}</span>
             </div>
             <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
                 <span>Version ${repair.version}</span>
@@ -122,7 +124,7 @@ function offlineBanner(state: CounterState): string {
         ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(state.lastSyncedAt))
         : 'earlier';
 
-    return `<p data-offline-banner role="status" class="mt-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">Offline working set from ${escapeHtml(synced)}. New intakes and status changes need a connection; queued work is not implemented yet.</p>`;
+    return `<p data-offline-banner role="status" class="mt-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">Offline working set from ${escapeHtml(synced)}. New intakes can be saved on this device; status changes need a connection.</p>`;
 }
 
 export function renderQueue(state: CounterState): string {
@@ -158,8 +160,9 @@ export function renderQueue(state: CounterState): string {
             </label>
         </div>
     `;
+    const offlineWritable = state.storageStatus === 'ready' && state.lease === 'valid';
     const newIntake = `
-        <button type="button" data-counter-new-intake ${state.offline ? 'disabled' : ''} class="inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-5 text-sm font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+        <button type="button" data-counter-new-intake ${state.offline && !offlineWritable ? 'disabled' : ''} class="inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-5 text-sm font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
             New intake
         </button>
     `;

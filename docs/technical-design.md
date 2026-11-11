@@ -182,6 +182,8 @@ F08-01 adds `repair-smart-counter` IndexedDB schema version 1 with metadata, sco
 
 F08-02 saves the full bootstrap snapshot and capped summaries atomically with the branch cursor and lease metadata. `leaseState` enforces the 24-hour expiry and a five-minute clock-floor tolerance; `bootstrapReady` and `precacheReady` remain separate. A network bootstrap failure opens a valid local snapshot read-only, with intake/status actions disabled; expired or clock-rollback leases show a reconnect message and keep queued records.
 
+F08-03 adds offline intake. The client generates repair/operation UUIDs, writes an immutable pending intake command plus an optimistic `LOCAL-...` summary and deletes the draft in one IndexedDB transaction, and safely falls back to that path on retryable network/5xx failures. Pending rows are visible with a sync label, expose no detail/tracking link, survive a storage reload, and remain ahead of server rows after a later bootstrap. Status changes stay read-only offline until F08-04.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

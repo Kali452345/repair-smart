@@ -37,6 +37,8 @@ export interface RepairSummary {
     status: string;
     version: number;
     updated_at: string;
+    pending?: boolean;
+    local_reference?: string | null;
 }
 
 export interface CounterBootstrap {

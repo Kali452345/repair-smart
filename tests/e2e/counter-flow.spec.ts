@@ -178,3 +178,36 @@ test('owner completes intake, status update, tracking link and logout', async ({
     await expect(page.getByRole('heading', { name: 'Sign in to the counter' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Staff sign-in' })).toHaveAttribute('href', '/login');
 });
+
+test('offline intake survives a reload as a pending local job', async ({ page }) => {
+    await signIn(page, fixtures.owner);
+    await page.goto('/counter');
+    await waitForCounter(page);
+    await selectAlphaMain(page);
+
+    await page.context().setOffline(true);
+    await page.click('[data-counter-new-intake]');
+    await expect(page.locator('[data-intake-form]')).toBeVisible();
+    await page.fill('[name="customer_name"]', 'Offline Browser Customer');
+    await page.fill('[name="device_type"]', 'phone');
+    await page.fill('[name="device_brand"]', 'Example');
+    await page.fill('[name="device_model"]', 'Offline Demo');
+    await page.fill('[name="complaint"]', 'No power');
+    await page.locator('[data-intake-submit]').click();
+
+    await expect(page.locator('#counter-root')).toContainText('Pending sync');
+    await expect(page.locator('#counter-root')).toContainText(/LOCAL-[A-F0-9]{6}/);
+    await expect(page.locator('#counter-root')).toContainText('saved on this device');
+    await expect(page.locator('[data-detail-share-url]')).toHaveCount(0);
+    await expect(page.locator('[data-counter-transition]')).toHaveCount(0);
+
+    await page.context().setOffline(false);
+    await page.reload();
+    await waitForCounter(page);
+
+    await expect(page.locator('#counter-root')).toContainText('Pending sync');
+    await expect(page.locator('#counter-root')).toContainText(/LOCAL-[A-F0-9]{6}/);
+
+    await page.locator('[data-queue-row][data-pending="1"]').first().click();
+    await expect(page.locator('[data-counter-notice]')).toContainText('saved on this device');
+});

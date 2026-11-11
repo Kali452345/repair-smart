@@ -3347,3 +3347,58 @@ Persisted the authorized bootstrap snapshot and capped summaries atomically with
 ### Next AI
 
 Start F08-03. Generate repair and operation UUIDs locally, store the draft or immutable intake command and optimistic view in one IndexedDB transaction, display pending state and a local reference, and prove a reload restores the offline job/command with no confirmed tracking link. Keep the online command path and receipts intact.
+
+## 2026-11-11 F08-03 Save drafts and offline intake
+
+### Worked on
+
+Added atomic offline intake commands with optimistic pending summaries, local references, retryable-failure fallback, and reload recovery.
+
+### Changed
+
+- Added local repair/operation UUID generation with a crypto v4 fallback.
+- Added `CounterStore::saveOfflineIntake()`:
+  - Deletes the scoped intake draft.
+  - Writes the immutable pending `intake` command and optimistic summary in one transaction.
+  - Stores `pending=true` and a `LOCAL-<6 hex>` reference.
+- Extended `RepairSummary` and stored summaries with pending/local-reference fields.
+- `saveBootstrap()` now preserves pending local summaries that are not present in the server working set.
+- The controller merges pending summaries ahead of server rows.
+- Offline submit bypasses the API when the lease/storage are ready; retryable network/5xx failures fall back to the same local write.
+- Validation/authorization/scope/conflict errors do not create local commands.
+- The queue shows pending rows with a sync label; clicking one explains that detail/link appear after sync.
+- Added storage tests for offline command+summary atomic persistence, reload recovery, draft deletion, and pending preservation across bootstrap.
+- Added controller tests for offline submit, retryable fallback, and non-retryable validation.
+- Added a Playwright offline-intake/reload scenario.
+- Added `reports/counter/2026-11-11-0fe346b-offline-intake.md`.
+- Recorded ADR-057 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 49 tests passed |
+| `npm run test:e2e` | 4 Playwright tests passed |
+| `composer test` | 237 tests, 1850 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; counter JS 66.99 kB, counter CSS 24.14 kB |
+
+### Verification
+
+- Offline submit creates one pending command and one pending summary; the draft is deleted.
+- Pending rows show `LOCAL-...` and `Pending sync`, with no detail or tracking link.
+- Closing/reopening the storage layer restores the command and summary.
+- A later server bootstrap keeps the pending summary alongside server rows.
+- A retryable online failure falls back to the local command; a 422 stays on the form with no local command.
+- Playwright goes offline, queues an intake, reconnects/reloads, and still sees the pending local job.
+- The normal online intake path still opens detail and uses the server receipt.
+
+### Remaining
+
+- F08-04 durable status-update queues is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F08-04. Use the durable command path for status updates, predict expected versions from the accepted base and predecessor commands, chain a new repair's status to its intake, and prove the runner cannot send a status ahead of intake while an unrelated repair can still progress. Keep the sync runner for F08-05.

@@ -1,7 +1,7 @@
 import { CounterApi, CounterApiError, type CounterApiPort } from './api';
 import { BrowserScopeStorage, firstScope, resolveStoredScope, scopeFor, type ScopeStorage } from './state';
 import { CounterStorageError, CounterStore, leaseState, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload } from './storage';
-import { createInitialState, type ActiveScope, type CounterState, type IntakeCommandPayload, type StatusCommandPayload } from './types';
+import { createInitialState, type ActiveScope, type CounterBootstrap, type CounterState, type IntakeCommandPayload, type StatusCommandPayload } from './types';
 import { renderApp } from './views/app';
 
 export class CounterController {
@@ -111,8 +111,10 @@ export class CounterController {
             return;
         }
 
-        if (this.state.offline) {
-            this.showNotice('Offline working set is read-only. Reconnect before creating a new repair.');
+        const offlineWritable = this.state.storageStatus === 'ready' && this.state.lease === 'valid';
+
+        if (this.state.offline && !offlineWritable) {
+            this.showNotice('Offline storage is not ready. Reconnect before creating a new repair.');
 
             return;
         }
@@ -344,10 +346,12 @@ export class CounterController {
                 }
             }
 
+            const mergedBootstrap = await this.mergePendingSummaries(bootstrap);
+
             this.state = {
                 ...this.state,
                 status: 'ready',
-                bootstrap,
+                bootstrap: mergedBootstrap,
                 error: null,
                 offline: false,
                 lease: 'valid',
@@ -384,10 +388,16 @@ export class CounterController {
             const lease = leaseState(snapshot);
 
             if (snapshot && lease === 'valid') {
+                const mergedBootstrap = await this.mergePendingSummaries(snapshot.bootstrap);
+
+                if (version !== this.scopeVersion) {
+                    return;
+                }
+
                 this.state = {
                     ...this.state,
                     status: 'ready',
-                    bootstrap: snapshot.bootstrap,
+                    bootstrap: mergedBootstrap,
                     error: null,
                     offline: true,
                     lease: 'valid',
@@ -492,6 +502,13 @@ export class CounterController {
         this.root.querySelectorAll<HTMLAnchorElement>('[data-counter-job]')
             .forEach((link) => link.addEventListener('click', (event) => {
                 event.preventDefault();
+
+                if (link.dataset.pending === '1') {
+                    this.showNotice('This repair is saved on this device. Its detail and tracking link appear after it syncs.');
+
+                    return;
+                }
+
                 void this.openDetail(link.dataset.counterJob ?? '');
             }));
 
@@ -625,6 +642,35 @@ export class CounterController {
         }
 
         this.render();
+    }
+
+    private async mergePendingSummaries(bootstrap: CounterBootstrap): Promise<CounterBootstrap> {
+        if (this.state.storageStatus !== 'ready') {
+            return bootstrap;
+        }
+
+        try {
+            const local = await this.store.listSummaries();
+            const serverIds = new Set(bootstrap.recent.map((summary) => summary.repair_id));
+            const pending = local
+                .filter((summary) => summary.pending && !serverIds.has(summary.repairId))
+                .map((summary) => ({
+                    repair_id: summary.repairId,
+                    reference: summary.reference,
+                    device_summary: summary.deviceSummary,
+                    status: summary.status,
+                    version: summary.version,
+                    updated_at: summary.updatedAt,
+                    pending: true,
+                    local_reference: summary.localReference,
+                }));
+
+            return pending.length > 0
+                ? { ...bootstrap, recent: [...pending, ...bootstrap.recent] }
+                : bootstrap;
+        } catch {
+            return bootstrap;
+        }
     }
 
     private async loadDetail(scope: ActiveScope, repairId: string, showLoading: boolean): Promise<void> {
@@ -986,6 +1032,12 @@ export class CounterController {
 
         this.state = { ...this.state, intakeSubmitting: true };
 
+        if (this.state.offline) {
+            await this.saveOfflineIntake(payload, scope, form, submit);
+
+            return;
+        }
+
         try {
             const receipt = await this.api.command(
                 scope.shop.slug,
@@ -1012,6 +1064,10 @@ export class CounterController {
         } catch (error) {
             this.state = { ...this.state, intakeSubmitting: false };
 
+            if (this.isRetryableCommandError(error) && await this.saveOfflineIntake(payload, scope, form, submit)) {
+                return;
+            }
+
             if (submit) {
                 submit.disabled = false;
                 submit.textContent = 'Save repair';
@@ -1034,6 +1090,104 @@ export class CounterController {
                     ? 'Your access changed or this repair scope is unavailable. Refresh and try again.'
                     : 'The repair could not be saved. Check the connection and try again.',
             );
+        }
+    }
+
+    private isRetryableCommandError(error: unknown): boolean {
+        if (!(error instanceof CounterApiError)) {
+            return true;
+        }
+
+        return error.status === 0 || error.status >= 500;
+    }
+
+    private async saveOfflineIntake(
+        payload: IntakeCommandPayload,
+        scope: ActiveScope,
+        form: HTMLFormElement,
+        submit: HTMLButtonElement | null,
+    ): Promise<boolean> {
+        if (this.state.storageStatus !== 'ready' || this.state.lease !== 'valid' || !this.state.bootstrap) {
+            if (submit) {
+                submit.disabled = false;
+                submit.textContent = 'Save repair';
+            }
+
+            this.showIntakeGeneralError('Device storage is not ready for offline intake. Reconnect and try again.');
+
+            return false;
+        }
+
+        const localReference = `LOCAL-${payload.repair_id.replaceAll('-', '').slice(0, 6).toUpperCase()}`;
+        const device = payload.data.device;
+        const deviceSummary = 'type' in device
+            ? [device.brand, device.model].filter(Boolean).join(' ') || 'Device'
+            : 'Device';
+        const summary = {
+            repairId: payload.repair_id,
+            reference: localReference,
+            deviceSummary,
+            status: 'received',
+            version: 1,
+            updatedAt: new Date().toISOString(),
+            localReference,
+        };
+
+        try {
+            await this.store.saveOfflineIntake({
+                opId: payload.op_id,
+                type: 'intake',
+                payload,
+                state: 'pending',
+            }, summary);
+
+            const pendingSummary = {
+                repair_id: summary.repairId,
+                reference: summary.reference,
+                device_summary: summary.deviceSummary,
+                status: summary.status,
+                version: summary.version,
+                updated_at: summary.updatedAt,
+                pending: true,
+                local_reference: summary.localReference,
+            };
+
+            this.state = {
+                ...this.state,
+                intakeSubmitting: false,
+                screen: 'queue',
+                offline: true,
+                notice: `Repair ${localReference} saved on this device. It will sync when connected.`,
+                bootstrap: {
+                    ...this.state.bootstrap,
+                    recent: [pendingSummary, ...this.state.bootstrap.recent.filter((item) => item.repair_id !== summary.repairId)],
+                },
+                draftStatus: 'idle',
+            };
+            this.render();
+
+            return true;
+        } catch (error) {
+            if (submit) {
+                submit.disabled = false;
+                submit.textContent = 'Save repair';
+            }
+
+            const message = error instanceof CounterStorageError
+                ? error.message
+                : 'The offline repair could not be saved on this device. Your entries are still here.';
+
+            this.state = {
+                ...this.state,
+                intakeSubmitting: false,
+                storageStatus: 'error',
+                storageMessage: message,
+                draftStatus: 'error',
+            };
+            this.updateStorageErrorDom(message);
+            this.setDraftStatus('error');
+
+            return false;
         }
     }
 
@@ -1202,5 +1356,19 @@ function newId(): string {
         return crypto.randomUUID();
     }
 
-    return '00000000-0000-4000-8000-000000000000';
+    const bytes = new Uint8Array(16);
+
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+        crypto.getRandomValues(bytes);
+    } else {
+        for (let index = 0; index < bytes.length; index++) {
+            bytes[index] = Math.floor(Math.random() * 256);
+        }
+    }
+
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }

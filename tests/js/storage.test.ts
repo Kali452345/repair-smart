@@ -183,6 +183,72 @@ describe('counter IndexedDB storage', () => {
         expect(await store.listCommands()).toHaveLength(1);
     });
 
+    it('persists an offline intake command and optimistic summary across a reload', async () => {
+        await store.openScope(alphaMain);
+        await store.putDraft('intake', draftFor('Offline Draft'));
+
+        await store.saveOfflineIntake({
+            opId: 'op-offline',
+            type: 'intake',
+            payload: {
+                op_id: 'op-offline',
+                type: 'intake',
+                repair_id: 'repair-offline',
+                expected_version: null,
+                data: {
+                    customer: { name: 'Offline Customer', phone: null },
+                    device: { type: 'phone', brand: 'Example', model: 'Offline Demo', lock_state: 'unknown' },
+                    complaint: 'No power',
+                    condition_note: null,
+                    sms_opt_in: false,
+                },
+            },
+            state: 'pending',
+        }, {
+            repairId: 'repair-offline',
+            reference: 'LOCAL-ABC123',
+            deviceSummary: 'Example Offline Demo',
+            status: 'received',
+            version: 1,
+            updatedAt: '2026-11-11T00:00:00+00:00',
+            localReference: 'LOCAL-ABC123',
+        });
+
+        expect(await store.getDraft('intake')).toBeNull();
+        expect(await store.listCommands()).toHaveLength(1);
+        expect((await store.listSummaries())[0]).toMatchObject({
+            repairId: 'repair-offline',
+            reference: 'LOCAL-ABC123',
+            pending: true,
+            localReference: 'LOCAL-ABC123',
+        });
+
+        await store.close();
+
+        const reopened = new CounterStore(factory, databaseName);
+        await reopened.openScope(alphaMain);
+
+        const commands = await reopened.listCommands();
+        const summaries = await reopened.listSummaries();
+
+        expect(commands).toHaveLength(1);
+        expect(commands[0].state).toBe('pending');
+        expect(commands[0].payload.type).toBe('intake');
+        expect(summaries[0].pending).toBe(true);
+        expect(summaries[0].localReference).toBe('LOCAL-ABC123');
+        expect(summaries[0]).not.toHaveProperty('trackingLinkAvailable');
+
+        await reopened.saveBootstrap(bootstrapFor());
+
+        const merged = await reopened.listSummaries();
+
+        expect(merged).toHaveLength(2);
+        expect(merged.some((summary) => summary.repairId === 'repair-offline' && summary.pending)).toBe(true);
+        expect(merged.some((summary) => summary.repairId === 'repair-alpha' && !summary.pending)).toBe(true);
+
+        await reopened.close();
+    });
+
     it('requires an active scope before scoped records can be used', async () => {
         await expect(store.putDraft('intake', draftFor('No Scope'))).rejects.toMatchObject({
             code: 'SCOPE_REQUIRED',

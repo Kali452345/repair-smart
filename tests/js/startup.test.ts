@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CounterController } from '../../resources/counter/app';
 import { CounterApiError, type CounterApiPort } from '../../resources/counter/api';
-import { CounterStorageError, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type StoredCursor } from '../../resources/counter/storage';
+import { CounterStorageError, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type PendingIntakeSummary, type StoredCommand, type StoredCursor, type StoredRepairSummary } from '../../resources/counter/storage';
 import type { CommandReceipt, CounterBootstrap, CounterCommandPayload, CounterRepairDetail, CounterSession, IntakeCommandPayload, RepairDetail, RepairStatusChoice, RepairSummary, TrackingLinkResponse } from '../../resources/counter/types';
 
 const statuses: RepairStatusChoice[] = [
@@ -188,6 +188,37 @@ class FakeStore implements CounterStorePort {
 
     public async getCursor(): Promise<StoredCursor | null> {
         return this.cursor;
+    }
+
+    public localSummaries: StoredRepairSummary[] = [];
+    public offlineCommands: StoredCommand[] = [];
+
+    public async listSummaries(): Promise<StoredRepairSummary[]> {
+        return this.localSummaries;
+    }
+
+    public async saveOfflineIntake(
+        command: Omit<StoredCommand, 'key' | 'scopeKey' | 'createdAt'>,
+        summary: PendingIntakeSummary,
+    ): Promise<void> {
+        this.offlineCommands.push({
+            ...command,
+            key: `fake|${command.opId}`,
+            scopeKey: 'fake-scope',
+            createdAt: new Date().toISOString(),
+        });
+        this.localSummaries = [{
+            key: `fake|${summary.repairId}`,
+            scopeKey: 'fake-scope',
+            repairId: summary.repairId,
+            reference: summary.reference,
+            deviceSummary: summary.deviceSummary,
+            status: summary.status,
+            version: summary.version,
+            updatedAt: summary.updatedAt,
+            pending: true,
+            localReference: summary.localReference,
+        }, ...this.localSummaries.filter((item) => item.repairId !== summary.repairId)];
     }
 
     public async putDraft(draftId: string, payload: IntakeDraftPayload): Promise<void> {
@@ -913,12 +944,97 @@ describe('counter startup', () => {
         expect(store.cursor).not.toBeNull();
         expect(root.textContent).toContain('Offline working set');
         expect(root.textContent).toContain('RS-000001');
-        expect(root.querySelector<HTMLButtonElement>('[data-counter-new-intake]')?.disabled).toBe(true);
+        expect(root.querySelector<HTMLButtonElement>('[data-counter-new-intake]')?.disabled).toBe(false);
 
         await controller.openIntake();
 
-        expect(controller.getState().screen).toBe('queue');
-        expect(root.textContent).toContain('Offline working set is read-only.');
+        expect(controller.getState().screen).toBe('intake');
+        expect(root.querySelector('[data-intake-form]')).not.toBeNull();
+    });
+
+    it('saves an offline intake as a pending local job without a tracking link', async () => {
+        const api = new FakeApi();
+        const { controller, root, store } = makeController(api);
+        await controller.start();
+        api.bootstrapImpl = async () => {
+            throw new CounterApiError(0, 'NETWORK_ERROR', 'Offline.');
+        };
+        await controller.retry();
+        await controller.openIntake();
+
+        fillIntake(root, {
+            customer_name: 'Offline Customer',
+            customer_phone: '',
+            device_type: 'phone',
+            device_brand: 'Example',
+            device_model: 'Offline Demo',
+            complaint: 'No power',
+        });
+        submitForm(root);
+
+        await vi.waitFor(() => expect(controller.getState().screen).toBe('queue'));
+
+        expect(store.offlineCommands).toHaveLength(1);
+        expect(store.localSummaries).toHaveLength(1);
+        expect(store.localSummaries[0].pending).toBe(true);
+        expect(store.localSummaries[0].reference).toMatch(/^LOCAL-[A-F0-9]{6}$/);
+        expect(store.localSummaries[0].localReference).toBe(store.localSummaries[0].reference);
+        expect(root.textContent).toContain(store.localSummaries[0].reference);
+        expect(root.textContent).toContain('Pending sync');
+        expect(root.textContent).toContain('saved on this device');
+        expect(root.querySelector('[data-detail-share-url]')).toBeNull();
+        expect(controller.getState().offline).toBe(true);
+    });
+
+    it('falls back to a local command when the online intake request is retryable', async () => {
+        const api = new FakeApi();
+        api.commandImpl = async () => {
+            throw new CounterApiError(0, 'NETWORK_ERROR', 'Connection lost.');
+        };
+        const { controller, root, store } = makeController(api);
+        await controller.start();
+        openIntake(root);
+        fillIntake(root, {
+            customer_name: 'Network Loss Customer',
+            device_type: 'phone',
+            device_brand: 'Example',
+            device_model: 'Demo 9',
+            complaint: 'Will not charge',
+        });
+        submitForm(root);
+
+        await vi.waitFor(() => expect(controller.getState().screen).toBe('queue'));
+
+        expect(controller.getState().offline).toBe(true);
+        expect(store.offlineCommands).toHaveLength(1);
+        expect(store.offlineCommands[0].state).toBe('pending');
+        expect(store.offlineCommands[0].payload.type).toBe('intake');
+        expect(root.textContent).toContain('LOCAL-');
+    });
+
+    it('does not create a local command for a validation or invariant failure', async () => {
+        const api = new FakeApi();
+        api.commandImpl = async () => {
+            throw new CounterApiError(422, 'VALIDATION_FAILED', 'Invalid input.', {
+                sms_opt_in: ['SMS requires a phone.'],
+            });
+        };
+        const { controller, root, store } = makeController(api);
+        await controller.start();
+        openIntake(root);
+        fillIntake(root, {
+            customer_name: 'Invalid Customer',
+            device_type: 'phone',
+            device_brand: 'Example',
+            device_model: 'Demo 9',
+            complaint: 'Will not charge',
+        });
+        submitForm(root);
+
+        await vi.waitFor(() => expect(root.querySelector<HTMLElement>('[data-error-for="sms_opt_in"]')?.hidden).toBe(false));
+
+        expect(store.offlineCommands).toHaveLength(0);
+        expect(controller.getState().screen).toBe('intake');
     });
 
     it('blocks local access when the offline lease expired or the clock moved backwards', async () => {

@@ -2443,3 +2443,53 @@ Saving the complete authorized snapshot gives the offline queue the same labels 
 - F08-08 adds reauth, expiry recovery, and logout clearing.
 - Phase 10 adds pre-cache readiness and service-worker version coordination.
 - The 100-summary cap or 5-minute clock tolerance needs adjustment from pilot evidence.
+
+
+## ADR-057 - Offline intake with an atomic pending command and optimistic summary
+
+### Decision
+
+Generate operation and repair UUIDs in the browser and support offline intake:
+
+- `saveOfflineIntake()` writes, in one IndexedDB transaction:
+  - Delete the scoped intake draft.
+  - Put the immutable `intake` command with state `pending`.
+  - Put an optimistic summary with `pending=true`, `localReference=LOCAL-<6 hex>`, status `received`, version 1, and the current time.
+- The queue shows the local reference and a `Pending sync · local reference` label. Clicking a pending row explains that detail and the tracking link appear after sync; it does not open a server detail.
+- If the counter is already offline and storage/lease are ready, submit bypasses the API and saves locally.
+- If an online intake fails with a retryable network/5xx error, fall back to the same local write using the same operation ID. Do not fall back for validation, authorization, scope, conflict, or invariant errors.
+- `saveBootstrap()` preserves pending summaries that are not present in the server working set; `mergePendingSummaries()` surfaces them ahead of server rows. A server row with the same repair ID wins.
+- Keep status changes read-only offline until F08-04 adds dependent command queues.
+- Keep the online path unchanged: a server receipt opens detail and deletes the draft.
+
+Local IDs use `crypto.randomUUID()` when available, with a `crypto.getRandomValues` v4 fallback and a last-resort random fallback for constrained test environments.
+
+### Context
+
+The pilot's core promise is that a counter can keep working when the connection drops. Intake is the first write that must survive. The client already generates operation/repair UUIDs for the command envelope, so saving the exact command makes replay deterministic when sync arrives. An optimistic row is needed so staff can see the job immediately, but it must be clearly pending and must not expose a tracking link or detail that only the server can confirm.
+
+### Alternatives considered
+
+- Require a connection for intake. This defeats the offline pilot goal.
+- Save a draft only. A draft cannot be replayed as an immutable command and does not prove idempotency.
+- Save the command without a summary. Staff would have no visible confirmation and could resubmit.
+- Generate the display reference locally as the final repair reference. The server owns the per-branch sequence; use a clearly local `LOCAL-...` reference.
+- Show a tracking link for a pending job. The server has not accepted the repair or issued a token.
+- Overwrite pending summaries on the next bootstrap. The local job would disappear before sync.
+- Fall back to local storage for 422/409 errors. Those need correction or conflict resolution, not replay.
+- Try to reuse the same operation ID for a corrected form. A new submission uses a new ID; idempotent retry applies to the same immutable command.
+- Open the detail route for pending rows. The server has no record yet.
+
+### Why this was selected
+
+The immutable command is the source of truth for sync and matches the server's existing receipt/idempotency contract. The optimistic summary gives immediate feedback with an honest local reference and pending state. The transaction guarantees a visible job never exists without its command. Preserving pending summaries across bootstrap prevents a connection recovery from hiding unsynced work. Restricting fallback to retryable failures avoids masking user-correctable errors.
+
+### Revisit when
+
+- F08-04 queues status commands and needs predecessor ordering.
+- F08-05 adds the single-writer sync runner.
+- F08-06 reconciles accepted receipts and removes/replaces pending summaries.
+- F08-07 resolves rejected intakes/conflicts.
+- F08-08 adds logout/reauth recovery for pending work.
+- The counter needs draft restore or explicit discard.
+- Local references need a different format or per-device sequence.

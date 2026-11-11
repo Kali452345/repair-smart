@@ -55,6 +55,18 @@ export interface StoredRepairSummary {
     status: string;
     version: number;
     updatedAt: string;
+    pending: boolean;
+    localReference: string | null;
+}
+
+export interface PendingIntakeSummary {
+    repairId: string;
+    reference: string;
+    deviceSummary: string;
+    status: string;
+    version: number;
+    updatedAt: string;
+    localReference: string;
 }
 
 export interface IntakeDraftPayload {
@@ -151,6 +163,11 @@ export interface CounterStorePort {
     closeScope(): Promise<void>;
     saveBootstrap(bootstrap: CounterBootstrap): Promise<void>;
     getCursor(): Promise<StoredCursor | null>;
+    listSummaries(): Promise<StoredRepairSummary[]>;
+    saveOfflineIntake(
+        command: Omit<StoredCommand, 'key' | 'scopeKey' | 'createdAt'>,
+        summary: PendingIntakeSummary,
+    ): Promise<void>;
     putDraft(draftId: string, payload: IntakeDraftPayload): Promise<void>;
     deleteDraft(draftId: string): Promise<void>;
 }
@@ -301,6 +318,43 @@ export class CounterStore implements CounterStorePort {
         return this.listByScope<StoredRepairSummary>(STORES.summaries);
     }
 
+    public async saveOfflineIntake(
+        command: Omit<StoredCommand, 'key' | 'scopeKey' | 'createdAt'>,
+        summary: PendingIntakeSummary,
+    ): Promise<void> {
+        const scopeKey = this.scopeKey;
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(
+                [STORES.drafts, STORES.commands, STORES.summaries],
+                'readwrite',
+            );
+
+            transaction.objectStore(STORES.drafts).delete(recordKey(scopeKey, 'intake'));
+            transaction.objectStore(STORES.commands).put({
+                key: recordKey(scopeKey, command.opId),
+                scopeKey,
+                ...command,
+                createdAt: new Date().toISOString(),
+            });
+            transaction.objectStore(STORES.summaries).put({
+                key: recordKey(scopeKey, summary.repairId),
+                scopeKey,
+                repairId: summary.repairId,
+                reference: summary.reference,
+                deviceSummary: summary.deviceSummary,
+                status: summary.status,
+                version: summary.version,
+                updatedAt: summary.updatedAt,
+                pending: true,
+                localReference: summary.localReference,
+            });
+
+            await transactionComplete(transaction);
+        });
+    }
+
     public async putDraft(draftId: string, payload: IntakeDraftPayload): Promise<void> {
         const scopeKey = this.scopeKey;
 
@@ -415,13 +469,16 @@ export class CounterStore implements CounterStorePort {
                 'readwrite',
             );
             const summaries = transaction.objectStore(STORES.summaries);
-            const existingKeys = await requestResult(summaries.index('scopeKey').getAllKeys(scopeKey));
+            const existingSummaries = await requestResult(summaries.index('scopeKey').getAll(scopeKey)) as StoredRepairSummary[];
+            const existingKeys = existingSummaries.map((summary) => summary.key);
+            const pendingSummaries = existingSummaries.filter((summary) => summary.pending);
 
             for (const key of existingKeys) {
                 summaries.delete(key);
             }
 
             const recent = bootstrap.recent.slice(0, MAX_STORED_SUMMARIES);
+            const serverIds = new Set(recent.map((summary) => summary.repair_id));
 
             for (const summary of recent) {
                 summaries.put({
@@ -433,7 +490,15 @@ export class CounterStore implements CounterStorePort {
                     status: summary.status,
                     version: summary.version,
                     updatedAt: summary.updated_at,
+                    pending: false,
+                    localReference: null,
                 });
+            }
+
+            for (const summary of pendingSummaries) {
+                if (!serverIds.has(summary.repairId)) {
+                    summaries.put(summary);
+                }
             }
 
             const cursorStore = transaction.objectStore(STORES.cursors);
