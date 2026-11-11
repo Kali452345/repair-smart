@@ -3176,3 +3176,61 @@ The adapter follows the verified public shape and maps provider semantics into t
 - Hubtel adds/changes status codes or `Retry-After` date format.
 - The provider account requires a different host, IP allowlist, or sender configuration.
 - A second provider is considered; record the reason and prove equivalent staging behavior.
+
+
+## ADR-070 - Polling-only delivery reconciliation with monotonic state
+
+### Decision
+
+Add delivery polling:
+
+- `sms:reconcile-delivery` runs every minute with `withoutOverlapping()`.
+- `SmsDeliveryReconciler` iterates enabled shops, queries accepted rows with a provider ID and an old/null `last_status_checked_at` under explicit tenant context, and checks up to 50 per shop.
+- Mark `last_status_checked_at` in one short transaction, call `SmsProvider::lookupStatus()` outside locks, then apply the result in another short transaction.
+- Add `last_status_checked_at` and a partial `(last_status_checked_at, id)` index to `sms_outbox`.
+
+Monotonic transitions:
+
+- Only rows still `accepted` are eligible for updates.
+- Provider `delivered` → `delivered` + timestamp, clear errors.
+- Provider `failed` → `failed` + timestamp + sanitized error.
+- Provider `accepted`/`unknown`/null → no state change, but the check time updates.
+- `delivered`/`failed` are terminal for automatic polling; delayed/duplicate statuses cannot regress them.
+- Repair status/version/events are never touched.
+
+Callbacks:
+
+- Polling only for the pilot; no public/counter SMS callback route is registered.
+- Callback support is deferred until provider authenticity can be verified and tested.
+
+Operator visibility:
+
+- The owner Tracking links table shows the latest SMS state and delivered time; ambiguous rows retain Retry/Mark failed actions.
+- Recipient numbers and provider payloads are never shown.
+
+### Context
+
+Accepted means Hubtel took responsibility, not that the handset received the message. The outbox needs a safe way to learn the final state without a public callback endpoint. Hubtel supports status lookup by message ID, and the adapter already maps its delivery states. A poller fits the existing scheduled worker model and avoids unauthenticated callback risk.
+
+### Alternatives considered
+
+- Rely on callbacks. Authenticity/signature/allowlist behavior was not verified, and a public route would add attack surface.
+- Poll every accepted row every minute without a timestamp. It would keep hitting the provider for rows already checked and complicate rate limiting.
+- Apply provider statuses without a current-state guard. A delayed failure could regress delivered.
+- Treat failed as non-terminal. A late delivered receipt could flip a failure, but the pilot prefers a stable terminal state and operator review.
+- Poll within the claim/send transaction. Provider I/O would hold locks.
+- Show raw provider status/payload in the owner panel. It risks leaking recipient/content detail.
+- Mark ambiguous rows from polling. Ambiguous rows usually lack a trusted provider ID and require owner reconciliation.
+
+### Why this was selected
+
+Polling keeps the delivery boundary internal and testable. The check timestamp plus partial index bounds provider calls. The accepted-only guard and terminal states make duplicate/delayed responses harmless. The UI exposes useful status without widening personal-data exposure.
+
+### Revisit when
+
+- Hubtel callbacks are verified and a signed/allowlisted endpoint is designed.
+- F09-08 measures real delivery timing and polling needs.
+- Provider lookup rate limits require a longer window or batch API.
+- Ambiguous rows gain trusted provider IDs and can be reconciled automatically.
+- Delivery retention/archival policy is defined.
+- A second provider needs a different status model.

@@ -4043,3 +4043,58 @@ Verified the current Hubtel Business SMS docs and implemented a config-bound ada
 ### Next AI
 
 Start F09-07. Use the adapter's status lookup to poll accepted messages with known provider IDs, apply monotonic transitions to delivered/failed, sanitize operator summaries, and avoid regressing delivered rows on duplicate/delayed statuses. If callbacks are enabled, verify their authenticity; otherwise document polling-only and keep any callback route unregistered. Prove duplicate/delayed statuses are safe and repair state remains untouched.
+
+## 2026-11-11 F09-07 Reconcile delivery and expose safe status
+
+### Worked on
+
+Added polling-only delivery reconciliation, monotonic delivered/failed transitions, safe owner status, and duplicate/delayed status protection.
+
+### Changed
+
+- Added `last_status_checked_at` and a partial `(last_status_checked_at, id)` index to `sms_outbox`.
+- Added `SmsDeliveryReconciler`:
+  - Iterates enabled shops under tenant context.
+  - Polls accepted rows with a provider ID at most once per minute, 50/shop.
+  - Marks check time in a short transaction, calls provider lookup outside locks, then applies in a new transaction.
+  - Only accepted rows update; delivered/failed are terminal; unknown/null/accepted leave state unchanged.
+- Added `sms:reconcile-delivery` and scheduled it every minute with `withoutOverlapping()`.
+- Polling-only: no SMS callback route is registered.
+- Owner Tracking links page now shows the latest SMS state and delivered time, with issue states/actions preserved.
+- Added `tests/Feature/SmsDeliveryReconciliationTest.php`.
+- Added `reports/sms/2026-11-11-cf798f5-delivery-reconciliation.md`; annotated the F09-01 schema report with the new status-check column/index.
+- Recorded ADR-070 and updated architecture, security, technical design, and testing docs.
+- Applied the new migration and runtime grants locally.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=SmsDeliveryReconciliationTest` | 9 tests, 40 assertions passed |
+| Combined SMS filters | 42 tests, 257 assertions passed |
+| `composer test` | 302 tests, 2239 assertions passed |
+| `composer lint` | Passed |
+| `php artisan migrate --database=pgsql_migration` | Status-check column/index applied |
+| `php artisan schedule:list` | Dispatch and reconciliation commands every minute |
+| `npm run test:e2e` | 4 Playwright tests passed |
+| `npm run build` | Passed; counter CSS 24.65 kB, counter JS 94.54 kB |
+
+### Verification
+
+- Accepted → delivered sets delivered_at and leaves repair state untouched.
+- Accepted → failed stores a sanitized error and failed_at.
+- A delivered row is not selected again; direct delayed failure/apply returns false and keeps delivered_at.
+- Unknown/null statuses leave accepted unchanged but update the check time.
+- Recently checked rows are skipped until the one-minute window.
+- Alpha and Beta accepted rows reconcile under their own tenant contexts.
+- The command reports the checked count and both schedules are registered.
+- No route URI contains `sms`/`outbox`; owner panel shows Delivered without recipient data.
+
+### Remaining
+
+- F09-08 real staging/handset verification is next; EXT-006/EXT-007/EXT-008 are still pending.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F09-08. Check EXT-006/EXT-007/EXT-008; if an authorized staging environment, approved sender, credentials, and opt-in test handset exist, run the counter intake → guest link → Ready flow and record both messages, sender, delivery timing, and segmentation. If inputs are unavailable, record the exact blockers, keep the Phase 09 gate open for the real delivery, and document the automated outbox evidence. Do not claim a real send without approval.

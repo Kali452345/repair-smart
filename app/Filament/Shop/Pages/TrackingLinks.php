@@ -179,16 +179,19 @@ class TrackingLinks extends Page
                 ->groupBy('repair_id')
                 ->pluck('aggregate', 'repair_id');
 
-            $smsIssues = SmsOutboxMessage::query()
+            $smsRows = SmsOutboxMessage::query()
                 ->where('shop_id', $tenant->id)
                 ->whereIn('repair_id', $repairs->pluck('id')->all())
-                ->whereIn('state', [
-                    SmsDeliveryState::Failed->value,
-                    SmsDeliveryState::Ambiguous->value,
-                ])
                 ->orderByDesc('updated_at')
                 ->orderByDesc('id')
-                ->get()
+                ->get();
+            $smsLatest = $smsRows->unique('repair_id')->keyBy('repair_id');
+            $smsIssues = $smsRows
+                ->filter(fn (SmsOutboxMessage $message): bool => in_array(
+                    $message->state,
+                    [SmsDeliveryState::Failed, SmsDeliveryState::Ambiguous],
+                    true,
+                ))
                 ->unique('repair_id')
                 ->keyBy('repair_id');
 
@@ -201,6 +204,19 @@ class TrackingLinks extends Page
                 'has_current' => in_array($repair->id, $current, true),
                 'sms_enabled' => (bool) $repair->sms_opt_in,
                 'sms_queued' => (int) ($queuedSms[$repair->id] ?? 0),
+                'sms_status' => ($latest = $smsLatest->get($repair->id))?->state->value,
+                'sms_status_label' => match ($latest?->state) {
+                    SmsDeliveryState::Pending => 'Queued',
+                    SmsDeliveryState::RetryWait => 'Retry queued',
+                    SmsDeliveryState::Sending => 'Sending',
+                    SmsDeliveryState::Accepted => 'Accepted',
+                    SmsDeliveryState::Delivered => 'Delivered',
+                    SmsDeliveryState::Failed => 'Failed',
+                    SmsDeliveryState::Ambiguous => 'Ambiguous',
+                    SmsDeliveryState::Suppressed => 'Suppressed',
+                    default => null,
+                },
+                'sms_delivered_at' => $latest?->delivered_at?->format('j M Y, H:i'),
                 'sms_issue' => ($issue = $smsIssues->get($repair->id)) ? [
                     'id' => $issue->id,
                     'state' => $issue->state->value,

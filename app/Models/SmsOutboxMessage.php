@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'last_error_message',
     'accepted_at',
     'delivered_at',
+    'last_status_checked_at',
     'failed_at',
     'suppressed_at',
     'suppression_reason',
@@ -56,6 +57,7 @@ class SmsOutboxMessage extends Model
             'payload' => 'encrypted:array',
             'accepted_at' => 'datetime',
             'delivered_at' => 'datetime',
+            'last_status_checked_at' => 'datetime',
             'failed_at' => 'datetime',
             'suppressed_at' => 'datetime',
         ];
@@ -91,6 +93,23 @@ class SmsOutboxMessage extends Model
             ->where(function (Builder $expired) {
                 $expired->whereNull('send_lease_expires_at')
                     ->orWhere('send_lease_expires_at', '<=', now());
+            });
+    }
+
+    /**
+     * Accepted rows with a provider ID that are ready for a status poll.
+     *
+     * @param  Builder<SmsOutboxMessage>  $query
+     * @return Builder<SmsOutboxMessage>
+     */
+    public function scopeDueForStatusPoll(Builder $query): Builder
+    {
+        return $query
+            ->where('state', SmsDeliveryState::Accepted)
+            ->whereNotNull('provider_message_id')
+            ->where(function (Builder $due) {
+                $due->whereNull('last_status_checked_at')
+                    ->orWhere('last_status_checked_at', '<=', now()->subMinute());
             });
     }
 

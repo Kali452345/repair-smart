@@ -67,6 +67,16 @@
                                     @if ($repair['sms_issue']['error_message'])
                                         <p class="mt-1 text-xs text-gray-500">{{ \Illuminate\Support\Str::limit($repair['sms_issue']['error_message'], 80) }}</p>
                                     @endif
+                                @elseif ($repair['sms_status'])
+                                    <span class="{{ in_array($repair['sms_status'], ['delivered', 'accepted'], true) ? 'text-green-700' : 'text-gray-600' }}">
+                                        {{ $repair['sms_status_label'] }}
+                                    </span>
+                                    @if ($repair['sms_delivered_at'])
+                                        <p class="mt-1 text-xs text-gray-500">{{ $repair['sms_delivered_at'] }}</p>
+                                    @endif
+                                    @if ($repair['sms_queued'] > 0 && in_array($repair['sms_status'], ['pending', 'retry_wait'], true))
+                                        <span class="ml-1 text-gray-500">({{ $repair['sms_queued'] }} queued)</span>
+                                    @endif
                                 @elseif ($repair['sms_enabled'])
                                     <span class="text-green-700">On</span>
                                     @if ($repair['sms_queued'] > 0)

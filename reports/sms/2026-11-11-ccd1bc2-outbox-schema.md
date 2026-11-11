@@ -59,6 +59,10 @@ The model exposes `dueForDispatch()` only for internal workers; no SMS/outbox HT
 - Tests: `tests/Feature/SmsOutboxSchemaTest.php`
 - Schema: `database/migrations/2026_11_11_000030_add_shop_id_unique_to_repair_status_events_table.php`, `000031_create_sms_outbox_table.php`, `000032_enable_sms_outbox_rls.php`
 
+## Superseding changes
+
+F09-07 adds `last_status_checked_at` and a partial `(last_status_checked_at, id)` index for accepted-message polling. The original outbox schema and RLS proof remain valid.
+
 ## Open issues
 
 - Intents are not yet inserted by intake/ready transitions; F09-02 owns that wiring.

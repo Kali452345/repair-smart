@@ -360,6 +360,8 @@ F09-05 adds retry and recovery policy. Retryable failures use 1/5/30-minute back
 
 F09-06 implements the Hubtel Business SMS adapter after verifying the current public send/status docs. It binds only with complete `HUBTEL_SMS_*` configuration, otherwise the fail-closed provider remains. Requests use HTTPS, Basic auth, PascalCase `From`/`To`/`Content`, a 1-11 alphanumeric sender, the E.164 number without `+`, and bounded timeouts. Documented SMS/HTTP results map to stable sanitized outcomes: invalid destination/source/content/parameters/credit stop; 429/5xx retry; missing IDs, malformed/unknown bodies, 408, and connection errors are ambiguous. Status lookup is available for F09-07. Evidence: `reports/sms/2026-11-11-4dd51b5-hubtel-adapter.md`.
 
+F09-07 adds polling-only delivery reconciliation. `sms:reconcile-delivery` checks accepted rows with a provider ID at most once per minute per shop (50/shop), marks `last_status_checked_at` in a short transaction, calls the authenticated status lookup outside locks, and applies only `accepted → delivered/failed` transitions. Delivered/failed are terminal, so duplicate/delayed statuses cannot regress them; repair state is untouched. No SMS callback route is registered. The owner Tracking links table shows the latest safe status and delivered time. Evidence: `reports/sms/2026-11-11-cf798f5-delivery-reconciliation.md`.
+
 ## 11 Production and recovery gates
 
 - Separate local, CI, staging, and production credentials and data. Use synthetic staging tenants. Set real TLS, APP_URL, trusted hosts/proxies, cookie security, upload limits, rate limits, mail and SMS credentials from a secret store. Use test recipients in staging.
