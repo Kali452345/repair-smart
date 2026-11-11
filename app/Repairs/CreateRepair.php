@@ -10,7 +10,9 @@ use App\Models\Repair;
 use App\Models\RepairStatus;
 use App\Models\RepairStatusEvent;
 use App\Models\User;
+use App\Sms\SmsIntentRecorder;
 use App\Tenancy\TenantContext;
+use App\Tracking\TrackingLinks;
 use App\Tracking\TrackingTokenIssuer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,6 +26,8 @@ final class CreateRepair
         private readonly AuditLogger $auditLogger,
         private readonly RepairChangeLog $changeLog,
         private readonly TrackingTokenIssuer $trackingTokens,
+        private readonly TrackingLinks $trackingLinks,
+        private readonly SmsIntentRecorder $smsIntents,
     ) {}
 
     public function handle(
@@ -127,7 +131,14 @@ final class CreateRepair
                 );
 
                 $this->changeLog->append($repair, 'upsert');
-                $this->trackingTokens->issue($repair, $actor);
+                $issuedTracking = $this->trackingTokens->issue($repair, $actor);
+                $trackingUrl = $this->trackingLinks->url($intake->shop, $issuedTracking->token);
+
+                $this->smsIntents->recordIntake(
+                    repair: $repair,
+                    event: $event,
+                    trackingUrl: $trackingUrl,
+                );
 
                 return new RepairIntakeResult(
                     repair: $repair->refresh(),

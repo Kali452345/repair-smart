@@ -15,6 +15,7 @@ final class TrackingTokenIssuer
     public function __construct(
         private readonly TenantContext $tenantContext,
         private readonly AuditLogger $auditLogger,
+        private readonly TrackingLinks $links,
     ) {}
 
     public function issue(Repair $repair, ?User $actor = null): IssuedTrackingToken
@@ -53,6 +54,24 @@ final class TrackingTokenIssuer
             );
 
             return new IssuedTrackingToken($model, $token);
+        });
+    }
+
+    public function currentUrl(Repair $repair): ?string
+    {
+        return $this->tenantContext->run($repair->shop_id, function () use ($repair): ?string {
+            $current = RepairTrackingToken::query()
+                ->where('shop_id', $repair->shop_id)
+                ->where('repair_id', $repair->id)
+                ->whereNull('rotated_at')
+                ->whereNull('revoked_at')
+                ->first();
+
+            if (! $current) {
+                return null;
+            }
+
+            return $this->links->url($repair->shop, $this->reveal($current));
         });
     }
 

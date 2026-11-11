@@ -42,6 +42,7 @@
                         <th class="py-2 pr-4">Status</th>
                         <th class="py-2 pr-4">Version</th>
                         <th class="py-2 pr-4">Link</th>
+                        <th class="py-2 pr-4">SMS</th>
                         <th class="py-2">Actions</th>
                     </tr>
                 </thead>
@@ -57,6 +58,16 @@
                                     <span class="text-green-700">Active</span>
                                 @else
                                     <span class="text-gray-500">None</span>
+                                @endif
+                            </td>
+                            <td class="py-3 pr-4">
+                                @if ($repair['sms_enabled'])
+                                    <span class="text-green-700">On</span>
+                                    @if ($repair['sms_queued'] > 0)
+                                        <span class="ml-1 text-gray-500">({{ $repair['sms_queued'] }} queued)</span>
+                                    @endif
+                                @else
+                                    <span class="text-gray-500">Off</span>
                                 @endif
                             </td>
                             <td class="py-3">
@@ -80,12 +91,23 @@
                                             Revoke
                                         </x-filament::button>
                                     @endif
+
+                                    @if ($repair['sms_enabled'] || $repair['sms_queued'] > 0)
+                                        <x-filament::button
+                                            size="sm"
+                                            color="gray"
+                                            wire:click="disableSms('{{ $repair['id'] }}')"
+                                            wire:confirm="Turn off all future SMS for this repair and suppress unsent messages?"
+                                        >
+                                            Turn off SMS
+                                        </x-filament::button>
+                                    @endif
                                 </div>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="py-4 text-sm text-gray-500">No repairs yet.</td>
+                            <td colspan="7" class="py-4 text-sm text-gray-500">No repairs yet.</td>
                         </tr>
                     @endforelse
                 </tbody>

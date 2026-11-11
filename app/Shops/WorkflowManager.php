@@ -3,10 +3,13 @@
 namespace App\Shops;
 
 use App\Audit\AuditLogger;
+use App\Enums\SmsDeliveryState;
 use App\Models\RepairStatus;
 use App\Models\Shop;
 use App\Models\ShopSettings;
+use App\Models\SmsOutboxMessage;
 use App\Models\User;
+use App\Sms\SmsIntentRecorder;
 use App\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -66,9 +69,14 @@ final class WorkflowManager
                     $status->save();
                 }
 
+                $wasCollectionSmsEnabled = (bool) $settings->collection_sms_enabled;
                 $settings->collection_sms_enabled = $collectionSmsEnabled;
                 $settings->revision++;
                 $settings->save();
+
+                $suppressed = $wasCollectionSmsEnabled && ! $collectionSmsEnabled
+                    ? $this->suppressUnsentCollectionMessages($shop)
+                    : 0;
 
                 $this->auditLogger->record(
                     action: 'shop.workflow.updated',
@@ -76,12 +84,39 @@ final class WorkflowManager
                     actor: $actor,
                     targetType: 'shop',
                     targetId: $shop->id,
-                    changedFields: ['collection_sms_enabled', 'status_labels', 'revision'],
+                    changedFields: $suppressed > 0
+                        ? ['collection_sms_enabled', 'status_labels', 'revision', 'sms_outbox']
+                        : ['collection_sms_enabled', 'status_labels', 'revision'],
                     summary: 'Updated shop workflow labels and SMS preference.',
                 );
 
                 return $settings;
             });
         });
+    }
+
+    private function suppressUnsentCollectionMessages(Shop $shop): int
+    {
+        $messages = SmsOutboxMessage::query()
+            ->where('shop_id', $shop->id)
+            ->where('event_type', SmsIntentRecorder::READY_FOR_COLLECTION)
+            ->whereIn('state', [
+                SmsDeliveryState::Pending->value,
+                SmsDeliveryState::RetryWait->value,
+            ])
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($messages as $message) {
+            $message->state = SmsDeliveryState::Suppressed;
+            $message->next_attempt_at = null;
+            $message->send_lease_expires_at = null;
+            $message->send_lease_owner = null;
+            $message->suppressed_at = now();
+            $message->suppression_reason = SmsIntentRecorder::SUPPRESS_COLLECTION_DISABLED;
+            $message->save();
+        }
+
+        return $messages->count();
     }
 }

@@ -198,7 +198,7 @@ class SmsOutboxSchemaTest extends TestCase
                 ],
                 'complaint' => 'No power',
                 'condition_note' => null,
-                'sms_opt_in' => true,
+                'sms_opt_in' => false,
             ],
             actor: $actor,
         );

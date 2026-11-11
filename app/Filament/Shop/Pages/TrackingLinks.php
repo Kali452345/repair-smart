@@ -2,10 +2,13 @@
 
 namespace App\Filament\Shop\Pages;
 
+use App\Enums\SmsDeliveryState;
 use App\Models\Repair;
 use App\Models\RepairStatus;
 use App\Models\RepairTrackingToken;
 use App\Models\Shop;
+use App\Models\SmsOutboxMessage;
+use App\Sms\RepairSmsPreferences;
 use App\Tenancy\TenantContext;
 use App\Tracking\TrackingLinks as TrackingLinkBuilder;
 use App\Tracking\TrackingTokenManager;
@@ -58,6 +61,26 @@ class TrackingLinks extends Page
         Notification::make()->success()->title('Tracking link rotated')->send();
     }
 
+    public function disableSms(string $repairId): void
+    {
+        $repair = $this->findRepair($repairId);
+
+        try {
+            $suppressed = app(RepairSmsPreferences::class)->optOut($repair, auth()->user());
+        } catch (AuthorizationException) {
+            Notification::make()->danger()->title('Only an owner can turn off repair SMS.')->send();
+
+            return;
+        }
+
+        $this->message = $suppressed > 0
+            ? "Future SMS is off for this repair. {$suppressed} unsent ".($suppressed === 1 ? 'message was' : 'messages were').' suppressed.'
+            : 'Future SMS is off for this repair.';
+        $this->loadRepairs();
+
+        Notification::make()->success()->title('Future SMS turned off')->send();
+    }
+
     public function revoke(string $repairId): void
     {
         $repair = $this->findRepair($repairId);
@@ -104,6 +127,17 @@ class TrackingLinks extends Page
                 ->pluck('repair_id')
                 ->all();
 
+            $queuedSms = SmsOutboxMessage::query()
+                ->where('shop_id', $tenant->id)
+                ->whereIn('repair_id', $repairs->pluck('id')->all())
+                ->whereIn('state', [
+                    SmsDeliveryState::Pending->value,
+                    SmsDeliveryState::RetryWait->value,
+                ])
+                ->selectRaw('repair_id, count(*) as aggregate')
+                ->groupBy('repair_id')
+                ->pluck('aggregate', 'repair_id');
+
             return $repairs->map(fn (Repair $repair): array => [
                 'id' => $repair->id,
                 'reference' => $repair->reference,
@@ -111,6 +145,8 @@ class TrackingLinks extends Page
                 'status' => $statusLabels[$repair->status_key] ?? $repair->status_key,
                 'version' => $repair->version,
                 'has_current' => in_array($repair->id, $current, true),
+                'sms_enabled' => (bool) $repair->sms_opt_in,
+                'sms_queued' => (int) ($queuedSms[$repair->id] ?? 0),
                 'updated_at' => $repair->updated_at?->format('j M Y, H:i'),
             ])->all();
         });

@@ -3763,3 +3763,60 @@ Added the tenant-scoped SMS outbox schema, encrypted delivery content, unique re
 ### Next AI
 
 Start F09-02. Insert intake and first Ready for Collection intents in the repair transaction when consent and shop settings permit. Use deterministic event keys, record suppression reasons, and add an audited owner opt-out for future SMS on an existing repair. Prove offline replay and a second transition to Ready yield one event per type, rollback produces zero sends, and turning off SMS suppresses unsent messages.
+
+## 2026-11-11 F09-02 Insert notification intent from repair actions
+
+### Worked on
+
+Wired transactional intake and first Ready for Collection intents, deterministic event keys, suppression reasons, and the audited owner opt-out.
+
+### Changed
+
+- Added `SmsIntentRecorder`:
+  - Intake creates a `pending` row only when consent and a recipient exist.
+  - First Ready creates one row, or a `suppressed` row with `collection_sms_disabled`/`no_tracking_link`.
+  - Deterministic event keys `intake`/`ready_for_collection` and `firstOrCreate` behavior.
+  - Pending payload limited to template key, shop name, and trusted tracking URL; no customer/device/complaint text.
+- Added `RepairSmsPreferences::optOut()`:
+  - Owner-only, locks the repair, clears `sms_opt_in`, suppresses all pending/retry rows with `owner_opt_out`, audits once.
+  - Keeps the recipient phone for operational history.
+- `CreateRepair` now issues the tracking token first, builds the trusted URL, and records the intake intent in the same transaction.
+- `ChangeRepairStatus` records the first Ready intent and uses the current tracking URL without rotating.
+- `TrackingTokenIssuer::currentUrl()` resolves the current link for Ready.
+- `WorkflowManager` suppresses queued collection messages when `collection_sms_enabled` is turned off and adds `sms_outbox` to the audit.
+- Added `Turn off SMS` to the owner Tracking links page with confirmation and queued-SMS status.
+- Added `tests/Feature/SmsIntentTest.php`; updated the schema test helper to avoid automatic intents.
+- Added `reports/sms/2026-11-11-c99ee5a-intent-insertion.md`.
+- Recorded ADR-065 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=SmsIntentTest` | 10 tests, 58 assertions passed |
+| `php artisan test --filter=SmsOutboxSchemaTest` | 5 tests, 19 assertions passed |
+| `composer test` | 252 tests, 1927 assertions passed |
+| `composer lint` | Passed |
+| `npm run test:e2e` | 4 Playwright tests passed |
+| `npm run build` | Passed; counter CSS 24.49 kB, counter JS 94.54 kB |
+
+### Verification
+
+- Intake intent is pending, references the intake event, and includes only the safe template payload.
+- No consent/recipient means no intent row.
+- Counter command replay leaves one intent.
+- The second Ready transition leaves one ready intent tied to the first ready event.
+- Collection SMS disabled suppresses the ready row with `collection_sms_disabled`; intake remains independent.
+- Owner opt-out suppresses all unsent rows, audits once, and denies front desk.
+- Disabling collection messaging suppresses queued ready rows and adds `sms_outbox` to the workflow audit.
+- Forced repair rollback removes the repair, token, and intent together.
+- The owner panel action works and the browser suite still passes.
+
+### Remaining
+
+- F09-03 templates and provider contract is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F09-03. Add deterministic plain-text templates and the typed provider adapter with acceptance, provider message ID, and error classification. Add a test-only fake and keep phone normalization separate from provider formatting. Prove the template includes the shop name and trusted link with no private repair content, and tests distinguish accepted, known failure, and ambiguous outcomes.

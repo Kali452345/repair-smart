@@ -2880,3 +2880,68 @@ The encrypted recipient/payload plus hidden serialization protects the highest-r
 - APP_KEY rotation/backup is designed.
 - Retention/archival for delivered/failed outbox rows is defined.
 - Multi-recipient or email channels are added.
+
+
+## ADR-065 - Transactional SMS intents and audited repair opt-out
+
+### Decision
+
+Record delivery intent inside the repair write transaction through `SmsIntentRecorder`:
+
+- Intake:
+  - If the repair opted in and has a recipient phone, create one `pending` `intake` row with `next_attempt_at = now()`.
+  - If consent or a recipient is missing, create no row. No intake message is expected later.
+- First Ready for Collection:
+  - If consent/recipient are present, create one `ready_for_collection` row tied to the event that first entered `ready`.
+  - If collection messaging is disabled, record a `suppressed` row with `collection_sms_disabled`.
+  - If no current tracking link exists, record a `suppressed` row with `no_tracking_link`.
+  - Later Ready transitions find the existing deterministic row and do not create another.
+- Keys and payload:
+  - Unique `(shop_id, repair_id, event_key)` with event keys `intake` and `ready_for_collection`.
+  - Pending payload is limited to `template_key`, shop name, and the trusted 32-character tracking URL.
+  - Suppressed payload contains only `template_key`; recipient is null.
+  - No customer names, device details, complaint text, or internal notes are stored in the payload.
+- Tracking URL:
+  - Intake issues the tracking token first, then builds the URL from trusted `app.url`.
+  - Ready uses the current unrotated/unrevoked token; no new token is issued.
+- Owner opt-out:
+  - `RepairSmsPreferences::optOut()` requires an owner, locks the repair, sets `sms_opt_in=false`, suppresses all `pending`/`retry_wait` rows with `owner_opt_out`, and audits `repair.sms_opted_out`.
+  - It retains the recipient phone on the repair for operational history.
+  - The owner panel's Tracking links page exposes `Turn off SMS` with confirmation.
+- Shop setting:
+  - Disabling `collection_sms_enabled` suppresses queued `ready_for_collection` rows with `collection_sms_disabled` and includes `sms_outbox` in the workflow audit.
+- In-flight work:
+  - `sending`/`accepted` rows are not rewritten; F09-04 must recheck consent/shop state immediately before provider I/O.
+- Idempotency:
+  - `firstOrCreate` behavior plus the repair/branch locks and the unique key make command replay and repeated Ready transitions one event per type.
+
+### Context
+
+F09-01 added the durable outbox but nothing wrote to it. The intake and first Ready transitions are the two pilot notification moments, and they must be atomic with the repair state: a repair must not exist without its expected intent, and a rolled-back repair must not leave a sendable row. Replay and repeated status changes must not duplicate messages. Owners also need a safe, audited way to stop SMS for one repair without deleting the repair or its history.
+
+### Alternatives considered
+
+- Write intents after commit. A crash between repair commit and outbox insert would silently lose the notification.
+- Insert a suppressed row for every ineligible intake. This would persist a record for a message the customer never consented to; no row is cleaner.
+- Use random event keys. Replay would duplicate rows; deterministic per-repair/type keys make the event identity explicit.
+- Store customer/device/complaint text in the payload. It widens the encrypted payload and violates the template privacy rule.
+- Issue a second tracking token for Ready. Rotation already has an owner workflow; Ready should use the current link.
+- Suppress by deleting pending rows. Deleting loses the audit trail; mark them `suppressed` with a reason.
+- Set `sms_opt_in=false` without touching queued rows. The worker could still send an unsent message.
+- Suppress `sending`/`accepted` rows. They may already be at the provider; only the claim-time recheck and provider reconciliation can resolve those.
+- Allow any staff member to opt out. This is an owner-level preference change; front desk is denied.
+- Clear the recipient phone on opt-out. Keeping it preserves operational history; retention is an external policy input.
+
+### Why this was selected
+
+Recording intent in the same transaction as the repair gives the outbox the same durability as the repair event. Deterministic keys plus `firstOrCreate` make replay/duplicate Ready safe. Eligibility checked at write time prevents unsolicited intake messages, while suppressed Ready rows explain why an expected collection message was not sent. Explicit suppression plus the audited owner action keeps unsent work recoverable and visible without deleting evidence.
+
+### Revisit when
+
+- F09-03 adds templates/provider contracts and may change payload fields.
+- F09-04 adds claiming; it must recheck consent, shop state, and suppression before I/O.
+- F09-05/F09-07 add ambiguous/failed recovery and may add operator resolution.
+- Consent/retention policy decides whether the recipient phone should be cleared on opt-out.
+- The pilot needs a re-enable flow or a new Ready event after a suppressed first attempt.
+- Shop settings gain an explicit intake-messaging toggle.
+- The owner panel gets a dedicated repair detail instead of the Tracking links list.

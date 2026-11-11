@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 08 are complete. F09-01 is complete.** The tenant-scoped SMS outbox schema, encrypted recipient/payload storage, unique repair/event key, due/lease indexes, and RLS are in place. **Next task: F09-02 Insert notification intent from repair actions.**
+**Phase 00 through Phase 08 are complete. F09-01 and F09-02 are complete.** The tenant-scoped SMS outbox, transactional intake/ready intents, deterministic event keys, suppression handling, and audited owner opt-out are in place. **Next task: F09-03 Define templates and the provider contract.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F09-02 in the [phased plan](../docs/phased-implementation-plan.md#f09-02-insert-notification-intent-from-repair-actions).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F09-03 in the [phased plan](../docs/phased-implementation-plan.md#f09-03-define-templates-and-provider-contract).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [SMS outbox and delivery](../docs/technical-design.md#10-sms-outbox-and-delivery), [Repair workflow and tracking](../docs/technical-design.md#6-repair-workflow-and-tracking), [ADR-064](../docs/decisions.md#adr-064---tenant-scoped-sms-outbox-with-encrypted-delivery-content), and the shop SMS settings from Phase 03.
-4. Inspect `app/Repairs/CreateRepair.php`, `ChangeRepairStatus.php`, `RepairStatusEvent.php`, `app/Models/SmsOutboxMessage.php`, `app/Enums/SmsDeliveryState.php`, `app/Shops/ShopSettings.php`, the shop SMS settings UI/tests, `tests/Feature/SmsOutboxSchemaTest.php`, `tests/Feature/RepairStatusTransitionTest.php`, and `docs/external-inputs.md`.
+3. Read [SMS outbox and delivery](../docs/technical-design.md#10-sms-outbox-and-delivery), [ADR-064](../docs/decisions.md#adr-064---tenant-scoped-sms-outbox-with-encrypted-delivery-content), and [ADR-065](../docs/decisions.md#adr-065---transactional-sms-intents-and-audited-repair-opt-out).
+4. Inspect `app/Sms/`, `app/Models/SmsOutboxMessage.php`, `app/Enums/SmsDeliveryState.php`, `config/services.php`, `tests/Feature/SmsIntentTest.php`, and `docs/external-inputs.md`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `c99ee5a` (`Add tenant-scoped SMS outbox schema`)
+- HEAD: F09-02 intent insertion commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F09-01 commit/push.
+- Working tree: expected clean after the F09-02 commit/push.
 
 ## Phase 04 result
 
@@ -79,14 +79,16 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F09-02 requirements
+## F09-03 requirements
 
-- Insert an intake SMS intent in the intake transaction when the repair has consent, a recipient, and the shop enables intake messaging.
-- Insert the first Ready for Collection intent when the repair enters `ready` and the shop enables collection messaging.
-- Use deterministic event keys and record suppression reasons where useful.
-- Add an audited owner opt-out that stops future SMS for an existing repair.
-- Prove offline replay and a second transition to Ready yield one event per type.
-- Prove rollback produces zero sends and turning SMS off suppresses unsent messages.
+- Add deterministic plain-text templates for intake and Ready for Collection.
+- Keep phone normalization separate from provider-specific formatting.
+- Add a typed SMS provider contract with a normalized send result.
+- Classify accepted, known failure, and ambiguous outcomes; carry a provider message ID where accepted.
+- Add a deterministic test-only fake.
+- Prove templates include the correct shop name and trusted tracking URL with no private repair content.
+- Prove tests distinguish accepted, known failure, and ambiguous outcomes.
+- Do not add worker claiming or real provider calls yet; F09-04 owns claiming and provider I/O.
 
 ## Deferred CI gate
 
@@ -113,7 +115,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F09-02 transactional intake/Ready notification intents, deterministic event keys, suppression reasons, and audited owner SMS opt-out.
+- F09-03 deterministic templates, typed provider contract, normalized result classification, and the test-only fake.
 
 ## Broken or risky areas
 
@@ -159,15 +161,16 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added the tenant-scoped SMS outbox schema with encrypted recipient/payload, unique repair/event key, due/lease indexes, RLS, and transactional rollback proof.
+2026-11-11: added transactional intake/ready SMS intents, deterministic event keys, suppression handling, and the audited owner repair opt-out.
 
 ## Last test
 
-- `composer test`: 242 tests, 1869 assertions passed.
+- `composer test`: 252 tests, 1927 assertions passed.
 - `composer lint`: passed.
+- `php artisan test --filter=SmsIntentTest`: 10 tests, 58 assertions passed.
 - `php artisan test --filter=SmsOutboxSchemaTest`: 5 tests, 19 assertions passed.
-- `npm run build`: passed.
-- F09-01 schema evidence: `reports/sms/2026-11-11-ccd1bc2-outbox-schema.md`.
+- `npm run test:e2e` (4) and `npm run build`: passed.
+- F09-02 evidence: `reports/sms/2026-11-11-c99ee5a-intent-insertion.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -178,25 +181,27 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add a notification-intent writer used by intake and the first Ready for Collection transition inside the repair transaction.
-2. Insert only when consent, recipient, and the relevant shop setting permit; otherwise record the suppression reason where useful.
-3. Use deterministic per-repair event keys and add the audited owner opt-out.
-4. Prove replay/second-Ready yields one event per type, rollback yields zero rows, and opt-out suppresses unsent messages.
-5. Run the full PHP/front-end/e2e suite and continue with F09-03.
+1. Add deterministic intake/ready templates with shop name and trusted link only.
+2. Add the typed provider contract and normalized acceptance/failure/ambiguous result.
+3. Add the deterministic fake and keep phone normalization separate from provider formatting.
+4. Prove template privacy and all three outcome classes.
+5. Run the full PHP/front-end/e2e suite and continue with F09-04.
 
 ## Files most relevant to the next action
 
-- `app/Repairs/CreateRepair.php`, `ChangeRepairStatus.php`, `RepairStatusEvent.php`
+- `app/Sms/SmsIntentRecorder.php`, `RepairSmsPreferences.php`
 - `app/Models/SmsOutboxMessage.php`, `app/Enums/SmsDeliveryState.php`
-- `app/Shops/` settings/actions and the owner shop SMS settings tests
-- `tests/Feature/SmsOutboxSchemaTest.php`, `RepairStatusTransitionTest.php`, `CounterIntakeCommandTest.php`
+- `config/services.php`, `app/Providers/`
+- `tests/Feature/SmsIntentTest.php`, `SmsOutboxSchemaTest.php`
 - `docs/technical-design.md` section 10
-- `docs/decisions.md` ADR-064
-- `reports/sms/2026-11-11-ccd1bc2-outbox-schema.md`
+- `docs/decisions.md` ADR-064, ADR-065
+- `reports/sms/2026-11-11-c99ee5a-intent-insertion.md`
+- `docs/external-inputs.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F09-02 notification intent insertion commit
 - `c99ee5a` F09-01 tenant-scoped SMS outbox schema
 - `ccd1bc2` F08-09 offline state gate
 - `9b2034f` F08-08 auth pause and identity recovery

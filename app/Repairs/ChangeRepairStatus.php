@@ -8,7 +8,9 @@ use App\Models\Repair;
 use App\Models\RepairStatus;
 use App\Models\RepairStatusEvent;
 use App\Models\User;
+use App\Sms\SmsIntentRecorder;
 use App\Tenancy\TenantContext;
+use App\Tracking\TrackingTokenIssuer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -18,6 +20,8 @@ final class ChangeRepairStatus
         private readonly TenantContext $tenantContext,
         private readonly AuditLogger $auditLogger,
         private readonly RepairChangeLog $changeLog,
+        private readonly TrackingTokenIssuer $trackingTokens,
+        private readonly SmsIntentRecorder $smsIntents,
     ) {}
 
     public function handle(
@@ -122,6 +126,14 @@ final class ChangeRepairStatus
                     $locked,
                     $newStatus === 'collected' ? 'removal' : 'upsert',
                 );
+
+                if ($newStatus === 'ready') {
+                    $this->smsIntents->recordReady(
+                        repair: $locked,
+                        event: $event,
+                        trackingUrl: $this->trackingTokens->currentUrl($locked),
+                    );
+                }
 
                 return new RepairStatusChangedResult(
                     repair: $locked->refresh(),
