@@ -268,6 +268,14 @@ The command prompts for a password twice. To generate one instead, pass `--gener
 - Install guidance is shown when the counter is not running standalone. Headless Chrome may not emit `beforeinstallprompt`, so the fallback instructions are the normal local behavior.
 - No service worker is registered yet; installability/offline cache work continues in F10-02/F10-03.
 
+## Counter release descriptor
+
+- `npm run build` runs Vite and `scripts/generate-counter-release.mjs`.
+- Output: `public/build/counter-release.json` with the release ID, shell URL, API version, asset URLs, encoded bytes, SHA-256 digests, and total bytes.
+- The descriptor is generated, gitignored, and must match the compiled assets. Do not hand-edit it.
+- It rejects missing files, non-counter imports, Filament/admin assets, and unsupported API/shell values.
+- `/counter/release.json` serving/discovery is F10-05; the worker/cache is F10-03.
+
 ## Public web entry
 
 - `GET /` renders `resources/views/public/home.blade.php`.

@@ -8,7 +8,7 @@
         "npm": ">=11.19.1 <12"
     },
     "scripts": {
-        "build": "vite build",
+        "build": "vite build && node scripts/generate-counter-release.mjs",
         "dev": "vite",
         "typecheck": "tsc --noEmit",
         "test:unit": "vitest run",

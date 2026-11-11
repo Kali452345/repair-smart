@@ -94,6 +94,8 @@
 - Reconcile delivery by authenticated provider lookup, not a public callback route. Apply only monotonic accepted → delivered/failed transitions, make delivered/failed terminal for automatic polling, and show only sanitized status/error summaries to owners.
 
 - Keep the counter manifest, icons, and install guidance data-free. Do not place private/tenant content in static PWA resources, and do not serve static files from a path that shadows an app route.
+
+- Generate the counter release descriptor from an explicit counter-only asset closure. Reject missing files, non-same-origin/traversal paths, non-counter imports, and Filament/admin assets; keep the descriptor free of tenant, staff, token, and credential data.
 - Scope shop-owned tables, files, caches, and queued work. Exercise PostgreSQL row-level security with the actual non-owner runtime role in integration tests. Use separate privileges for migrations.
 - Use HTTPS, secure session cookies, CSRF protection, audited staff access changes, and request rate limits. Fortify supplies session sign-in, five-per-minute login throttling, session regeneration, and same-origin intended redirects. Open staff registration is disabled. Disabled users are rejected at sign-in and logged out of existing sessions. Require renewed sign-in before replay if a session expires. Fail closed when shop or branch access has been revoked.
 - Separate internal job references from high-entropy public tracking tokens. Limit the public payload to customer-safe status data. Keep tokens out of analytics and request logs where practical, use a restrictive referrer policy, and support token rotation. Use private, short-lived access for sensitive files when files are introduced.

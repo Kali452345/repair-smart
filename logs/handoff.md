@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F10-01 is complete.** The counter has a scoped manifest, icons, and install guidance. **Next task: F10-02 Generate a release descriptor at build time.**
+**Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F10-01 and F10-02 are complete.** The counter has manifest/install metadata and a deterministic build-time release descriptor. **Next task: F10-03 Implement worker scope and static caching.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F10-02 in the [phased plan](../docs/phased-implementation-plan.md#f10-02-generate-a-release-descriptor-at-build-time).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F10-03 in the [phased plan](../docs/phased-implementation-plan.md#f10-03-implement-worker-scope-and-static-caching).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol) and [ADR-071](../docs/decisions.md#adr-071---counter-manifest-static-icon-scope-and-no-prompt-install-guidance).
-4. Inspect `vite.config.js`, `package.json`, `public/build/manifest.json`, the compiled `public/build/assets/`, `resources/views/counter/shell.blade.php`, `scripts/`, `tests/js/`, and the F10-01 browser report.
+3. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol), [ADR-071](../docs/decisions.md#adr-071---counter-manifest-static-icon-scope-and-no-prompt-install-guidance), and [ADR-072](../docs/decisions.md#adr-072---build-time-counter-release-descriptor-and-asset-allowlist), then verify current service-worker/cache docs before coding.
+4. Inspect `scripts/generate-counter-release.mjs`, `public/build/counter-release.json`, `resources/views/counter/shell.blade.php`, `routes/web.php`, `resources/counter/main.ts`, `tests/Feature/CounterShellTest.php`, `tests/e2e/counter-flow.spec.ts`, and the F10-02 descriptor report. Remember: do not create a `public/counter/` directory; serve `/counter/sw.js` from a non-conflicting path via an app route.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `7d4fe60` (`Add counter manifest and install guidance`)
+- HEAD: F10-02 release descriptor commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F10-01 commit/push.
+- Working tree: expected clean after the F10-02 commit/push.
 
 ## Phase 04 result
 
@@ -79,15 +79,16 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F10-02 requirements
+## F10-03 requirements
 
-- Generate a small release descriptor at build time from the compiled Vite manifest.
-- Include release ID, shell URL, core asset URLs, encoded sizes, content digests, and compatible API version.
-- Reject missing files, disallowed/non-same-origin URLs, and accidental Filament/admin assets.
-- Keep the descriptor data-free and deterministic per build.
-- Prove two production builds list changed hashes correctly.
-- Prove the descriptor covers every core dependency needed for offline counter navigation.
-- Do not implement the service worker/cache yet; F10-03 owns registration and caching.
+- Register a same-origin service worker at `/counter/sw.js` with counter scope.
+- Serve the worker from a non-conflicting path/route; never create `public/counter/`.
+- Use an explicit shell + immutable asset allowlist from the counter release descriptor.
+- Pass through API, guest tracking, auth/login, Filament/admin, and cross-origin requests.
+- Add retry behavior for an incomplete cache setup.
+- Prove Cache Storage contains only allowed public counter assets.
+- Prove staff JSON, token pages, and admin responses never enter Cache Storage.
+- Do not implement release update/activation yet; F10-05/F10-06 own discovery/updates.
 
 ## Deferred CI gate
 
@@ -114,7 +115,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F10-02 build-time release descriptor, encoded sizes/digests, API compatibility, and asset allowlist.
+- F10-03 same-origin counter service worker, shell/asset allowlist, pass-through routing, and incomplete-cache retry.
 
 ## Broken or risky areas
 
@@ -160,15 +161,15 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added the counter manifest, branded icons, shell install metadata, and no-prompt install guidance; fixed a `public/counter/` route-shadowing issue by moving PWA assets to `/pwa/`.
+2026-11-11: added a deterministic build-time counter release descriptor with a counter-only asset allowlist, sizes/digests, and changed-build tests.
 
 ## Last test
 
 - `composer test`: 303 tests, 2289 assertions passed.
 - `composer lint`: passed.
-- `npm run test:unit`: 84 tests passed.
+- `npm run test:unit`: 94 tests passed.
 - `npm run test:e2e` (4) and `npm run build`: passed.
-- F10-01 evidence: `reports/browser/2026-11-11-635393f-counter-manifest.md`.
+- F10-02 evidence: `reports/browser/2026-11-11-1f9569d-release-descriptor.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -180,24 +181,26 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Read the compiled Vite manifest and define the release descriptor contract.
-2. Add a build script generating release ID, shell URL, core assets, sizes, digests, and API version.
-3. Reject missing files, disallowed URLs, and admin/Filament assets.
-4. Prove two builds and the offline dependency allowlist; test the descriptor.
-5. Run the full PHP/front-end/e2e suite and continue with F10-03.
+1. Add a same-origin `/counter/sw.js` route/worker with counter scope.
+2. Precache/allowlist only the shell and release-descriptor assets; pass through private/admin/API/tracking traffic.
+3. Add incomplete-cache retry behavior.
+4. Prove Cache Storage contents and exclusion of staff JSON/token/admin responses.
+5. Run the full PHP/front-end/e2e suite and continue with F10-04.
 
 ## Files most relevant to the next action
 
-- `vite.config.js`, `package.json`, `public/build/manifest.json`
-- `public/build/assets/`, `resources/views/counter/shell.blade.php`
-- `scripts/`, `tests/js/`, `tests/Feature/CounterShellTest.php`
+- `scripts/generate-counter-release.mjs`, `public/build/counter-release.json`
+- `resources/views/counter/shell.blade.php`, `routes/web.php`
+- `resources/counter/main.ts`, `resources/counter/install.ts`
+- `tests/Feature/CounterShellTest.php`, `tests/js/release-descriptor.test.ts`, `tests/e2e/counter-flow.spec.ts`
 - `docs/technical-design.md` section 9
-- `docs/decisions.md` ADR-071
-- `reports/browser/2026-11-11-635393f-counter-manifest.md`
+- `docs/decisions.md` ADR-071, ADR-072
+- `reports/browser/2026-11-11-1f9569d-release-descriptor.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F10-02 release descriptor commit
 - `7d4fe60` F10-01 counter manifest and install guidance
 - `397f225` F09-08 blocked SMS staging gate
 - `90745ca` F09-07 delivery reconciliation

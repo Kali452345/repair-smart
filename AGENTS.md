@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 has started: F10-01 added the counter manifest, icons, and install guidance. Phase 10 continues at F10-02 release descriptor. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 has started: F10-01 added the manifest/icons/install guidance and F10-02 added the build-time release descriptor. Phase 10 continues at F10-03 worker scope and static caching. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -377,14 +377,15 @@ Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-
 - `sms:reconcile-delivery` polls accepted messages at most once per minute per shop, applies only monotonic accepted → delivered/failed transitions, keeps delivered/failed terminal, and exposes safe owner status. No SMS callback route is registered.
 - F09-08 attempted the real staging/handset check; no Hubtel credentials/sender or approved handset/staging host exist, so no real message was sent. The Phase 09 gate is open and recorded in [docs/verification-and-release.md](docs/verification-and-release.md#phase-09-gate).
 - The counter has a data-free `/counter`-scoped manifest, 192/512 normal and maskable icons, a 180 Apple touch icon, and install guidance that uses a deferred prompt only after click and falls back to Android/iOS instructions. Static PWA assets live under `/pwa/` to avoid route shadowing.
+- `npm run build` generates `public/build/counter-release.json` with a deterministic release ID, shell/API metadata, counter-only asset URLs, encoded bytes, and SHA-256 digests. Missing/disallowed/admin assets fail the build.
 
 ### In Progress
 
-- F10-02: build-time release descriptor with release ID, shell/assets, encoded sizes, digests, API compatibility, and an allowlist that rejects admin assets.
+- F10-03: same-origin counter service worker, explicit shell/immutable asset allowlist, pass-through routing, and incomplete-cache retry behavior.
 
 ### Not Yet Implemented
 
-- Service worker/cache, offline shell gate, real handset SMS evidence, and production launch gates.
+- Release discovery/serving (F10-05), offline shell gate, real handset SMS evidence, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

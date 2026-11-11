@@ -3286,3 +3286,57 @@ The manifest is scoped to the counter and data-free, icons are correctly sized, 
 - The pilot needs a custom install illustration or localized guidance.
 - The app gains additional entry points/scopes.
 - A production web server requires a different static path or cache header.
+
+
+## ADR-072 - Build-time counter release descriptor and asset allowlist
+
+### Decision
+
+Generate `public/build/counter-release.json` after `vite build` with a plain Node ESM script:
+
+- `npm run build` = `vite build && node scripts/generate-counter-release.mjs`.
+- Descriptor fields:
+  - `release`: `sha256-<hex>` over canonical shell/API/asset metadata.
+  - `shell_url`: `/counter`.
+  - `api_version`: `v1`.
+  - `assets`: same-origin `/build/assets/...` URLs with `bytes`, `sha256`, and `type` (`script`, `style`, `image`, `font`).
+  - `total_bytes`.
+- No timestamp or private data, so identical builds are deterministic.
+
+Collection/validation:
+
+- Roots are `resources/counter/main.ts` and `resources/counter/counter.css`.
+- Recursively include static imports, dynamic imports, entry CSS, and emitted assets.
+- Allow only manifest keys under `resources/counter/` or shared `_...` chunks.
+- Allow only `assets/<name>.(js|css|png|svg|webp|woff2)` paths.
+- Reject missing entries/files, invalid JSON, non-counter imports, absolute/traversal URLs, and Filament/admin filenames.
+- Fail the build rather than emit a partial descriptor.
+
+The descriptor is generated into the gitignored build directory. F10-03 consumes it; F10-05 will serve/check it.
+
+### Context
+
+The counter shell and worker need a small, trustworthy list of the exact assets for a build, including sizes and digests, so an update/cache can verify what it fetches. Deriving this by hand or from the full Vite manifest risks including public/admin assets or missing a transitive chunk. The frontend CI job has no PHP, so the generator must run on Node.
+
+### Alternatives considered
+
+- A PHP Artisan command. The frontend CI job only installs Node; adding PHP there is unnecessary coupling.
+- A Vite plugin. More build-tool coupling and harder to test independently.
+- Commit the descriptor. It would go stale or conflict with content hashes.
+- Include every Vite manifest entry. Public CSS/JS and future admin assets would enter the counter allowlist.
+- Include only the two entry files. Transitive/dynamic chunks and emitted images/fonts could be missed.
+- Add a timestamp/release counter. Identical builds would produce different IDs, complicating cache/rollback reasoning.
+- Trust external URLs. The worker must only cache same-origin immutable assets.
+
+### Why this was selected
+
+The generator produces a minimal, deterministic, verifiable allowlist from the compiled build. It fails closed on missing/disallowed output, keeps admin assets out, and can be tested without PHP or a real browser. The release ID gives F10-03/F10-05 a stable identity for cache and update checks.
+
+### Revisit when
+
+- F10-03 defines worker cache keys and may need a descriptor format version.
+- F10-05 adds release discovery/cooldown and serving at `/counter/release.json`.
+- The counter adds CSS `url()` assets, fonts, or dynamic chunks that need explicit handling.
+- Multiple entry points or locales require more roots.
+- Deployment tooling changes the build directory/layout.
+- A different bundler replaces Vite.

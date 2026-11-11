@@ -4183,3 +4183,53 @@ Added the counter web manifest, normal/maskable icons, shell install metadata, a
 ### Next AI
 
 Start F10-02. Generate a small release descriptor at build time from the compiled Vite manifest: release ID, shell URL, core asset URLs, encoded sizes, content digests, and API compatibility. Reject missing files, non-same-origin/disallowed URLs, and accidental Filament/admin assets. Prove two production builds list changed hashes and the descriptor covers every core dependency needed by the offline counter shell.
+
+## 2026-11-11 F10-02 Generate a release descriptor at build time
+
+### Worked on
+
+Added a deterministic counter release descriptor generated from the compiled Vite manifest with an explicit counter-only asset allowlist.
+
+### Changed
+
+- Added `scripts/generate-counter-release.mjs`:
+  - Reads `public/build/manifest.json` after Vite.
+  - Starts from `resources/counter/main.ts` and `resources/counter/counter.css`.
+  - Recursively includes static imports, dynamic imports, entry CSS, and emitted images/fonts.
+  - Validates `/build/assets/...` paths/extensions, counter/shared manifest keys, and rejects Filament/admin assets.
+  - Writes release ID, shell URL, API version, asset URLs, encoded bytes, SHA-256 digests, and total bytes.
+  - Fails the build on missing/invalid entries or unsupported API/shell values.
+- Updated `npm run build` to run Vite then the release generator.
+- Added `tests/js/release-descriptor.test.ts`.
+- Added `reports/browser/2026-11-11-1f9569d-release-descriptor.md`.
+- Recorded ADR-072 and updated architecture, security, technical design, testing, and local-development docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run test:unit` | 94 tests passed (10 release tests) |
+| `composer test` | 303 tests, 2289 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; 2 counter assets, 121253 bytes; release `sha256-e989...c1b6` |
+| `npm run test:e2e` | 4 Playwright tests passed; rebuild produced the same release ID |
+
+### Verification
+
+- Counter JS/CSS are included with byte sizes and SHA-256.
+- Static/dynamic imports and emitted image/font assets are included.
+- Public/Filament manifest entries are excluded; Filament/admin filenames are rejected.
+- Missing files, disallowed imports, invalid API/shell values, and malformed manifests fail.
+- Identical builds produce the same release ID; changed hashes/content produce a different release.
+- Descriptor contains no timestamp or private data.
+
+### Remaining
+
+- F10-03 worker scope/static caching is next.
+- F10-05 will serve/check `/counter/release.json`.
+- The Phase 09 real SMS gate remains open under F09-08.
+- F01-06 GitHub Actions execution remains deferred under ADR-014.
+
+### Next AI
+
+Start F10-03. Register a same-origin counter service worker at `/counter/sw.js` via an app route (do not create `public/counter/`), with an explicit shell/immutable asset allowlist from the release descriptor. Pass through API, guest tracking, auth, login, Filament/admin and cross-origin requests. Add retry behavior for incomplete cache setup. Prove Cache Storage contains only allowed public counter assets and that staff JSON/token/admin responses never enter it.
