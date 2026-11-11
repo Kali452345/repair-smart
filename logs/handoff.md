@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F10-02 release descriptor commit
+- HEAD: `49f434e` (`Generate counter release descriptor at build`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F10-02 commit/push.
 
@@ -200,7 +200,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F10-02 release descriptor commit
+- `49f434e` F10-02 counter release descriptor
 - `7d4fe60` F10-01 counter manifest and install guidance
 - `397f225` F09-08 blocked SMS staging gate
 - `90745ca` F09-07 delivery reconciliation
