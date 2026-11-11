@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 08 are complete. F09-01 through F09-03 are complete: the tenant-scoped SMS outbox, transactional intake/ready intents, suppression and owner opt-out, deterministic templates, and the typed provider contract/fake are in place. Phase 09 continues at F09-04 scheduled discovery and worker claiming. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 08 are complete. F09-01 through F09-04 are complete: the tenant-scoped SMS outbox, transactional intents, suppression/opt-out, templates, provider contract/fake, and the scheduled claim/lease worker are in place. Phase 09 continues at F09-05 retries and ambiguous recovery. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -371,10 +371,11 @@ Phase 00 through Phase 08 are complete. F09-01 through F09-03 are complete: the 
 - `sms_outbox` is tenant-scoped with forced RLS, encrypted/hidden recipient and payload, a unique repair/event key, delivery/attempt/lease fields, partial due/expired-lease indexes, and internal-only due discovery.
 - Intake and the first Ready transition write notification intents inside the repair transaction; ineligible collection messages are suppressed with a reason, and replay/second-Ready stays one event per type. Owners can turn off future repair SMS with an audited action, and disabling collection messaging suppresses queued ready rows.
 - Deterministic intake/Ready templates contain only the shop name and trusted tracking URL. The typed provider contract distinguishes accepted, failed, and ambiguous outcomes, carries bounded provider IDs/errors, and has a deterministic test fake.
+- `sms:dispatch-due` sweeps enabled shops every minute; jobs claim due rows with a 60-second owner/lease, send outside the lock, and record accepted/failed/ambiguous under a stale-owner fence. The unconfigured provider fails closed until F09-06.
 
 ### In Progress
 
-- F09-04: scheduled due-work sweep, short claim/lease transactions, tenant context inside the job, provider I/O outside locks, and duplicate/restart proof.
+- F09-05: retry/backoff and ambiguous recovery, four-attempt cap, pre-I/O consent/shop recheck, sanitized operator visibility, and controlled reconciliation.
 
 ### Not Yet Implemented
 

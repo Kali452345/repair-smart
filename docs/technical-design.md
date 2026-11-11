@@ -354,6 +354,8 @@ F09-02 wires transactional notification intents. Intake creates a pending `intak
 
 F09-03 adds deterministic plain-text templates and the typed provider boundary. Templates contain only the shop name and trusted tracking URL. `SmsMessage` takes normalized E.164; provider-specific formatting stays in the adapter. `SmsProvider` returns `accepted` (provider took responsibility plus message ID), `failed` (known rejection with bounded code/message and optional retry delay), or `ambiguous` (uncertain outcome, never blindly resent). `FakeSmsProvider` makes worker tests deterministic. F09-04 wires claiming/provider I/O; F09-06 adds the real Hubtel adapter. Evidence: `reports/sms/2026-11-11-94d8c63-templates-provider.md`.
 
+F09-04 adds internal dispatch and worker claiming. `sms:dispatch-due` runs every minute, iterates enabled shops under explicit tenant context, and dispatches `ProcessSmsOutboxMessage` for due rows; new intents also dispatch after commit, with the sweep as recovery. A claim locks the row in a short transaction, rejects a live lease, reclaims an expired `sending` lease, increments attempts, and sets a 60-second owner/expiry. Template rendering and provider I/O run outside the lock; a fenced result transaction records accepted/failed/ambiguous only for the current owner. `UnconfiguredSmsProvider` fails closed until F09-06. Evidence: `reports/sms/2026-11-11-2f551c1-dispatch-claiming.md`.
+
 ## 11 Production and recovery gates
 
 - Separate local, CI, staging, and production credentials and data. Use synthetic staging tenants. Set real TLS, APP_URL, trusted hosts/proxies, cookie security, upload limits, rate limits, mail and SMS credentials from a secret store. Use test recipients in staging.

@@ -3,6 +3,7 @@
 namespace App\Sms;
 
 use App\Enums\SmsDeliveryState;
+use App\Jobs\ProcessSmsOutboxMessage;
 use App\Models\Repair;
 use App\Models\RepairStatusEvent;
 use App\Models\ShopSettings;
@@ -102,7 +103,7 @@ final class SmsIntentRecorder
 
         $suppressed = $suppressionReason !== null;
 
-        return SmsOutboxMessage::create([
+        $message = SmsOutboxMessage::create([
             'shop_id' => $repair->shop_id,
             'branch_id' => $repair->branch_id,
             'repair_id' => $repair->id,
@@ -123,5 +124,11 @@ final class SmsIntentRecorder
             'suppressed_at' => $suppressed ? now() : null,
             'suppression_reason' => $suppressionReason,
         ]);
+
+        if (! $suppressed) {
+            ProcessSmsOutboxMessage::dispatch($repair->shop_id, $message->id)->afterCommit();
+        }
+
+        return $message;
     }
 }

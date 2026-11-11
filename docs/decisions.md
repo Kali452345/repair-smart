@@ -3003,3 +3003,58 @@ The templates are deterministic, privacy-bounded, and directly renderable from t
 - F09-08 measures real segmentation and sender behavior on an approved handset.
 - The pilot needs a different provider or multi-segment template.
 - Provider credential/sender approval changes the configuration model.
+
+
+## ADR-067 - Scheduled SMS discovery and short claim leases
+
+### Decision
+
+Add an internal dispatch path:
+
+- `sms:dispatch-due` is scheduled every minute with `withoutOverlapping()`.
+- `SmsSweep` iterates enabled shops, opens `TenantContext` per shop, and selects due rows with `dueForDispatch()` (limit 100 per shop).
+- It dispatches `ProcessSmsOutboxMessage($shopId, $messageId)` per due row. Discovery stays internal; no HTTP route is added.
+- New pending intents also dispatch the same job with `afterCommit()`; the sweep is the recovery path for a lost/failed dispatch.
+
+Claim and lease:
+
+- `SmsDeliveryService::claim()` runs in one short transaction and locks the row.
+- It claims pending/retry rows only when due, and expired `sending` rows for restart recovery.
+- A live lease returns null. A claim writes `sending`, a UUID lease owner, a 60-second expiry, and increments attempts.
+- The job builds the template and calls `SmsProvider` after the claim transaction commits.
+
+Result recording:
+
+- `record()` runs in a fresh tenant transaction and locks the row.
+- It writes only when the row is still `sending` and the lease owner matches, so a stale worker cannot overwrite a reclaimed lease.
+- Accepted stores the provider ID/time; failed stores code/message/time; ambiguous stores code/message without `failed_at`. All clear the lease.
+- `UnconfiguredSmsProvider` fails closed with `provider_not_configured` until F09-06 binds the real adapter.
+
+### Context
+
+F09-03 defined the provider contract but nothing claimed due work. The outbox is under forced shop RLS, so a global sweep cannot query it without context. The worker must not hold a transaction open during provider I/O, and duplicate jobs/restarts must not produce two active senders. A missed after-commit dispatch must not lose the message.
+
+### Alternatives considered
+
+- Query the outbox globally with elevated privileges. That bypasses the tenant boundary and weakens RLS.
+- Claim inside the provider call. A slow provider would hold row locks and block other workers.
+- Rely only on after-commit dispatch. A lost dispatch would leave the row pending until manual intervention.
+- Rely only on the sweep. It works but adds up to a minute of latency; both paths are safe together.
+- Treat a live lease as claimable. Two workers could send the same message.
+- Delete stale `sending` rows. The intent and provider ambiguity would be lost.
+- Record results without checking the owner. A stale worker could overwrite a newer claim.
+- Bind the test fake in production. It would silently pretend to send.
+- Add retry/backoff now. F09-05 owns classification, attempt caps, consent rechecks, and ambiguous reconciliation.
+
+### Why this was selected
+
+Per-shop context preserves RLS while still allowing a global internal sweep. The short lease plus owner fencing gives a single active sender without a long-lived lock. Recording results in a separate transaction keeps provider I/O outside locks. Scheduling the sweep and retaining after-commit dispatch covers both latency and lost-dispatch recovery. The fail-closed provider prevents accidental sends before the real adapter is configured.
+
+### Revisit when
+
+- F09-05 adds retry/backoff, consent/shop rechecks, attempt caps, and ambiguous recovery.
+- F09-06 binds the real provider and may add per-shop sender/credential context.
+- F09-07 adds status reconciliation and callbacks.
+- A multi-process stress harness or queue-worker test is added.
+- The sweep limit/lease duration needs tuning from pilot evidence.
+- The scheduler/worker deployment behavior is verified in staging.

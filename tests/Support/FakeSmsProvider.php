@@ -6,6 +6,7 @@ use App\Sms\SmsMessage;
 use App\Sms\SmsProvider;
 use App\Sms\SmsSendResult;
 use App\Sms\SmsStatusResult;
+use Throwable;
 
 /**
  * Deterministic provider fake for automated tests. Queue the next results or
@@ -28,11 +29,20 @@ final class FakeSmsProvider implements SmsProvider
      */
     private array $statuses = [];
 
+    private ?Throwable $throwOnSend = null;
+
     public function queue(SmsSendResult ...$results): self
     {
         foreach ($results as $result) {
             $this->queued[] = $result;
         }
+
+        return $this;
+    }
+
+    public function throwOnSend(Throwable $throwable): self
+    {
+        $this->throwOnSend = $throwable;
 
         return $this;
     }
@@ -47,6 +57,10 @@ final class FakeSmsProvider implements SmsProvider
     public function send(SmsMessage $message): SmsSendResult
     {
         $this->sent[] = $message;
+
+        if ($this->throwOnSend) {
+            throw $this->throwOnSend;
+        }
 
         return array_shift($this->queued)
             ?? SmsSendResult::accepted('fake-'.str_pad((string) count($this->sent), 6, '0', STR_PAD_LEFT));

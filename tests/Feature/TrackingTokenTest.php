@@ -14,6 +14,7 @@ use App\Tracking\TrackingTokenResolver;
 use App\Tracking\TrackingTokens;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use LogicException;
@@ -25,6 +26,12 @@ use Tests\TestCase;
 class TrackingTokenTest extends TestCase
 {
     use DatabaseTransactions;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Queue::fake();
+    }
 
     public function test_intake_issues_a_url_safe_token_with_digest_and_encrypted_form(): void
     {

@@ -6,6 +6,8 @@ use App\Models\Branch;
 use App\Models\Shop;
 use App\Policies\BranchPolicy;
 use App\Policies\ShopPolicy;
+use App\Sms\SmsProvider;
+use App\Sms\UnconfiguredSmsProvider;
 use App\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -21,6 +23,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(TenantContext::class, fn () => new TenantContext);
+        $this->app->singleton(SmsProvider::class, UnconfiguredSmsProvider::class);
     }
 
     /**

@@ -3871,3 +3871,60 @@ Added deterministic SMS templates, the typed provider boundary, normalized send/
 ### Next AI
 
 Start F09-04. Schedule a due-work sweep and optional after-commit dispatch, claim eligible rows in a short tenant transaction with a lease, establish tenant context inside the job, and run provider I/O outside locks. Prove duplicate jobs, concurrent workers, and a restart leave one active claim, and that a lost after-commit dispatch is recovered by the sweep.
+
+## 2026-11-11 F09-04 Add scheduled discovery and worker claiming
+
+### Worked on
+
+Added the due-work sweep, idempotent dispatch jobs, short claim/lease transactions, provider I/O outside locks, fenced result recording, and fail-closed provider behavior.
+
+### Changed
+
+- Added `sms:dispatch-due` and scheduled it every minute with `withoutOverlapping()`.
+- Added `SmsSweep`:
+  - Iterates enabled shops and queries due rows under explicit tenant context.
+  - Dispatches `ProcessSmsOutboxMessage` per due row, 100 per shop.
+- Added `ProcessSmsOutboxMessage`:
+  - `tries = 1`, claim, render/send outside the claim transaction, record result.
+  - Invalid payloads/templates become known failures; provider exceptions become ambiguous `send_exception`.
+- Added `SmsDeliveryService`:
+  - Claim pending/retry due rows or expired `sending` leases.
+  - Reject live leases, increment attempts, set a 60-second owner/expiry lease.
+  - Fenced result recording for accepted/failed/ambiguous; stale owners cannot write.
+- Added `UnconfiguredSmsProvider` and bound `SmsProvider` to it until F09-06.
+- `SmsIntentRecorder` now dispatches the job after commit for new pending intents; the sweep is the recovery path.
+- Added `tests/Feature/SmsDispatchTest.php`; added `Queue::fake()` to the intent/tracking token tests so sync jobs do not run inside test transactions.
+- Added `reports/sms/2026-11-11-2f551c1-dispatch-claiming.md`.
+- Recorded ADR-067 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=SmsDispatchTest` | 7 tests, 49 assertions passed |
+| `php artisan test --filter='SmsIntentTest\|TrackingTokenTest\|SmsOutboxSchemaTest'` | 20 tests, 106 assertions passed |
+| `composer test` | 267 tests, 2030 assertions passed |
+| `composer lint` | Passed |
+| `php artisan schedule:list` | `sms:dispatch-due` every minute |
+| `npm run test:e2e` | 4 Playwright tests passed |
+| `npm run build` | Passed; counter CSS 24.56 kB, counter JS 94.54 kB |
+
+### Verification
+
+- Duplicate jobs cannot both hold a live lease; one claim wins.
+- An expired lease can be reclaimed, and the stale owner cannot record.
+- Accepted/failed/ambiguous outcomes store the right state, error, timestamps, and clear the lease.
+- The sweep dispatches only due rows and recovers a row whose after-commit dispatch was lost.
+- The command reports the dispatched count; the schedule is registered.
+- The unconfigured provider fails closed with `provider_not_configured`.
+- Provider I/O receives the normalized recipient and a safe rendered body.
+
+### Remaining
+
+- F09-05 retry/backoff/ambiguous recovery is next.
+- F09-06 real provider adapter remains external-input dependent.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F09-05. Map send outcomes to retry_wait/failed/ambiguous transitions with 1/5/30-minute backoff and a four-attempt cap. Recheck consent, shop state, and suppression immediately before provider I/O. Treat possible acceptance or an abandoned send as ambiguous, never blind-resend, and expose sanitized operator status with a controlled reconciliation decision. Prove temporary failures retry, permanent failures stop, lost responses do not resend, and SMS failure never invalidates the repair.

@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 08 are complete. F09-01 through F09-03 are complete.** The SMS outbox, transactional intents, owner opt-out, deterministic templates, and typed provider contract/fake are in place. **Next task: F09-04 Add scheduled discovery and worker claiming.**
+**Phase 00 through Phase 08 are complete. F09-01 through F09-04 are complete.** The SMS outbox, transactional intents, owner opt-out, templates, provider contract/fake, and scheduled claim/lease worker are in place. **Next task: F09-05 Implement retries and ambiguous recovery.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F09-04 in the [phased plan](../docs/phased-implementation-plan.md#f09-04-add-scheduled-discovery-and-worker-claiming).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F09-05 in the [phased plan](../docs/phased-implementation-plan.md#f09-05-implement-retries-and-ambiguous-recovery).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [SMS outbox and delivery](../docs/technical-design.md#10-sms-outbox-and-delivery), [ADR-065](../docs/decisions.md#adr-065---transactional-sms-intents-and-audited-repair-opt-out), and [ADR-066](../docs/decisions.md#adr-066---deterministic-sms-templates-and-typed-provider-boundary).
-4. Inspect `app/Sms/`, `app/Models/SmsOutboxMessage.php`, `app/Enums/SmsDeliveryState.php`, `routes/console.php`, `bootstrap/app.php`, `app/Console/`, `tests/Support/FakeSmsProvider.php`, and `tests/Feature/SmsOutboxSchemaTest.php`.
+3. Read [SMS outbox and delivery](../docs/technical-design.md#10-sms-outbox-and-delivery), [ADR-066](../docs/decisions.md#adr-066---deterministic-sms-templates-and-typed-provider-boundary), and [ADR-067](../docs/decisions.md#adr-067---scheduled-sms-discovery-and-short-claim-leases).
+4. Inspect `app/Sms/SmsDeliveryService.php`, `app/Jobs/ProcessSmsOutboxMessage.php`, `app/Sms/SmsSendResult.php`, `app/Enums/SmsDeliveryState.php`, `app/Models/SmsOutboxMessage.php`, `tests/Feature/SmsDispatchTest.php`, and the owner Tracking links page.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `25a5698` (`Add SMS templates and provider contract`)
+- HEAD: F09-04 dispatch/claiming commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F09-03 commit/push.
+- Working tree: expected clean after the F09-04 commit/push.
 
 ## Phase 04 result
 
@@ -79,15 +79,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F09-04 requirements
+## F09-05 requirements
 
-- Schedule a due-work sweep and an optional after-commit dispatch.
-- Claim eligible work in a short tenant transaction with a lease.
-- Establish explicit tenant context inside the job.
-- Run provider I/O outside the claim lock.
-- Prove duplicate queue jobs, concurrent workers, and a restart leave one active claim.
-- Prove a lost after-commit dispatch is recovered by the scheduled sweep.
-- Do not add retry/ambiguous recovery yet; F09-05 owns backoff and failure mapping.
+- Map send outcomes to `retry_wait`, `failed`, or `ambiguous`.
+- Apply 1/5/30-minute backoff and a four-attempt cap.
+- Recheck consent, shop state, and suppression immediately before provider I/O.
+- Treat possible acceptance or an abandoned send as ambiguous; never blind-resend.
+- Provide sanitized operator visibility and a controlled reconciliation decision.
+- Prove a clear temporary reject retries, a permanent reject stops, a lost response never resends, and SMS failure never invalidates the repair.
 
 ## Deferred CI gate
 
@@ -114,7 +113,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F09-04 scheduled due-work sweep, short claim/lease transactions, tenant context in the job, provider I/O outside locks, and duplicate/restart proof.
+- F09-05 retry/backoff and ambiguous recovery, four-attempt cap, pre-I/O consent/shop recheck, sanitized operator visibility, and controlled reconciliation.
 
 ## Broken or risky areas
 
@@ -160,15 +159,16 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added deterministic SMS templates, the typed provider contract with accepted/failed/ambiguous outcomes, and a test-only fake provider.
+2026-11-11: added the scheduled SMS sweep, idempotent dispatch jobs, short claim/lease transactions, provider I/O outside locks, stale-owner fencing, and a fail-closed provider.
 
 ## Last test
 
-- `composer test`: 260 tests, 1981 assertions passed.
+- `composer test`: 267 tests, 2030 assertions passed.
 - `composer lint`: passed.
-- `php artisan test --filter=SmsTemplateProviderTest`: 8 tests, 54 assertions passed.
+- `php artisan test --filter=SmsDispatchTest`: 7 tests, 49 assertions passed.
+- `php artisan schedule:list` shows `sms:dispatch-due` every minute.
 - `npm run test:e2e` (4) and `npm run build`: passed.
-- F09-03 evidence: `reports/sms/2026-11-11-94d8c63-templates-provider.md`.
+- F09-04 evidence: `reports/sms/2026-11-11-2f551c1-dispatch-claiming.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -179,25 +179,27 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Add a scheduled due-work sweep and optional after-commit dispatch.
-2. Claim due rows in a short tenant transaction with a lease; set tenant context explicitly in the job.
-3. Run provider I/O outside the claim lock and release/expire leases correctly.
-4. Prove duplicate jobs, concurrent workers, and restart yield one claim; prove the sweep recovers a lost dispatch.
-5. Run the full PHP/front-end/e2e suite and continue with F09-05.
+1. Map accepted/failed/ambiguous outcomes to the outbox state machine with retry_wait/failed/ambiguous.
+2. Add 1/5/30-minute backoff, a four-attempt cap, and pre-I/O consent/shop/suppression rechecks.
+3. Add sanitized operator visibility and a controlled ambiguous reconciliation decision.
+4. Prove temporary retry, permanent stop, no blind resend, and repair validity through SMS failure.
+5. Run the full PHP/front-end/e2e suite and continue with F09-06.
 
 ## Files most relevant to the next action
 
-- `app/Sms/SmsProvider.php`, `SmsSendResult.php`, `SmsTemplates.php`, `SmsMessage.php`
-- `app/Models/SmsOutboxMessage.php`, `app/Enums/SmsDeliveryState.php`
-- `routes/console.php`, `bootstrap/app.php`, `app/Console/`
-- `tests/Support/FakeSmsProvider.php`, `tests/Feature/SmsOutboxSchemaTest.php`
+- `app/Sms/SmsDeliveryService.php`, `SmsSendResult.php`, `SmsSendOutcome.php`
+- `app/Jobs/ProcessSmsOutboxMessage.php`
+- `app/Enums/SmsDeliveryState.php`, `app/Models/SmsOutboxMessage.php`
+- `app/Filament/Shop/Pages/TrackingLinks.php` for sanitized operator visibility
+- `tests/Feature/SmsDispatchTest.php`, `tests/Support/FakeSmsProvider.php`
 - `docs/technical-design.md` section 10
-- `docs/decisions.md` ADR-065, ADR-066
-- `reports/sms/2026-11-11-94d8c63-templates-provider.md`
+- `docs/decisions.md` ADR-066, ADR-067
+- `reports/sms/2026-11-11-2f551c1-dispatch-claiming.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F09-04 dispatch/claiming commit
 - `25a5698` F09-03 SMS templates and provider contract
 - `27f24d3` F09-02 notification intent insertion
 - `c99ee5a` F09-01 tenant-scoped SMS outbox schema
