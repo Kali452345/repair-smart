@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F09-07 delivery reconciliation commit
+- HEAD: `90745ca` (`Reconcile SMS delivery status monotonically`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F09-07 commit/push.
 
@@ -201,7 +201,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F09-07 delivery reconciliation commit
+- `90745ca` F09-07 delivery reconciliation
 - `0634318` F09-06 Hubtel Business SMS adapter
 - `2e496f6` F09-05 SMS retries and ambiguous recovery
 - `bedb69c` F09-04 scheduled SMS dispatch and claiming
