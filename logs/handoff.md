@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `234bda1` (`Guard against redeploying the current release id`)
+- HEAD: `e00ff54` (`Verify rollback target before switching`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: clean after the F12-03 commit/push.
 
@@ -224,7 +224,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- `234bda1` F12-03 deployment automation and current-release guard
+- `e00ff54` F12-03 deployment automation, current-release guard, and rollback verification
 - `c7acbc5` F12-01 deployment target record (blocked)
 - `3ef5acc` F11-08 Phase 11 regression gate
 - `3c838ce` F11-07 deployment compatibility
