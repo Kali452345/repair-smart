@@ -113,7 +113,7 @@ export function renderDetail(state: CounterState): string {
         <section class="mt-6 rounded-lg border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <p class="text-sm font-medium text-stone-500">Current status</p>
+                    <p class="text-sm font-medium text-stone-600">Current status</p>
                     <p class="mt-1 break-words text-2xl font-semibold tracking-tight">${escapeHtml(currentLabel)}</p>
                     <p class="mt-2 text-sm text-stone-600">Version ${repair.version}</p>
                 </div>
@@ -122,21 +122,21 @@ export function renderDetail(state: CounterState): string {
 
             <dl class="mt-5 grid gap-4 border-t border-stone-200 pt-5 text-sm sm:grid-cols-2">
                 <div>
-                    <dt class="text-stone-500">Device</dt>
+                    <dt class="text-stone-600">Device</dt>
                     <dd class="mt-1 font-medium text-stone-900">${escapeHtml(repair.device_summary)}</dd>
                     <dd class="mt-1 text-stone-600">${escapeHtml([repair.device.type, repair.device.make, repair.device.model].filter(Boolean).join(' · '))}</dd>
                 </div>
                 <div>
-                    <dt class="text-stone-500">Customer</dt>
+                    <dt class="text-stone-600">Customer</dt>
                     <dd class="mt-1 font-medium text-stone-900">${escapeHtml(repair.customer.name ?? '—')}</dd>
                     <dd class="mt-1 text-stone-600">${escapeHtml(repair.customer.phone ?? 'No phone')}</dd>
                 </div>
                 <div class="sm:col-span-2">
-                    <dt class="text-stone-500">Complaint</dt>
+                    <dt class="text-stone-600">Complaint</dt>
                     <dd class="mt-1 whitespace-pre-line text-stone-900">${escapeHtml(repair.complaint ?? '—')}</dd>
                 </div>
                 <div class="sm:col-span-2">
-                    <dt class="text-stone-500">Latest public event</dt>
+                    <dt class="text-stone-600">Latest public event</dt>
                     <dd class="mt-1 text-stone-900">${latest ? `${escapeHtml(latest.label)} · ${escapeHtml(formatTime(latest.at))}` : 'No public event yet'}</dd>
                 </div>
             </dl>
@@ -150,10 +150,10 @@ export function renderDetail(state: CounterState): string {
             <p class="mt-1 text-sm text-stone-600">Choose one of the server-approved next statuses for version ${repair.version}.</p>
 
             <div class="mt-4 flex flex-wrap gap-3">
-                ${transitions !== '' ? transitions : '<p class="text-sm text-stone-500">This status has no further transitions.</p>'}
+                ${transitions !== '' ? transitions : '<p class="text-sm text-stone-600">This status has no further transitions.</p>'}
             </div>
 
-            <p class="mt-4 text-xs leading-5 text-stone-500">
+            <p class="mt-4 text-xs leading-5 text-stone-600">
                 The customer’s public timeline shows the new public label after the server accepts the change.
             </p>
         </section>
@@ -181,7 +181,7 @@ export function renderDetail(state: CounterState): string {
             <p data-detail-share-feedback class="mt-3 text-sm ${state.shareFeedback?.startsWith('Tracking link copied') || state.shareFeedback?.startsWith('Tracking link shared') ? 'text-teal-800' : 'text-amber-800'}" role="status" aria-live="polite" ${state.shareFeedback ? '' : 'hidden'}>${escapeHtml(state.shareFeedback ?? '')}</p>
         </section>
 
-        <p class="mt-5 text-xs leading-5 text-stone-500">
+        <p class="mt-5 text-xs leading-5 text-stone-600">
             This screen shows staff-only customer and device details. The public timeline never includes them.
         </p>
     `);

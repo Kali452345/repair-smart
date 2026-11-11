@@ -889,6 +889,188 @@ test('owner completes intake, status update, tracking link and logout', async ({
     await expect(page.getByRole('link', { name: 'Staff sign-in' })).toHaveAttribute('href', '/login');
 });
 
+test('accessibility smoke: roles, focus, contrast and non-color status text', async ({ page }) => {
+    await signIn(page, fixtures.owner);
+    await page.goto('/counter');
+    await waitForCounter(page);
+    await selectAlphaMain(page);
+
+    await expect(page.getByRole('heading', { name: 'Repair queue' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Shop' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Branch' })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name: 'Search this branch' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'New intake' })).toBeVisible();
+    await expect(page.getByRole('status').first()).toBeVisible();
+    await expect(page.locator('[data-storage-status]')).toContainText('Device storage ready');
+
+    const newIntakeBox = await page.getByRole('button', { name: 'New intake' }).boundingBox();
+
+    expect(newIntakeBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(newIntakeBox?.width ?? 0).toBeGreaterThanOrEqual(44);
+    await expect(page.locator('[data-queue-row]').first()).toContainText(/Received|Under Diagnosis|Ready/);
+
+    for (const selector of ['h1', '[data-counter-new-intake]', '[data-storage-status]']) {
+        const ratio = await page.evaluate((target) => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1;
+            canvas.height = 1;
+            const context = canvas.getContext('2d');
+            const resolve = (color: string): { rgb: number[]; alpha: number } => {
+                if (!context) {
+                    return { rgb: [0, 0, 0], alpha: 1 };
+                }
+
+                context.clearRect(0, 0, 1, 1);
+                context.fillStyle = '#000000';
+                context.fillStyle = color;
+                context.fillRect(0, 0, 1, 1);
+                const data = context.getImageData(0, 0, 1, 1).data;
+
+                return {
+                    rgb: [data[0], data[1], data[2]],
+                    alpha: data[3] / 255,
+                };
+            };
+            const channel = (value: number): number => {
+                const normalized = value / 255;
+
+                return normalized <= 0.03928
+                    ? normalized / 12.92
+                    : ((normalized + 0.055) / 1.055) ** 2.4;
+            };
+            const luminance = (rgb: number[]): number => 0.2126 * channel(rgb[0])
+                + 0.7152 * channel(rgb[1])
+                + 0.0722 * channel(rgb[2]);
+            const element = document.querySelector<HTMLElement>(target);
+
+            if (!element) {
+                return 0;
+            }
+
+            const foreground = resolve(getComputedStyle(element).color);
+            let backgroundElement: HTMLElement | null = element;
+            let background = { rgb: [255, 255, 255], alpha: 1 };
+
+            while (backgroundElement) {
+                const candidate = resolve(getComputedStyle(backgroundElement).backgroundColor);
+
+                if (candidate.alpha > 0) {
+                    background = candidate;
+                    break;
+                }
+
+                backgroundElement = backgroundElement.parentElement;
+            }
+
+            const lighter = Math.max(luminance(foreground.rgb), luminance(background.rgb));
+            const darker = Math.min(luminance(foreground.rgb), luminance(background.rgb));
+
+            return (lighter + 0.05) / (darker + 0.05);
+        }, selector);
+
+        expect(ratio, `contrast for ${selector}`).toBeGreaterThanOrEqual(4.5);
+    }
+
+    await page.locator('[data-counter-signout]').focus();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('[data-counter-new-intake]')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-intake-form]')).toBeVisible();
+
+    await page.locator('[data-intake-submit]').click();
+    await expect(page.locator('[name="customer_name"]')).toBeFocused();
+    await expect(page.locator('[data-intake-form]')).toContainText(/required/i);
+});
+
+test('200% zoom keeps the counter usable at 360 px', async ({ page }) => {
+    await signIn(page, fixtures.owner);
+    await page.goto('/counter');
+    await waitForCounter(page);
+    await selectAlphaMain(page);
+
+    await page.evaluate(() => {
+        document.documentElement.style.zoom = '2';
+    });
+
+    await expectNoHorizontalOverflow(page);
+    await expect(page.getByRole('button', { name: 'New intake' })).toBeVisible();
+    await page.getByRole('button', { name: 'New intake' }).click();
+    await expect(page.locator('[data-intake-form]')).toBeVisible();
+    await expect(page.locator('[name="customer_name"]')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await page.evaluate(() => {
+        document.documentElement.style.zoom = '';
+    });
+});
+
+test('pending offline intake survives a tab close and syncs on reopen', async ({ page, context }) => {
+    await signIn(page, fixtures.owner);
+    await page.goto('/counter');
+    await waitForCounter(page);
+    await selectAlphaMain(page);
+
+    await context.setOffline(true);
+    await page.click('[data-counter-new-intake]');
+    await expect(page.locator('[data-intake-form]')).toBeVisible();
+    await page.fill('[name="customer_name"]', 'Tab Close Customer');
+    await page.fill('[name="device_type"]', 'phone');
+    await page.fill('[name="device_brand"]', 'Example');
+    await page.fill('[name="device_model"]', 'Tab Close Demo');
+    await page.fill('[name="complaint"]', 'No power');
+    await page.locator('[data-intake-submit]').click();
+
+    await expect(page.locator('#counter-root')).toContainText('Pending sync');
+    await page.close();
+
+    await context.setOffline(false);
+
+    const reopened = await context.newPage();
+    await reopened.goto('/counter');
+    await reopened.waitForSelector('#counter-root[data-state="ready"]');
+    await expect(reopened.locator('[data-counter-scope]')).toContainText('Alpha Main');
+    await expect(reopened.locator('#counter-root')).not.toContainText('Pending sync', { timeout: 20_000 });
+
+    const commands = await readCounterCommands(reopened);
+
+    expect(commands.some((command) => command.state === 'accepted')).toBe(true);
+});
+
+test('discard local work requires confirmation and removes pending offline data', async ({ page, context }) => {
+    await signIn(page, fixtures.owner);
+    await page.goto('/counter');
+    await waitForCounter(page);
+    await selectAlphaMain(page);
+
+    await context.setOffline(true);
+    await page.click('[data-counter-new-intake]');
+    await expect(page.locator('[data-intake-form]')).toBeVisible();
+    await page.fill('[name="customer_name"]', 'Discard Customer');
+    await page.fill('[name="device_type"]', 'phone');
+    await page.fill('[name="device_brand"]', 'Example');
+    await page.fill('[name="device_model"]', 'Discard Demo');
+    await page.fill('[name="complaint"]', 'No power');
+    await page.locator('[data-intake-submit]').click();
+
+    await expect(page.locator('#counter-root')).toContainText('Pending sync');
+
+    page.once('dialog', (dialog) => {
+        void dialog.accept();
+    });
+
+    await page.click('[data-discard-work]');
+    await expect(page.locator('#counter-root')).toContainText('Pending local work was discarded');
+
+    await context.setOffline(false);
+    await page.reload();
+    await waitForCounter(page);
+
+    await expect(page.locator('#counter-root')).not.toContainText('Pending sync');
+    const commands = await readCounterCommands(page);
+
+    expect(commands.filter((command) => !['accepted', 'resolved'].includes(command.state))).toHaveLength(0);
+});
+
 test('offline intake survives a reload and syncs when reconnected', async ({ page }) => {
     await signIn(page, fixtures.owner);
     await page.goto('/counter');

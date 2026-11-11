@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 closed the PWA shell through foreground/mobile recovery; physical Android/iOS install and the real SMS handset remain launch checks. Phase 11 has started: F11-01 authorization/invitation binding, F11-02 privacy/logging, and F11-03 race/transaction failure tests are complete. Phase 11 continues at F11-04 device/data failure paths. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 closed the PWA shell through foreground/mobile recovery; physical Android/iOS install and the real SMS handset remain launch checks. Phase 11 has started: F11-01 authorization/invitation binding, F11-02 privacy/logging, F11-03 race/transaction failures, F11-04 device/data failure paths, and F11-05 accessibility/small screens are complete. Phase 11 continues at F11-06 data/queue performance. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -389,10 +389,12 @@ Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are comple
 - F11-01 added the consolidated counter/panel/token/SQL authorization matrix, per-actor panel tests, no-side-effect snapshots, and restricted-role RLS isolation. It fixed an invitation gap where a signed-in wrong user could create an invited account when the email had no existing user. Evidence is in [reports/security/2026-11-11-813996f-authorization-matrix.md](reports/security/2026-11-11-813996f-authorization-matrix.md).
 - F11-02 strengthened redaction for free-form emails, international phones, session/CSRF/OTP values, token paths, and search terms; verified encrypted SMS/outbox and UUID-only job payloads, private/no-store responses, no analytics, no SMS callback route, and the external access-log requirement. Evidence is in [reports/security/2026-11-11-62edd0a-privacy-logging.md](reports/security/2026-11-11-62edd0a-privacy-logging.md).
 - F11-03 added deterministic two-connection contention tests for duplicate receipts, display-number allocation, same-repair versions, worker claims, token rotation, and forced repair rollback. Evidence is in [reports/recovery/2026-11-11-dfc07d7-race-failure.md](reports/recovery/2026-11-11-dfc07d7-race-failure.md).
+- F11-04 added actionable storage failure/retry states, explicit data-loss wording, tab-close and discard browser flows, and E2E-only login/counter rate-limit overrides. Evidence is in [reports/recovery/2026-11-11-5f4a77d-device-data-failure.md](reports/recovery/2026-11-11-5f4a77d-device-data-failure.md).
+- F11-05 added accessibility/zoom smoke coverage, fixed muted-text contrast to AA, and verified 44 px targets, keyboard/focus order, roles/names, and 200% zoom at 360 px. Evidence is in [reports/browser/2026-11-11-5f4a77d-accessibility.md](reports/browser/2026-11-11-5f4a77d-accessibility.md).
 
 ### In Progress
 
-- F11-04: device/data failure paths (tab close, full storage, cache eviction, expired lease, revoked access, invalid schema, conflict-blocked queue) and explicit discard UX.
+- F11-06: data/queue performance with a synthetic active branch, 30 concurrent staff sessions, latency/contention/worker throughput, and index/budget tuning.
 
 ### Not Yet Implemented
 

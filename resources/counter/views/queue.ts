@@ -95,7 +95,7 @@ function row(repair: RepairSummary, statuses: RepairStatusChoice[]): string {
                 </div>
                 <span class="max-w-full break-words rounded-full ${repair.pending ? 'bg-amber-100 text-amber-900' : 'bg-teal-50 text-teal-800'} px-2.5 py-1 text-right text-xs font-medium">${escapeHtml(label)}</span>
             </div>
-            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600">
                 <span>Version ${repair.version}</span>
                 <span>Updated ${escapeHtml(formatUpdated(repair.updated_at))}</span>
             </div>
@@ -185,14 +185,17 @@ function syncButton(state: CounterState): string {
 
 function storageStatus(state: CounterState): string {
     if (state.storageStatus === 'ready') {
-        return '<p data-storage-status class="mt-4 text-xs text-stone-500">Device storage ready for this branch.</p>';
+        return '<p data-storage-status class="mt-4 text-xs text-stone-600">Device storage ready for this branch.</p>';
     }
 
     if (state.storageStatus === 'error') {
-        return `<p data-storage-status role="status" class="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">${escapeHtml(state.storageMessage ?? 'Device storage is unavailable. Online work continues, but drafts will not be saved.')}</p>`;
+        return `<div class="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <p data-storage-status role="status">${escapeHtml(state.storageMessage ?? 'Device storage is unavailable. Online work continues, but drafts will not be saved.')}</p>
+            <button type="button" data-storage-retry class="mt-3 inline-flex min-h-11 items-center justify-center rounded-md border border-amber-300 bg-white px-4 text-sm font-semibold text-amber-900 hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-600">Retry storage</button>
+        </div>`;
     }
 
-    return '<p data-storage-status class="mt-4 text-xs text-stone-500">Preparing device storage…</p>';
+    return '<p data-storage-status class="mt-4 text-xs text-stone-600">Preparing device storage…</p>';
 }
 
 function offlineBanner(state: CounterState): string {
@@ -263,7 +266,7 @@ export function renderQueue(state: CounterState): string {
                 <div data-empty-branch class="mt-8 rounded-lg border border-dashed border-stone-300 bg-white px-5 py-8 text-center">
                     <p class="font-medium text-stone-800">No repairs in this branch yet.</p>
                     <p class="mt-2 text-sm text-stone-600">Start a new intake to create the first job.</p>
-                    <p class="mt-2 text-xs text-stone-500">An empty branch and a filtered-empty queue are different states.</p>
+                    <p class="mt-2 text-xs text-stone-600">An empty branch and a filtered-empty queue are different states.</p>
                 </div>
                 <p data-counter-notice role="status" aria-live="polite" hidden class="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"></p>
                 ${offlineBanner(state)}
@@ -308,7 +311,7 @@ export function renderQueue(state: CounterState): string {
             ${syncButton(state)}
             ${discardButton(state)}
             ${storageStatus(state)}
-            <p class="mt-2 text-xs leading-5 text-stone-500">Cursor ${escapeHtml(bootstrap.cursor)}. Data stays scoped to the selected shop and branch.</p>
+            <p class="mt-2 text-xs leading-5 text-stone-600">Cursor ${escapeHtml(bootstrap.cursor)}. Data stays scoped to the selected shop and branch.</p>
         </div>
     `;
 }

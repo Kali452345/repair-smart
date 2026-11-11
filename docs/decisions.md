@@ -3875,3 +3875,91 @@ Committed minimal fixtures make the second connection see the same rows. A short
 - Lock timeouts/retry policy change.
 - New locking/unique invariants are added.
 - CI can run the concurrency suite reliably.
+
+
+## ADR-083 - Actionable storage failure and explicit local-work recovery
+
+### Decision
+
+Device/data failure handling:
+
+- Map storage-open failures to specific messages:
+  - `SCHEMA_OUTDATED`: reload the counter.
+  - `BLOCKED`: close other tabs and retry; local work remains.
+  - `QUOTA_EXCEEDED`: local work is preserved; free space and retry.
+  - `UNAVAILABLE`/`FAILED`: existing unsynced work may be lost; do not clear browser data; online counter remains usable.
+- Add a `Retry storage` button in the queue error state. It re-opens the device-storage scope and refreshes issues on success.
+- Keep the queue usable online while storage is unavailable.
+- Keep pending work until an explicit `Discard local work` confirmation; never auto-delete on a storage error or revoked/conflict state.
+- The discard notice says the scoped pending work was discarded; the storage/draft rows are removed.
+- Add tab-close and discard browser flows; keep unit coverage for quota, lease expiry, conflict, auth pause, and invalid schema.
+- Make the login rate limit configurable (`LOGIN_RATE_LIMIT`, default 5) and raise it only in the isolated E2E Playwright process to avoid throttle collisions across flows.
+
+### Context
+
+F11-04 needs users to see an actionable state for every local-data failure, not a generic "storage unavailable" or a silent discard. The counter already retained pending work on lease expiry, conflicts, and auth pause, and cache eviction failed closed. Remaining gaps were: no retry action for a failed storage open, no explicit warning that an unavailable/corrupt browser store may mean irreversible loss, and no browser proof that a tab close or explicit discard preserves/removes the right work.
+
+### Alternatives considered
+
+- Keep one generic error. It does not tell staff whether to close tabs, free space, reload, or stop clearing data.
+- Auto-discard on storage failure. It would destroy the only copy of unsynced work.
+- Auto-reload on schema mismatch. It can loop and does not explain why.
+- Hide the queue when storage fails. Online work should remain usable.
+- Add a local export now. Useful but outside the pilot scope; the warning is the safe minimum.
+- Disable login throttling globally for E2E. The config only raises it in the E2E server process; production stays at 5.
+
+### Why this was selected
+
+Specific messages and a retry action turn an opaque failure into a safe, actionable state. Keeping the queue online and retaining pending work avoids data loss. Explicit discard remains the only destructive path. Browser flows prove tab close and discard behavior; unit tests cover the storage/lease/schema edges that are hard to force in a browser.
+
+### Revisit when
+
+- A local export/backup flow is added.
+- Real device quota/eviction behavior is measured (F11-06/F10-09 follow-up).
+- Conflict recovery needs bulk actions.
+- IndexedDB schema migrations become destructive.
+- The login rate limit needs a different production value.
+
+
+## ADR-084 - Accessibility smoke checks, AA contrast, and 200% zoom
+
+### Decision
+
+Accessibility verification:
+
+- Add a Playwright accessibility smoke test covering:
+  - Heading/labelled comboboxes/searchbox/button/live-status roles.
+  - Status text in addition to color.
+  - At least 44x44 CSS px for the primary New intake action.
+  - Keyboard order sign-out -> New intake -> form.
+  - Empty-submit focus and visible required text.
+  - Contrast of h1, primary action, and storage status at 4.5:1 or better.
+- Resolve computed Tailwind v4 `oklch()` colors through a 1x1 canvas pixel before calculating contrast.
+- Change counter muted text from `text-stone-500` to `text-stone-600` because the storage status measured 4.39:1, below WCAG AA for normal text.
+- Add a 200% CSS zoom test at 360 px: no horizontal overflow; New intake and intake fields remain usable.
+- Make counter API rate limits configurable (`config/counter.php`) and raise login/counter limits only in the isolated E2E server process so the growing suite does not fail on 429s.
+
+### Context
+
+F11-05 needs practical accessibility evidence across the counter workflows, not only a desktop screenshot. The existing flows already covered 360 px, long labels, keyboard order, and loading/offline text. Remaining gaps were a consolidated role/name smoke check, a contrast measurement, explicit touch-target proof, and 200% zoom behavior. The first contrast probe failed because Tailwind v4 returns `oklch()` values; the storage status then genuinely failed AA at 4.39:1.
+
+### Alternatives considered
+
+- Add axe-core/Lighthouse as a dependency. Useful later, but a sampled contrast probe plus role/keyboard checks covers the pilot and avoids a new dependency now.
+- Rely on a manual screen-reader audit only. No physical screen reader is available; automate the role/name/focus baseline and record the manual limitation.
+- Ignore the 4.39:1 result. It is below AA; darkening muted text is a small, safe fix.
+- Use browser UI zoom. Playwright cannot directly set the browser zoom UI; CSS `zoom: 2` is a deterministic reflow proxy and is recorded as such.
+- Keep hard-coded E2E throttles. The growing suite hit login and counter 429s; config-bound limits raised only in the E2E process keep production defaults intact.
+
+### Why this was selected
+
+The smoke test is fast, deterministic, and checks the most important accessibility properties without a new runtime dependency. The contrast fix is a one-class change with real user benefit. The 200% zoom test proves the layout reflows. Config-bound E2E limits remove flakiness without weakening production throttling.
+
+### Revisit when
+
+- A physical screen reader/device is available.
+- Axe-core or a formal WCAG audit is added.
+- Contrast is sampled across more components or dark mode is introduced.
+- Browser UI zoom/OS text scaling is tested on real devices.
+- Touch target sizes or long-label layouts change.
+- Rate-limit values need production tuning.

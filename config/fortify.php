@@ -120,6 +120,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Login Rate Limit
+    |--------------------------------------------------------------------------
+    |
+    | Five attempts per minute per email/IP is the production default. The E2E
+    | server raises this only for its own process so repeated sign-ins across
+    | isolated browser flows do not collide with the throttle.
+    |
+    */
+
+    'login_limit' => (int) env('LOGIN_RATE_LIMIT', 5),
+
+    /*
+    |--------------------------------------------------------------------------
     | Register View Routes
     |--------------------------------------------------------------------------
     |

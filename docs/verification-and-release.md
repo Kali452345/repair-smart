@@ -346,13 +346,13 @@ The Phase 10 gate is complete locally. Physical Android/iOS installation, OS bac
 | Complete authorization matrix | Complete | F11-01; [matrix evidence](../reports/security/2026-11-11-813996f-authorization-matrix.md), ADR-080 |
 | Privacy/logging review | Complete | F11-02; [privacy evidence](../reports/security/2026-11-11-62edd0a-privacy-logging.md), ADR-081 |
 | Race/transaction failure tests | Complete | F11-03; [race/rollback evidence](../reports/recovery/2026-11-11-dfc07d7-race-failure.md), ADR-082 |
-| Device/data failure paths | Open | F11-04 |
-| Accessibility/small screens | Open | F11-05 |
+| Device/data failure paths | Complete | F11-04; [failure-path evidence](../reports/recovery/2026-11-11-5f4a77d-device-data-failure.md), ADR-083 |
+| Accessibility/small screens | Complete | F11-05; [accessibility evidence](../reports/browser/2026-11-11-5f4a77d-accessibility.md), ADR-084 |
 | Data/queue performance | Open | F11-06 |
 | Deployment compatibility | Open | F11-07 |
 | Physical device/real SMS/CI | Open launch gates | F10-09/F09-08/ADR-014 |
 
-F11-01 closed the matrix and invitation identity binding; F11-02 closed privacy/logging; F11-03 closed deterministic race/rollback verification. The rest of Phase 11 remains open.
+F11-01 closed the matrix and invitation identity binding; F11-02 closed privacy/logging; F11-03 closed deterministic race/rollback verification; F11-04 closed device/data failure recovery and discard UX; F11-05 closed the keyboard/screen-reader/contrast/zoom smoke checks. The rest of Phase 11 remains open.
 
 ## Review cadence
 

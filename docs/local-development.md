@@ -278,6 +278,8 @@ The command prompts for a password twice. To generate one instead, pass `--gener
 - Bandwidth evidence: `COUNTER_BANDWIDTH=1 npm run test:e2e -- --grep "bandwidth budget"` writes `test-results/bandwidth.json`. The default E2E run skips this harness. Staging/production must enable gzip or brotli and serve `/build/assets/*` with immutable caching; the local PHP server does neither.
 - WebKit iPhone check: `npx playwright install webkit`, `sudo npx playwright install-deps webkit`, then `npm run test:e2e -- --config=playwright.webkit.config.ts`. The focused config runs on port 8011 and only the `mobile-webkit.spec.ts` flow. The default Chrome suite ignores that spec.
 - Cache eviction safety: deleting the counter caches while offline should show an incomplete-setup warning, never `Offline ready`; reconnecting repairs the cache automatically. Background Sync is not used.
+- Fortify login throttling defaults to 5 requests/minute per email/IP (`LOGIN_RATE_LIMIT`). The isolated E2E Playwright servers set it to 1000 only for their process so repeated sign-ins across flows do not hit 429. Do not raise the production default without a recorded decision. Counter API limits live in `config/counter.php` and are raised for the E2E process only. The E2E accessibility test uses CSS zoom 2 as a 200% reflow proxy and samples three AA contrast targets.
+- Storage-open errors show specific recovery guidance and a `Retry storage` action; pending work is retained until the explicit `Discard local work` confirmation.
 
 ## Public web entry
 

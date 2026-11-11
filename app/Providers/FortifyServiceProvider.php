@@ -54,7 +54,7 @@ class FortifyServiceProvider extends ServiceProvider
                 Str::lower((string) $request->input(Fortify::username())).'|'.$request->ip(),
             );
 
-            return Limit::perMinute(5)->by($throttleKey);
+            return Limit::perMinute((int) config('fortify.login_limit', 5))->by($throttleKey);
         });
     }
 }

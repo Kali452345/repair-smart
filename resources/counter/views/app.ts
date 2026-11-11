@@ -24,7 +24,7 @@ function header(state: CounterState): string {
         <header class="sticky top-0 z-10 border-b border-stone-200 bg-white/95 backdrop-blur">
             <div class="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-8">
                 <div>
-                    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-stone-500">Repair Smart Counter</p>
+                    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-stone-600">Repair Smart Counter</p>
                     <p data-counter-scope class="mt-1 text-sm font-medium text-stone-900">${scope}</p>
                 </div>
                 ${signOut}

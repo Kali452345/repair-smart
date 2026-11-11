@@ -53,7 +53,7 @@ export function renderIntake(state: CounterState): string {
                             <input name="customer_id" data-intake-field="customer_id" maxlength="36" class="mt-1 block min-h-11 w-full rounded-md border border-stone-300 px-3 font-mono text-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30">
                             ${errorSlot('customer_id')}
                         </label>
-                        <p class="mt-1 text-xs text-stone-500">Use an authorized customer ID. Online lookup arrives in a later counter task.</p>
+                        <p class="mt-1 text-xs text-stone-600">Use an authorized customer ID. Online lookup arrives in a later counter task.</p>
                     </div>
                 </section>
 
@@ -97,7 +97,7 @@ export function renderIntake(state: CounterState): string {
                             <input name="device_id" data-intake-field="device_id" maxlength="36" class="mt-1 block min-h-11 w-full rounded-md border border-stone-300 px-3 font-mono text-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30">
                             ${errorSlot('device_id')}
                         </label>
-                        <p class="mt-1 text-xs text-stone-500">Existing devices require an existing customer and must belong to that customer.</p>
+                        <p class="mt-1 text-xs text-stone-600">Existing devices require an existing customer and must belong to that customer.</p>
                     </div>
                 </section>
 
@@ -123,7 +123,7 @@ export function renderIntake(state: CounterState): string {
                         <input type="checkbox" name="sms_opt_in" data-intake-field="sms_opt_in" class="mt-1 size-4 rounded border-stone-300 text-teal-700 focus:ring-teal-600">
                         <span>
                             <span class="font-medium">Send status SMS messages</span>
-                            <span class="mt-1 block text-stone-500">A valid customer phone is required for SMS. Leave this off to save a phone-less customer.</span>
+                            <span class="mt-1 block text-stone-600">A valid customer phone is required for SMS. Leave this off to save a phone-less customer.</span>
                         </span>
                     </label>
                     ${errorSlot('sms_opt_in')}
@@ -131,11 +131,11 @@ export function renderIntake(state: CounterState): string {
 
                 <p data-intake-general-error hidden class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"></p>
                 <p data-storage-error role="status" class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" ${state.storageStatus === 'error' ? '' : 'hidden'}>${escapeHtml(state.storageMessage ?? '')}</p>
-                <p data-draft-status class="text-xs text-stone-500">${state.draftStatus === 'saved' ? 'Draft saved on this device.' : state.draftStatus === 'saving' ? 'Saving draft…' : state.draftStatus === 'error' ? 'Draft could not be saved. Your entries are still here.' : 'Entries are kept in this tab until you save the repair.'}</p>
+                <p data-draft-status class="text-xs text-stone-600">${state.draftStatus === 'saved' ? 'Draft saved on this device.' : state.draftStatus === 'saving' ? 'Saving draft…' : state.draftStatus === 'error' ? 'Draft could not be saved. Your entries are still here.' : 'Entries are kept in this tab until you save the repair.'}</p>
 
                 <div class="flex flex-wrap items-center gap-3">
                     <button type="submit" data-intake-submit class="inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-5 text-sm font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60">Save repair</button>
-                    <span class="text-xs text-stone-500">The repair is created only after the server accepts the command.</span>
+                    <span class="text-xs text-stone-600">The repair is created only after the server accepts the command.</span>
                 </div>
             </form>
         </div>

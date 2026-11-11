@@ -56,5 +56,22 @@ class AppServiceProvider extends ServiceProvider
                 $request->ip().'|'.$request->route('shopSlug'),
             );
         });
+
+        foreach ([
+            'session' => 60,
+            'bootstrap' => 120,
+            'changes' => 120,
+            'repair' => 120,
+            'tracking-link' => 60,
+            'lookup' => 60,
+            'config' => 120,
+            'commands' => 120,
+        ] as $name => $default) {
+            RateLimiter::for('counter-'.$name, function (Request $request) use ($name, $default): Limit {
+                return Limit::perMinute(
+                    (int) config('counter.rate_limits.'.$name, $default),
+                )->by('counter-'.$name.'|'.($request->user()?->getAuthIdentifier() ?? $request->ip()));
+            });
+        }
     }
 }

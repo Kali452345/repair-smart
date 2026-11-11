@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F11-01 through F11-03 are complete.** Authorization, privacy/logging, and race/rollback verification are complete. **Next task: F11-04 Test device and data failure paths.**
+**Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F11-01 through F11-05 are complete.** Authorization, privacy/logging, race/rollback, device/data failure, and accessibility verification are complete. **Next task: F11-06 Verify data and queue performance.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F11-04 in the [phased plan](../docs/phased-implementation-plan.md#f11-04-test-device-and-data-failure-paths).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F11-06 in the [phased plan](../docs/phased-implementation-plan.md#f11-06-verify-data-and-queue-performance).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol), [ADR-053](../docs/decisions.md#adr-053---transient-tracking-link-copyshare-and-post-intake-feedback), [ADR-061](../docs/decisions.md#adr-061---explicit-conflict-and-rejection-resolution), [ADR-062](../docs/decisions.md#adr-062---auth-pause-identity-switching-and-explicit-pending-work-discard), and the Phase 11 gate in [Verification and release](../docs/verification-and-release.md#phase-11-gate-in-progress).
-4. Inspect `resources/counter/storage.ts`, `sync.ts`, `app.ts`, `offline.ts`, `release.ts`, `views/`, `tests/js/storage.test.ts`, `sync.test.ts`, `startup.test.ts`, `offline.test.ts`, `tests/e2e/counter-flow.spec.ts`, and `reports/browser/2026-11-11-377ab93-offline-ready.md`.
+3. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract), [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [SMS outbox and delivery](../docs/technical-design.md#10-sms-outbox-and-delivery), [Launch boundaries](../docs/launch-boundaries.md#initial-data-and-bandwidth-budgets), [ADR-082](../docs/decisions.md#adr-082---deterministic-two-connection-race-and-rollback-tests), [ADR-084](../docs/decisions.md#adr-084---accessibility-smoke-checks-aa-contrast-and-200-zoom), and the Phase 11 gate in [Verification and release](../docs/verification-and-release.md#phase-11-gate-in-progress).
+4. Inspect `app/Counter/`, `app/Repairs/`, `app/Sms/`, `app/Tenancy/`, `database/migrations/`, `database/setup/runtime-grants.sql`, `scripts/`, `tests/Feature/RepairConcurrencyTest.php`, `CounterBootstrapDeltaTest.php`, `SmsDispatchTest.php`, `reports/bandwidth/2026-11-11-2ed27c-bandwidth.md`, and `reports/recovery/2026-11-11-dfc07d7-race-failure.md`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `908f510` (`Test race conditions and rollback invariants`)
+- HEAD: F11-05 accessibility commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F11-03 commit/push.
+- Working tree: expected clean after the F11-05 commit/push.
 
 ## Phase 04 result
 
@@ -79,15 +79,15 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F11-04 requirements
+## F11-06 requirements
 
-- Simulate tab close, full storage, cache eviction, expired lease, revoked access, invalid local schema, and a queue blocked by conflict.
-- Verify safe storage recovery and an explicit discard UX.
-- Prove the user sees an actionable state.
-- Preserve unsynced data while storage still exists.
-- Explain irrecoverable browser data loss rather than silently discarding it.
-- Cover empty/filtered/error/loading states and keyboard/touch access.
-- Record browser/unit evidence and a report.
+- Generate a synthetic active branch at representative scale.
+- Exercise 30 concurrent staff sessions with representative reads and writes.
+- Measure list/queue, command, and delta latency.
+- Measure branch-lock contention and SMS worker throughput.
+- Record hardware, connection settings, workload, and observed results.
+- Tune indexes and asset budgets from the measurements.
+- Identify and fix any bottleneck that blocks the pilot; document accepted limits.
 
 ## Deferred CI gate
 
@@ -114,7 +114,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F11-04 device/data failure paths, safe recovery, and explicit discard UX.
+- F11-06 data/queue performance with 30 concurrent sessions, latency/contention/throughput, and index/budget tuning.
 
 ## Broken or risky areas
 
@@ -160,17 +160,17 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added deterministic two-connection race/rollback tests for duplicate receipts, display numbers, same-repair versions, worker claims, token rotation, and forced repair rollback.
+2026-11-11: added accessibility/zoom smoke coverage, fixed muted-text contrast to AA, and stabilized E2E rate limits.
 
 ## Last test
 
 - `composer test`: 326 tests, 3029 assertions passed.
 - `composer lint`: passed.
 - `npm run typecheck`: passed.
-- `npm run test:unit`: 110 tests passed.
-- `npm run test:e2e`: 14 passed, 1 skipped (gated bandwidth harness).
-- `php artisan test --filter=RaceAndFailureTest`: 6 tests, 22 assertions passed.
-- F11-03 evidence: `reports/recovery/2026-11-11-dfc07d7-race-failure.md`.
+- `npm run test:unit`: 112 tests passed.
+- `npm run test:e2e`: 18 passed, 1 skipped (gated bandwidth harness).
+- Accessibility/zoom flows: 2 Playwright tests passed.
+- F11-05 evidence: `reports/browser/2026-11-11-5f4a77d-accessibility.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -183,26 +183,28 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Map each device/data failure path to its current UI and storage behavior.
-2. Add missing browser/unit evidence for tab close, full storage, eviction, expired lease, revocation, invalid schema, and conflict-blocked queue.
-3. Verify safe recovery, unsynced-data preservation, and explicit discard.
-4. Record the user-facing states and any accepted browser limitations.
-5. Run the full suites and continue with F11-05.
+1. Define the synthetic branch scale and 30-session workload.
+2. Measure queue/list, command, delta, branch-lock, and worker throughput.
+3. Record hardware/connection settings and identify bottlenecks.
+4. Tune indexes/asset budgets and re-measure.
+5. Run the full suites and continue with F11-07.
 
 ## Files most relevant to the next action
 
-- `resources/counter/storage.ts`, `sync.ts`, `app.ts`, `offline.ts`, `release.ts`
-- `resources/counter/views/`, `resources/views/counter/shell.blade.php`
-- `tests/js/storage.test.ts`, `sync.test.ts`, `startup.test.ts`, `offline.test.ts`
-- `tests/e2e/counter-flow.spec.ts`
-- `docs/technical-design.md` sections 8/9
-- `docs/decisions.md` ADR-053, ADR-061, ADR-062
-- `reports/browser/2026-11-11-377ab93-offline-ready.md`
+- `app/Counter/`, `app/Repairs/`, `app/Sms/`, `app/Tenancy/`
+- `database/migrations/`, `database/setup/runtime-grants.sql`
+- `scripts/`, `tests/Feature/RepairConcurrencyTest.php`, `CounterBootstrapDeltaTest.php`
+- `tests/Feature/SmsDispatchTest.php`, `RaceAndFailureTest.php`
+- `docs/technical-design.md` sections 7/8/10
+- `docs/decisions.md` ADR-082, ADR-084
+- `reports/bandwidth/2026-11-11-2ed27c-bandwidth.md`
+- `reports/recovery/2026-11-11-dfc07d7-race-failure.md`
 - `docs/verification-and-release.md` Phase 11 gate
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F11-05 accessibility/zoom commit
 - `908f510` F11-03 race and transaction failure tests
 - `c90e179` F11-02 privacy and logging review
 - `73500ac` F11-01 authorization matrix and invitation identity binding

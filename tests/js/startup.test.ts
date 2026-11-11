@@ -1583,6 +1583,43 @@ describe('counter startup', () => {
         expect(root.textContent).toContain('Repair queue');
     });
 
+    it('shows a reload action when the local schema is outdated', async () => {
+        const store = new FakeStore();
+        store.openScopeImpl = async () => {
+            throw new CounterStorageError(
+                'SCHEMA_OUTDATED',
+                'This counter tab uses older device storage. Reload the counter to finish updating.',
+            );
+        };
+        const { controller, root } = makeController(new FakeApi(), store);
+
+        await controller.start();
+
+        expect(controller.getState().storageStatus).toBe('error');
+        expect(root.textContent).toContain('Reload the counter to finish updating.');
+        expect(root.querySelector<HTMLElement>('[data-storage-retry]')?.hidden).toBe(false);
+    });
+
+    it('explains possible local data loss and retries device storage', async () => {
+        const store = new FakeStore();
+        store.openScopeImpl = async () => {
+            throw new CounterStorageError('FAILED', 'Device storage could not be opened.');
+        };
+        const { controller, root } = makeController(new FakeApi(), store);
+
+        await controller.start();
+
+        expect(controller.getState().storageStatus).toBe('error');
+        expect(root.textContent).toContain('may be lost');
+        expect(root.textContent).toContain('do not clear browser data');
+
+        store.openScopeImpl = async () => {};
+        root.querySelector<HTMLButtonElement>('[data-storage-retry]')?.click();
+
+        await vi.waitFor(() => expect(controller.getState().storageStatus).toBe('ready'));
+        expect(root.textContent).toContain('Device storage ready');
+    });
+
     it('keeps intake entries when the draft cannot be stored', async () => {
         const store = new FakeStore();
         store.putDraftImpl = async () => {

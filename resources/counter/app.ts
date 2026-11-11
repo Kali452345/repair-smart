@@ -765,13 +765,57 @@ export class CounterController {
             this.state = {
                 ...this.state,
                 storageStatus: 'error',
-                storageMessage: error instanceof CounterStorageError
-                    ? error.message
-                    : 'Device storage is unavailable. Online work continues, but drafts will not be saved.',
+                storageMessage: this.storageErrorMessage(error),
             };
         }
 
         this.render();
+    }
+
+    private storageErrorMessage(error: unknown): string {
+        if (! (error instanceof CounterStorageError)) {
+            return 'Device storage is unavailable. Existing unsynced work on this device may be lost; do not clear browser data if you need to recover it. The online counter remains usable.';
+        }
+
+        if (error.code === 'SCHEMA_OUTDATED') {
+            return error.message;
+        }
+
+        if (error.code === 'BLOCKED') {
+            return 'Close other counter tabs and retry. Existing local work is still on this device.';
+        }
+
+        if (error.code === 'QUOTA_EXCEEDED') {
+            return 'Device storage is full. Existing local work is preserved; free space and retry.';
+        }
+
+        if (error.code === 'UNAVAILABLE' || error.code === 'FAILED') {
+            return `${error.message} Existing unsynced work on this device may be lost; do not clear browser data if you need to recover it. The online counter remains usable.`;
+        }
+
+        return error.message;
+    }
+
+    public async retryStorage(): Promise<void> {
+        const scope = this.state.scope;
+
+        if (!scope || !this.state.user) {
+            return;
+        }
+
+        this.state = {
+            ...this.state,
+            storageStatus: 'initializing',
+            storageMessage: null,
+            notice: 'Retrying device storage…',
+        };
+        this.render();
+
+        await this.openStorageScope(scope);
+
+        if (this.state.storageStatus === 'ready') {
+            await this.refreshIssues();
+        }
     }
 
     private async loadBootstrap(scope: ActiveScope): Promise<void> {
@@ -1009,6 +1053,9 @@ export class CounterController {
 
         this.root.querySelector<HTMLButtonElement>('[data-discard-work]')
             ?.addEventListener('click', () => void this.discardPendingWork());
+
+        this.root.querySelector<HTMLButtonElement>('[data-storage-retry]')
+            ?.addEventListener('click', () => void this.retryStorage());
 
         this.root.querySelector<HTMLButtonElement>('[data-counter-sync]')
             ?.addEventListener('click', () => void this.syncNow(true));

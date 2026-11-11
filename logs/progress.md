@@ -4787,3 +4787,55 @@ Added deterministic two-connection contention/rollback tests for the critical wr
 ### Next AI
 
 Start F11-04. Simulate tab close, full storage, cache eviction, expired lease, revoked access, invalid local schema, and a queue blocked by conflict. Verify the user sees an actionable state, unsynced data is preserved while storage exists, and the UI explains irrecoverable browser data loss rather than silently discarding it. Add browser/unit evidence and record the report.
+
+## 2026-11-11 F11-05 Verify accessibility and small screens
+
+### Worked on
+
+Added accessibility/zoom browser coverage, fixed a real AA contrast miss, and stabilized the growing E2E suite's rate limits.
+
+### Changed
+
+- Added an accessibility smoke E2E:
+  - Role/name checks for heading, Shop/Branch comboboxes, searchbox, New intake, and live status.
+  - Text status in addition to color.
+  - 44x44 CSS px New intake target.
+  - Keyboard order sign-out -> New intake -> intake form.
+  - Empty submit focuses `customer_name` and shows required text.
+  - Sampled contrast >= 4.5:1 using a canvas-resolved computed color (Tailwind v4 `oklch()`).
+- Added a 200% CSS zoom test at 360 px; no horizontal overflow and the intake remains usable.
+- Changed counter muted text from `text-stone-500` to `text-stone-600` because the storage status measured 4.39:1.
+- Made counter API rate limits config-bound in `config/counter.php` and registered named limiters; E2E raises login/counter limits only for its process.
+- Fixed the tracking-link limiter name (hyphen) after the named-limiter change.
+- Added `reports/browser/2026-11-11-5f4a77d-accessibility.md`.
+- Recorded ADR-084 and updated testing, verification/release, technical design, and local-development docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run test:e2e` | 18 passed, 1 skipped (gated bandwidth harness) |
+| `npm run test:unit` | 112 tests passed |
+| `composer test` | 326 tests, 3029 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run build` | Passed; counter CSS 25.78 kB, counter JS 112.51 kB; release `sha256-53c1bbd...` |
+
+### Verification
+
+- Keyboard queue/detail flows and validation focus work.
+- Roles/names and live status regions are present; statuses are not color-only.
+- The primary action meets 44 px; contrast samples meet 4.5:1.
+- 360 px and 200% zoom have no horizontal overflow; long labels remain usable.
+- The E2E suite no longer collides with login/counter throttles; production defaults remain.
+
+### Remaining
+
+- F11-06 data/queue performance (30 concurrent staff sessions) is next.
+- Real screen-reader/physical-device checks remain launch checks.
+- Physical install/SMS/CI gates remain open.
+- F01-06 GitHub Actions execution remains deferred under ADR-014.
+
+### Next AI
+
+Start F11-06. Generate a synthetic active branch and exercise 30 concurrent staff sessions with representative reads/writes. Measure list, command, and delta latency, branch lock contention, and worker throughput; record hardware, connection settings, workload, and results. Tune indexes/asset budgets from the measurements and identify any pilot-blocking bottleneck.

@@ -12,49 +12,49 @@ use App\Http\Middleware\ProtectTrackingResponse;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/session', CounterSessionController::class)
-    ->middleware('throttle:60,1')
+    ->middleware('throttle:counter-session')
     ->name('session');
 
 Route::get('/shops/{shopSlug}/branches/{branchId}/bootstrap', CounterBootstrapController::class)
     ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')
     ->whereUuid('branchId')
-    ->middleware('throttle:120,1')
+    ->middleware('throttle:counter-bootstrap')
     ->name('bootstrap');
 
 Route::get('/shops/{shopSlug}/branches/{branchId}/changes', CounterChangesController::class)
     ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')
     ->whereUuid('branchId')
-    ->middleware('throttle:120,1')
+    ->middleware('throttle:counter-changes')
     ->name('changes');
 
 Route::get('/shops/{shopSlug}/branches/{branchId}/repairs/{repairId}', CounterRepairController::class)
     ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')
     ->whereUuid('branchId')
     ->whereUuid('repairId')
-    ->middleware('throttle:120,1')
+    ->middleware('throttle:counter-repair')
     ->name('repairs.show');
 
 Route::get('/shops/{shopSlug}/branches/{branchId}/repairs/{repairId}/tracking-link', CounterTrackingLinkController::class)
     ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')
     ->whereUuid('branchId')
     ->whereUuid('repairId')
-    ->middleware([ProtectTrackingResponse::class, 'throttle:60,1'])
+    ->middleware([ProtectTrackingResponse::class, 'throttle:counter-tracking-link'])
     ->name('repairs.tracking-link');
 
 Route::get('/shops/{shopSlug}/branches/{branchId}/lookup', CounterLookupController::class)
     ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')
     ->whereUuid('branchId')
-    ->middleware('throttle:60,1')
+    ->middleware('throttle:counter-lookup')
     ->name('lookup');
 
 Route::get('/shops/{shopSlug}/branches/{branchId}/config', CounterConfigController::class)
     ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')
     ->whereUuid('branchId')
-    ->middleware('throttle:120,1')
+    ->middleware('throttle:counter-config')
     ->name('config');
 
 Route::post('/shops/{shopSlug}/branches/{branchId}/commands', CounterCommandController::class)
     ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')
     ->whereUuid('branchId')
-    ->middleware('throttle:120,1')
+    ->middleware('throttle:counter-commands')
     ->name('commands');
