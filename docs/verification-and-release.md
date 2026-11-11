@@ -369,7 +369,7 @@ Phase 12 may begin with deployment-target selection, but no staging/production d
 |---|---|---|
 | Deployment target selected and recorded | Blocked - owner input | F12-01; managed Laravel/PaaS chosen, paid provisioning not approved; [deployment target](deployment-target.md), ADR-088 |
 | Staging configured with synthetic tenants/roles/logging | Open | F12-02; EXT-002/EXT-004 and vendor selection pending |
-| Repeatable deployment automation | Open | F12-03; provider-agnostic scripts in progress |
+| Repeatable deployment automation | Complete locally (provider-agnostic) | F12-03; [deployment automation](../reports/release/2026-11-11-6b45a02-deployment-automation.md), [runbook](deployment-runbook.md), ADR-089 |
 | Worker/scheduler/monitoring verified | Open | F12-04 |
 | Backup and restore rehearsed | Open | F12-05; EXT-012/EXT-013 pending |
 | Recovery/incident rehearsal | Open | F12-06 |

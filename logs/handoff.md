@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. Phase 11 is complete locally; launch is not approved. F12-01 is blocked on owner vendor/cost approval and PostgreSQL role-capability proof.** **Next task: F12-03 Automate repeatable deployment (provider-agnostic; do not provision).**
+**Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. Phase 11 is complete locally; launch is not approved. F12-01 is blocked on owner vendor/cost approval and PostgreSQL role-capability proof. F12-03 provider-agnostic deployment automation is complete locally.** **Next task: F12-04/F12-05 provider-agnostic monitoring and backup/restore runbooks; do not provision.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F12-03 in the [phased plan](../docs/phased-implementation-plan.md#f12-03-automate-repeatable-deployment).
-2. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol) and [Production and recovery gates](../docs/technical-design.md#11-production-and-recovery-gates).
-3. Read [Deployment target](../docs/deployment-target.md), [ADR-088](../docs/decisions.md#adr-088---managed-paas-preference-with-a-custom-postgresql-role-gate), [External inputs](../docs/external-inputs.md), and the Phase 12 gate in [Verification and release](../docs/verification-and-release.md#phase-12-gate-in-progress).
-4. Inspect `scripts/`, `database/setup/`, `.env.example`, `composer.json`, `package.json`, `resources/counter/`, `scripts/generate-counter-release.mjs`, `docs/deployment-target.md`, and the regression report at `reports/release/2026-11-11-a9b06f2-regression-gate.md`.
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F12-04/F12-05 in the [phased plan](../docs/phased-implementation-plan.md#f12-04-verify-worker-scheduler-and-monitoring).
+2. Read [Deployment runbook](../docs/deployment-runbook.md) and [Production and recovery gates](../docs/technical-design.md#11-production-and-recovery-gates).
+3. Read [Deployment target](../docs/deployment-target.md), [ADR-088](../docs/decisions.md#adr-088---managed-paas-preference-with-a-custom-postgresql-role-gate), [ADR-089](../docs/decisions.md#adr-089---immutable-release-artifacts-with-asset-first-descriptor-last-deployment), [External inputs](../docs/external-inputs.md), and the Phase 12 gate in [Verification and release](../docs/verification-and-release.md#phase-12-gate-in-progress).
+4. Inspect `scripts/build-release.sh`, `migrate-release.sh`, `publish-release.sh`, `rollback-release.sh`, `deploy-release.sh`, `verify-release.sh`, `docs/deployment-runbook.md`, `config/queue.php`, `routes/console.php`, and the deployment report at `reports/release/2026-11-11-6b45a02-deployment-automation.md`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `c7acbc5` (`Record managed PaaS deployment target and role gate`)
+- HEAD: F12-03 deployment automation commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F12-01 commit/push.
+- Working tree: expected clean after the F12-03 commit/push.
 
 ## Phase 04 result
 
@@ -88,15 +88,24 @@ Behavior proven:
 - Full requirements/candidates/checklist: [docs/deployment-target.md](../docs/deployment-target.md).
 - ADR-088 records the preference and the gate.
 
-## F12-03 requirements
+## F12-03 result
 
-- Build from lockfiles in a clean checkout.
-- Run verified migrations separately with the migrator role.
-- Upload immutable assets first; publish the counter release descriptor last.
-- Restart queue workers and confirm scheduler/readiness.
-- Document rollback and migration compatibility.
-- Prove a redeploy of the same commit succeeds and old pending commands remain safe.
-- Do not provision a host; make the automation provider-agnostic.
+Provider-agnostic deployment automation is implemented and verified locally:
+
+- `scripts/build-release.sh` builds from `git archive` and lockfiles.
+- `scripts/migrate-release.sh` runs migrations through the migrator connection with a role-separation guard.
+- `scripts/publish-release.sh` verifies assets before copying the counter descriptor, switches `current` atomically, restarts workers, and smoke tests.
+- `scripts/rollback-release.sh` switches back without reversing migrations.
+- `docs/deployment-runbook.md` documents the release model, supervision, rollback, retention, and provider mapping.
+- Evidence: `reports/release/2026-11-11-6b45a02-deployment-automation.md`.
+- No host was provisioned; staging evidence remains F12-02/F12-08.
+
+## F12-04/F12-05 requirements
+
+- F12-04: observe scheduler heartbeat, queue lag, oldest pending/ambiguous SMS, auth failures, server errors, storage and backup age; define a test alert and operator ownership.
+- F12-05: define PostgreSQL/object/key backup and isolated restore steps, outbound SMS disabled, reconciliation, and under-four-hour recovery evidence.
+- Keep both provider-agnostic until F12-01 is approved; document what requires a live host.
+- Do not provision or claim staging evidence.
 
 ## Deferred CI gate
 
@@ -120,10 +129,11 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - Customers/devices, Ghana E.164 normalization, repairs, immutable events, validated atomic intake, versioned transitions, branch-scoped lookup, and Phase 04 verification.
 - The `/api/counter/v1` route group with session/CSRF auth, JSON/origin/body guards, request IDs, private no-store headers, bounded errors, and deterministic session scope.
 - Append-only counter operation receipts with canonical command digests, exact replay, changed-scope rejection, forced RLS, and immutable writes.
+- Provider-agnostic immutable build, separate migrations, asset-first/descriptor-last publish, atomic release switch, worker restart, smoke test, and code-only rollback.
 
 ## In progress
 
-- F12-03 provider-agnostic deployment automation.
+- F12-04/F12-05 monitoring and backup/restore runbooks (provider-agnostic; live staging evidence blocked on F12-01).
 
 ## Blocked
 
@@ -174,20 +184,18 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: recorded the managed Laravel/PaaS deployment target, custom PostgreSQL role gate, cost/retention/restore expectations, and F12-01 blocker.
+2026-11-11: added and verified provider-agnostic immutable build, separate migrations, asset-first/descriptor-last publish, atomic switch, worker restart, smoke test, and code-only rollback.
 
 ## Last test
 
-- `composer test`: 328 tests, 3040 assertions passed (last full run, F11-08).
+- `composer test`: 328 tests, 3040 assertions passed.
 - `composer lint`: passed.
 - `npm run typecheck`: passed.
-- `npm run test:unit`: 112 tests passed.
-- `npm run test:e2e`: 18 passed, 1 skipped (gated bandwidth harness).
-- `COUNTER_BANDWIDTH=1 npm run test:e2e -- --grep "bandwidth budget"`: 1 passed.
-- `npm run test:e2e -- --config=playwright.webkit.config.ts`: 1 passed.
-- `npm run build`: passed.
-- F11-08 evidence: `reports/release/2026-11-11-a9b06f2-regression-gate.md`.
-- F12-01 is documentation only; no new automated test run was needed for the target record.
+- `npm run test:unit`: 112 tests passed (fixed the hard-coded lease fixture).
+- `npm run build`: passed; counter release `sha256-53c1bbd...`.
+- Deployment: two clean builds of `6b45a02`, live deploy on the isolated test DB, rollback, and smoke tests passed.
+- `npm run test:e2e` was last green at F11-08 (18 passed, 1 skipped); F12-03 changed scripts/docs only.
+- F12-03 evidence: `reports/release/2026-11-11-6b45a02-deployment-automation.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -200,25 +208,23 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Build a provider-agnostic deploy script from lockfiles.
-2. Run migrations separately with the migrator role and verify the runtime role.
-3. Publish immutable assets before the release descriptor; restart workers.
-4. Prove a clean redeploy and old pending-command compatibility.
-5. Document rollback/migration limits; do not provision a host.
+1. Write F12-04 monitoring/alert runbook and F12-05 backup/restore runbook.
+2. Identify which evidence needs a live host and which can be tested locally.
+3. Keep the deployment order and role-separation guard intact.
+4. Do not provision or claim staging evidence while F12-01 is blocked.
 
 ## Files most relevant to the next action
 
-- `docs/deployment-target.md`, `docs/external-inputs.md`, `docs/verification-and-release.md`
-- `docs/technical-design.md` sections 9/11
-- `docs/decisions.md` ADR-014, ADR-072, ADR-076, ADR-088
-- `scripts/`, `scripts/generate-counter-release.mjs`, `database/setup/`
-- `composer.json`, `package.json`, `.env.example`
-- `resources/counter/sw.js`, `resources/counter/release.ts`
-- `reports/release/2026-11-11-a9b06f2-regression-gate.md`
+- `docs/deployment-runbook.md`, `docs/deployment-target.md`, `docs/verification-and-release.md`
+- `scripts/build-release.sh`, `migrate-release.sh`, `publish-release.sh`, `rollback-release.sh`, `deploy-release.sh`, `verify-release.sh`
+- `config/queue.php`, `routes/console.php`, `app/Jobs/ProcessSmsOutboxMessage.php`
+- `docs/decisions.md` ADR-088, ADR-089
+- `reports/release/2026-11-11-6b45a02-deployment-automation.md`
 - `logs/errors.md`, `logs/progress.md`, `logs/handoff.md`
 
 ## Checkpoints
 
+- F12-03 deployment automation commit
 - `c7acbc5` F12-01 deployment target record (blocked)
 - `3ef5acc` F11-08 Phase 11 regression gate
 - `3c838ce` F11-07 deployment compatibility

@@ -459,7 +459,7 @@ function bootstrapFor(shopSlug: string, branchId: string): CounterBootstrap {
         recent,
         statuses,
         server_time: '2026-11-10T12:00:00+00:00',
-        lease_expires_at: '2026-11-11T12:00:00+00:00',
+        lease_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
     };
 }
 
@@ -678,7 +678,7 @@ describe('counter startup', () => {
             recent: [],
             statuses,
             server_time: '2026-11-10T12:00:00+00:00',
-            lease_expires_at: '2026-11-11T12:00:00+00:00',
+            lease_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
         });
         const { controller, root } = makeController(api);
 

@@ -4159,3 +4159,61 @@ The managed-PaaS category matches the owner's preference and the pilot's operati
 - The role model cannot be met and a VPS/Forge-style host is approved instead.
 - Provider pricing, regions, or backup/PITR capabilities change.
 - F12-02 staging is ready to provision.
+
+
+## ADR-089 - Immutable release artifacts with asset-first, descriptor-last deployment
+
+### Decision
+
+Build and deploy from immutable artifacts, not from the live working tree:
+
+- `scripts/build-release.sh` exports a git commit with `git archive`, installs from `composer.lock`/`package-lock.json`, builds Vite, writes `release-manifest.json`, and verifies every descriptor asset.
+- The artifact excludes `.env`, `node_modules`, project docs, tests, reports, logs, and repository metadata.
+- `scripts/migrate-release.sh` runs migrations separately through `pgsql_migration` with `DB_MIGRATION_USERNAME`/`DB_MIGRATION_PASSWORD`; it refuses a shared migrator/runtime role unless explicitly allowed for a disposable test DB, prints pending status and pretend SQL, applies, and fails if anything remains pending.
+- `scripts/publish-release.sh` uses a symlink layout:
+  - `releases/<id>/` contains code + immutable assets + descriptor;
+  - `shared/.env` and `shared/storage` are symlinked into each release;
+  - `current` switches atomically with `ln -sfn` + `mv -Tf`.
+- Publish order is enforced:
+  1. verify source artifact;
+  2. copy code/assets, excluding descriptor;
+  3. fail if a descriptor is already present;
+  4. verify every descriptor asset in the new release;
+  5. copy `public/build/counter-release.json` last;
+  6. verify the complete release;
+  7. compile config/view caches;
+  8. switch `current`;
+  9. restart workers and smoke test.
+- `config:cache` and `view:cache` are run; `route:cache` is not, because the app registers closure routes.
+- `scripts/rollback-release.sh` switches the symlink back, restarts workers, and smoke tests. It does not reverse migrations; a differing migration set requires `--force` after review.
+- Old release directories and assets are retained (default keep 5, current/previous protected), so old clients keep their content-hashed assets.
+- The scripts are provider-agnostic. No host is provisioned; F12-01 remains blocked on owner vendor/cost approval and PostgreSQL role proof.
+
+### Context
+
+F12-03 requires a clean build from lockfiles, separate verified migrations, immutable assets before the descriptor, worker restart, rollback documentation, and proof that a redeploy of the same commit is safe. The counter release descriptor points at content-hashed assets; publishing it before the assets would make an installed client request missing files. Switching a single symlink gives an atomic code/descriptor boundary while keeping the previous release available. The runtime/migrator role split must be preserved because forced RLS is the tenant boundary.
+
+### Alternatives considered
+
+- Build in the live checkout/deploy in place. Simpler, but leaves mixed old/new files and no clean artifact evidence.
+- Copy the whole release including the descriptor in one rsync. It makes the descriptor visible before the asset/verify boundary and weakens ordering proof.
+- Shared assets directory for all releases. Lower disk use, but requires web-server symlink/CDN assumptions and complicates old-release isolation; per-release assets are simpler for the pilot.
+- Run migrations from the web release with runtime credentials. Rejected; runtime must not have DDL and the roles must stay separate.
+- Run `route:cache`. Laravel cannot serialize the closure routes in this app.
+- Auto-reverse migrations on rollback. Rejected; migrations are additive and a down-migration can destroy data. Rollback is code-only with a compatibility guard.
+- Delete old releases immediately. It removes the rollback path and breaks clients with an old shell.
+- Use a provider-specific deploy tool only. It would not be testable locally or portable if the F12-01 host changes.
+
+### Why this was selected
+
+The artifact is reproducible from a commit and lockfiles, and its manifest makes the exact commit, migrations, and assets auditable. The enforced ordering removes the most dangerous counter-update failure (descriptor before assets). The symlink switch is atomic and keeps the previous release for rollback. Separate migrations preserve the RLS role model. The scripts were exercised end to end locally, including two builds of the same commit, a deploy, a live smoke test, and a rollback.
+
+### Revisit when
+
+- A real staging host is selected; rerun the scripts and record provider-specific build/deploy hooks.
+- The provider cannot keep a symlinked release layout; translate the order into its release mechanism.
+- `shared/.env` changes need cache recompilation or a provider env-injection strategy.
+- Shared assets/CDN becomes preferable to per-release assets.
+- Migrations become backward-incompatible or a v2-compatible rollback bundle is built.
+- Old-release retention needs a time/size policy.
+- Worker/scheduler supervision moves to a provider-managed process.

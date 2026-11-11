@@ -5026,3 +5026,48 @@ Recorded the owner's managed Laravel/PaaS preference, the hard PostgreSQL role/R
 ### Next AI
 
 Continue F12-03. Implement provider-agnostic deployment automation: build from lockfiles, run verified migrations separately, upload immutable assets before publishing the release descriptor, restart queue workers, and document rollback/migration compatibility. Verify by redeploying the same commit from a clean build and proving old pending work remains safe. Do not provision a host.
+
+## 2026-11-11 F12-03 Automate repeatable deployment (provider-agnostic)
+
+### Worked on
+
+Built and verified a provider-agnostic deployment pipeline: immutable artifact build, separate migrations, asset-first/descriptor-last publish, atomic release switch, worker restart, smoke tests, and code-only rollback.
+
+### Changed
+
+- Added deployment scripts:
+  - `scripts/build-release.sh` — `git archive` build from lockfiles, production Composer install, `npm ci`, Vite build, cleanup, manifest, verification.
+  - `scripts/release-manifest.php` — commit, lockfiles, migrations, builder versions, counter assets, file inventory.
+  - `scripts/verify-release-assets.php` — descriptor/asset/manifest checks; allows a deployed `.env` symlink but rejects a real `.env`.
+  - `scripts/migrate-release.sh` — separate migrator connection, shared-role guard, pending/pretend/apply/post-check.
+  - `scripts/publish-release.sh` — code/assets first, descriptor last, complete verification, config/view cache, atomic `current` switch, worker restart, smoke test, auto-rollback, retention.
+  - `scripts/rollback-release.sh` — symlink rollback, migration-set guard, smoke test; never reverses migrations.
+  - `scripts/deploy-release.sh` — check/apply orchestrator.
+  - `scripts/verify-release.sh` — artifact and live verification.
+  - `scripts/release-lib.sh` — shared shell helpers.
+- Added `docs/deployment-runbook.md` with the release model, commands, worker/scheduler supervision, rollback limits, retention, and provider mapping.
+- Added `reports/release/2026-11-11-6b45a02-deployment-automation.md`.
+- Recorded ADR-089.
+- Updated `.gitignore`, local-development, verification/release, technical design, deployment-target, and the Phase 12 gate.
+- Fixed a time-sensitive Jest fixture: `tests/js/startup.test.ts` hard-coded a lease expiry of `2026-11-11T12:00:00Z`, which expired during the session. It now uses `Date.now() + 24h`.
+
+### Verification
+
+- Built two artifacts from commit `6b45a02` with identical counter release/assets (`sha256-53c1bbd...`, 2 assets, 138,300 bytes); manifest recorded 37 migrations and 16,978 files / 73,713,581 bytes.
+- `migrate-release --check` and apply used `repair_smart_migrator` while runtime used `repair_smart_runtime`; no pending migrations after apply.
+- `publish-release` verified assets before copying the descriptor, verified the complete release, compiled config/view caches, switched `current`, restarted workers, and smoke-tested `/up`, `/counter`, `/counter/release.json`.
+- Deployed a second build and rolled back to the first; live descriptor and old assets verified, database untouched.
+- `queue:work --stop-when-empty` booted and exited cleanly; `schedule:list` listed both per-minute commands.
+- `composer test`: 328 tests / 3040 assertions passed.
+- `composer lint`, `npm run typecheck`, `npm run test:unit` (112), and `npm run build` passed.
+
+### Remaining
+
+- No host has run the scripts; F12-02/F12-08 staging evidence remains open.
+- F12-01 stays blocked on owner vendor/cost approval and PostgreSQL role proof.
+- F12-04 worker/scheduler/monitoring is next; it needs a host for live evidence.
+- Backups/restore, DNS/TLS, provider access-log/compression/cache config, real SMS, physical devices, and CI remain open.
+
+### Next AI
+
+Continue F12-04/F12-05 provider-agnostic runbooks where possible. Do not provision a host. When the owner supplies a vendor/plan and role-capability proof, run the F12-01 checklist, provision staging only with approval, then execute F12-02/F12-04/F12-05 against the real host. Keep F12-03's order: build → migrate → assets → descriptor → switch → workers → smoke.

@@ -157,7 +157,7 @@ Until then:
 
 - Do not create paid resources or purchase domains.
 - Do not claim staging/production capability evidence.
-- Continue provider-agnostic F12-03 deployment automation and F12-04+ runbooks that do not require a live host.
+- Provider-agnostic F12-03 deployment automation is implemented and verified locally; see [deployment-runbook.md](deployment-runbook.md). F12-04+ runbooks that do not require a live host may continue.
 - Re-run the capability checks above on the chosen host before F12-02.
 
 ## Verification checklist for the chosen target

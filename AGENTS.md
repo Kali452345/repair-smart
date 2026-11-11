@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 closed the PWA shell through foreground/mobile recovery; physical Android/iOS install and the real SMS handset remain launch checks. Phase 11 closed authorization, privacy/logging, race/rollback, device/data failures, accessibility, performance, deployment compatibility, and the full regression gate locally. Phase 12 has started: F12-01 recorded a managed Laravel/PaaS preference, but paid provisioning is not approved and custom PostgreSQL migrator/runtime role support is unproven, so F12-01 is **blocked**. Provider-agnostic F12-03 deployment automation continues. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 closed the PWA shell through foreground/mobile recovery; physical Android/iOS install and the real SMS handset remain launch checks. Phase 11 closed authorization, privacy/logging, race/rollback, device/data failures, accessibility, performance, deployment compatibility, and the full regression gate locally. Phase 12 has started: F12-01 recorded a managed Laravel/PaaS preference, but paid provisioning is not approved and custom PostgreSQL migrator/runtime role support is unproven, so F12-01 is **blocked**. F12-03 provider-agnostic deployment automation is complete and verified locally; next is F12-04/F12-05 runbook work, with live staging evidence blocked on F12-01. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -395,10 +395,11 @@ Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are comple
 - F11-07 added frozen v1 command replay, verified the additive lookup-index migration with a seeded repair, and consolidated update/worker/asset compatibility evidence. IndexedDB remains forward-only; a rollback needs a v2-compatible bundle or data discard. Evidence is in [reports/recovery/2026-11-11-bdce71b-deployment-compatibility.md](reports/recovery/2026-11-11-bdce71b-deployment-compatibility.md).
 - F11-08 ran the full regression (328 PHP tests / 3040 assertions, 112 unit, 18 Chrome E2E, bandwidth, WebKit, build) and closed the Phase 11 gate locally. Launch is not approved; real SMS, CI, physical devices, staging/proxy/load, backups, and policy gates remain open. Evidence is in [reports/release/2026-11-11-a9b06f2-regression-gate.md](reports/release/2026-11-11-a9b06f2-regression-gate.md).
 - F12-01 recorded a managed Laravel/PaaS target, the hard custom PostgreSQL migrator/runtime role gate, candidate categories, cost/retention/restore expectations, and owners in [docs/deployment-target.md](docs/deployment-target.md). Paid provisioning is not approved, so F12-01 is blocked. No provider account or paid resource was created.
+- F12-03 added provider-agnostic build/migrate/publish/rollback/smoke scripts, a release manifest, and the [deployment runbook](docs/deployment-runbook.md). Two clean builds of the same commit, a live deploy, and a rollback were verified locally. Evidence is in [reports/release/2026-11-11-6b45a02-deployment-automation.md](reports/release/2026-11-11-6b45a02-deployment-automation.md).
 
 ### In Progress
 
-- F12-03 provider-agnostic deployment automation (clean build, separate verified migrations, immutable assets before descriptor, worker restart, rollback compatibility). F12-01 remains blocked on vendor/plan/cost and role-capability proof.
+- F12-04/F12-05 provider-agnostic monitoring and backup/restore runbooks. Live staging evidence remains blocked on F12-01 (vendor/plan/cost and PostgreSQL role proof).
 
 ### Not Yet Implemented
 
