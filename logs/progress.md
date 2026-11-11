@@ -4631,3 +4631,57 @@ Verified foreground-only recovery without Background Sync, cache-eviction readin
 ### Next AI
 
 Start F11-01. Build a complete authorization matrix across anonymous, platform-only, owner, front desk, disabled membership, wrong branch, wrong shop, multi-shop users, and direct IDs for every resource, command, admin action, and token path. Prove every denied attempt produces no data or side effect, and run SQL tests as the actual restricted runtime role.
+
+## 2026-11-11 F11-01 Run a complete authorization matrix
+
+### Worked on
+
+Added a consolidated authorization matrix across counter API, Filament panels, tracking/invitation tokens, and restricted-role SQL, and fixed an invitation identity-binding gap.
+
+### Changed
+
+- Added `tests/Feature/AuthorizationMatrixTest.php`:
+  - Counter API matrix for anonymous, platform-only, owner, front desk, disabled membership, disabled grant, inactive branch, multi-shop, wrong branch, wrong shop, and direct IDs.
+  - Per-actor panel matrix for all platform and shop pages.
+  - Tracking token matrix (wrong shop/unknown/rotated/revoked/suspended) and invitation wrong-identity/expired cases.
+  - Business-table snapshot after denied requests to prove no side effects.
+  - Runtime-role SQL matrix across all tenant tables: no context sees zero; Alpha/Beta contexts hide each other; cross-shop insert rejected by RLS.
+- Fixed invitation identity binding:
+  - `InvitationRedeemer` rejects an authenticated wrong/disabled user before any account or membership write, even when the invited email has no account.
+  - `InvitationController@show` allows redemption only for the matching email or anonymous/no-account.
+  - The invitation view shows sign-out guidance for a wrong authenticated user regardless of account existence.
+  - Added `InvitationTest::test_authenticated_wrong_user_cannot_create_an_invited_account`.
+- Added `reports/security/2026-11-11-813996f-authorization-matrix.md`.
+- Recorded ADR-080 and updated security, technical design, testing, and verification/release docs.
+- Fixed a timing flake in the update E2E by waiting for device storage readiness before syncing.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=AuthorizationMatrixTest` | 8 tests, 611 assertions passed |
+| `php artisan test --filter='InvitationTest\|AuthorizationMatrixTest'` | 14 tests, 680 assertions passed |
+| `composer test` | 316 tests, 2945 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 110 tests passed |
+| `npm run test:e2e` | 14 passed, 1 skipped (gated bandwidth harness) |
+
+### Verification
+
+- Every denied counter/panel path returns the expected status and leaves the business-table snapshot unchanged.
+- The invitation wrong-identity path returns 403, creates no user/membership, and leaves the invitation unused.
+- RLS tables are invisible without context and hide the other shop in both Alpha/Beta contexts.
+- A cross-shop branch insert is rejected and leaves no row.
+- Existing focused suites continue to pass.
+
+### Remaining
+
+- F11-02 privacy/logging review is next.
+- Physical device/install checks, old-release cache cleanup, real handset SMS, and CI remain launch gates.
+- The Phase 09 real SMS gate remains open under F09-08.
+- F01-06 GitHub Actions execution remains deferred under ADR-014.
+
+### Next AI
+
+Start F11-02. Exercise production-like access logs, exception handling, queued jobs, analytics, provider callbacks, and request tracing with seeded synthetic identifiers. Verify search terms, token paths, customer/device text, phone numbers, SMS payloads, and credentials are redacted or absent. Report where each sensitive field is stored and confirm it does not leak into caches, logs, or external requests.

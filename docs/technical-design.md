@@ -85,6 +85,8 @@ Do not infer access from a selected shop or branch in the UI. Every panel route,
 
 `App\Http\Middleware\AssignRequestId` gives every web request a bounded request ID, shares it through the scoped log context, returns it in the response, and keeps it in exception reports. `App\Logging\SensitiveDataRedactor` redacts sensitive context keys, phone/token patterns, and exception payloads before Monolog writes. `App\Audit\AuditLogger` stores action, actor, target, changed field names, a safe summary, and the request ID without copying customer values.
 
+F11-01 adds a consolidated authorization matrix across counter API, panels, tracking/invitation tokens, and restricted-role SQL. It binds invitation redemption to the invited email even when no account exists, adds per-actor panel tests, and checks every denial against a business-table snapshot. Evidence: `reports/security/2026-11-11-813996f-authorization-matrix.md`.
+
 ## 5 Data model and constraints
 
 Use application-generated UUIDs for shop and business records and client-generated UUIDs for counter operation and repair IDs. Enforce uniqueness and foreign keys in PostgreSQL. Framework user IDs may keep Laravel defaults. Expose versions and counters as integers where bounded. Encode 64-bit cursor numbers as decimal strings in JSON. Do not expose database sequence keys as credentials.

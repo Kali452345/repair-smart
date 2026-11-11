@@ -53,6 +53,14 @@ final class InvitationRedeemer
                 throw (new ModelNotFoundException)->setModel(ShopInvitation::class);
             }
 
+            if ($authenticatedUser
+                && (! $authenticatedUser->enabled
+                    || strcasecmp($authenticatedUser->email, $invitation->email) !== 0)) {
+                throw new AuthorizationException(
+                    'Sign in with the invited email address to accept this invitation.',
+                );
+            }
+
             $user = User::query()->where('email', $invitation->email)->first();
             $createdUser = false;
 

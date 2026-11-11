@@ -3727,3 +3727,50 @@ Foreground recovery matches the product guarantee and the documented pilot const
 - Cache eviction behavior differs on a real iOS device.
 - Old release cache cleanup is designed.
 - The Phase 09 SMS gate and GitHub Actions gate are resolved.
+
+
+## ADR-080 - Consolidated authorization matrix and invitation identity binding
+
+### Decision
+
+Maintain a consolidated authorization matrix (`tests/Feature/AuthorizationMatrixTest.php`) covering:
+
+- Counter API actors: anonymous, platform-only, owner, front desk, disabled membership, disabled grant, inactive branch, multi-shop, wrong branch, wrong shop, and direct IDs.
+- Filament panels: platform pages and every owner shop page, split by actor.
+- Token paths: public tracking (wrong shop/unknown/rotated/revoked/suspended) and invitations (wrong identity/expired/revoked/suspended).
+- Restricted-role SQL: all tenant tables are invisible without context and cross-shop rows are hidden; a cross-shop insert is rejected by RLS.
+- Every denied request is checked against a business-table snapshot so a denial cannot silently create a repair, receipt, change, token, SMS intent, or membership.
+
+Invitation identity binding:
+
+- `InvitationRedeemer` rejects any authenticated user whose email does not match the invitation (case-insensitive) or who is disabled, before creating an account or membership.
+- `InvitationController@show` allows redemption only for a matching authenticated email or an anonymous visitor when no account exists for the invited email.
+- The view shows sign-out guidance for a wrong authenticated user even when the invited account does not exist.
+- Regression test: `InvitationTest::test_authenticated_wrong_user_cannot_create_an_invited_account`.
+
+Panel matrix tests are split per actor because Filament's panel/tenant/auth-guard state is request-scoped in production but cached within a single test method; separate tests avoid a test-only state leak while still covering the same matrix.
+
+### Context
+
+F11-01 requires a complete authorization matrix, not just scattered denial assertions. The existing suites covered most paths, but there was no consolidated no-side-effect proof and no check for an authenticated wrong user redeeming an invitation whose email had no account. The invitation gap could create an account for another email and bypass the sign-in-as-invited rule. The SQL matrix also needed to prove every tenant table, not only branches.
+
+### Alternatives considered
+
+- Rely on the existing scattered tests. They missed the invitation gap and did not prove no side effects across every path.
+- Allow an authenticated wrong user to create the invited account. The invited membership goes to the new account, but it bypasses the identity-binding rule and creates an account without signing out.
+- Only show the wrong-identity warning when the invited account exists. That was the source of the gap; the rule applies regardless of account existence.
+- Run the full panel matrix in one test. Filament's cached panel/tenant/auth state made actor switches unreliable in the test harness; per-actor tests are equivalent and stable.
+- Use the migration role for SQL isolation. The task requires the actual restricted runtime role; using the owner role would hide RLS failures.
+- Snapshot only repair counts. The matrix now covers all business tables, including audit and membership directories.
+
+### Why this was selected
+
+The consolidated matrix gives one auditable place for actor/path expectations and no-side-effect proof, while existing focused suites remain the detailed behavior tests. Invitation identity binding is enforced at the service boundary, so both HTTP and future callers get the same rule. Per-actor panel tests avoid a test-only guard-cache leak without weakening coverage. The runtime-role SQL matrix proves the tenant boundary across every RLS table.
+
+### Revisit when
+
+- New routes, panels, commands, token types, or RLS tables are added.
+- A platform support role or cross-shop owner workflow is introduced.
+- Invitation reissue/transfer semantics change.
+- Livewire actions move off authorized pages and need explicit policies.
+- A real device/CI matrix is available.

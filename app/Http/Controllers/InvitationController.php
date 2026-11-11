@@ -19,10 +19,10 @@ class InvitationController extends Controller
         $existingUser = User::query()->where('email', $invitation->email)->first();
         $authenticatedUser = request()->user();
 
-        $canRedeem = ! $existingUser
-            || ($authenticatedUser
-                && $authenticatedUser->id === $existingUser->id
-                && $authenticatedUser->enabled);
+        $canRedeem = $authenticatedUser
+            ? (strcasecmp($authenticatedUser->email, $invitation->email) === 0
+                && $authenticatedUser->enabled)
+            : ! $existingUser;
 
         return view('invitations.show', [
             'invitation' => $invitation,

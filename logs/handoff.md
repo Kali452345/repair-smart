@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open.** The counter has install metadata, a release descriptor, a scoped static cache, offline readiness/cold reopen, release discovery, verified update staging/activation, multi-tab coordination/migrations, measured bandwidth budgets, and foreground/mobile recovery. **Next task: F11-01 Run a complete authorization matrix.**
+**Phase 00 through Phase 10 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. F11-01 is complete.** The authorization matrix and invitation identity binding are verified. **Next task: F11-02 Review privacy and logging.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F11-01 in the [phased plan](../docs/phased-implementation-plan.md#f11-01-run-a-complete-authorization-matrix).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F11-02 in the [phased plan](../docs/phased-implementation-plan.md#f11-02-review-privacy-and-logging).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Tenant context and security boundaries](../docs/technical-design.md#4-tenant-context-and-security-boundaries), [Launch checks](../docs/testing.md), [ADR-079](../docs/decisions.md#adr-079---foreground-only-recovery-and-mobile-cache-eviction-verification), and the Phase 10 gate in [Verification and release](../docs/verification-and-release.md#phase-10-gate-in-progress).
-4. Inspect `app/Policies/`, `app/Tenancy/`, `app/Http/Controllers/`, `routes/web.php`, `routes/api.php` or the counter route group, `app/Filament/`, `tests/Support/TenantFixtures.php`, `tests/Feature/`, and `database/setup/runtime-grants.sql`.
+3. Read [Tenant context and security boundaries](../docs/technical-design.md#4-tenant-context-and-security-boundaries), [Security rules](../docs/security.md), [ADR-080](../docs/decisions.md#adr-080---consolidated-authorization-matrix-and-invitation-identity-binding), and the Phase 11 gate in [Verification and release](../docs/verification-and-release.md#phase-11-gate-in-progress).
+4. Inspect `app/Audit/`, `app/Support/` redaction, `bootstrap/app.php`, `app/Http/Middleware/`, `app/Jobs/`, `app/Sms/`, `app/Invitations/`, `config/logging.php`, `tests/Feature/RequestIdAndRedactionTest.php`, `tests/Feature/AuditLoggerTest.php`, `tests/Feature/PublicTrackingTest.php`, and `reports/security/2026-11-11-813996f-authorization-matrix.md`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `6d94163` (`Verify foreground recovery and mobile offline use`)
+- HEAD: F11-01 authorization matrix commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F10-09 commit/push.
+- Working tree: expected clean after the F11-01 commit/push.
 
 ## Phase 04 result
 
@@ -79,14 +79,13 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F11-01 requirements
+## F11-02 requirements
 
-- Test anonymous, platform-only, owner, front desk, disabled membership, wrong branch, and wrong shop for every resource, command, admin action, and token path.
-- Include multi-shop users and direct-ID attempts.
-- Prove every denied attempt produces no data or side effect.
-- Run SQL tests as the actual restricted runtime role.
-- Cover counter API, owner/platform panels, guest tracking, and public routes.
-- Record the matrix and any gaps; fix or explicitly accept them.
+- Exercise production-like access logs, exception handling, queued jobs, analytics, provider callbacks, and request tracing with seeded synthetic identifiers.
+- Verify search terms, token paths, customer/device text, phone numbers, SMS payloads, and credentials are redacted or absent.
+- Report where each sensitive field is stored and confirm it does not leak into caches, logs, or external requests.
+- Cover counter API, Filament panels, guest tracking, invitations, SMS jobs, and public routes.
+- Record any gap and fix it with a regression test.
 
 ## Deferred CI gate
 
@@ -113,7 +112,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F11-01 complete authorization matrix and evidence.
+- F11-02 privacy/logging review with sensitive-field storage and leak evidence.
 
 ## Broken or risky areas
 
@@ -159,18 +158,17 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: verified foreground-only recovery, cache-eviction readiness, and installed-like offline reopen in Chrome Pixel 7 and WebKit iPhone 13 emulation; closed the Phase 10 gate locally.
+2026-11-11: added the consolidated authorization matrix and fixed invitation identity binding so a signed-in wrong user cannot create an invited account.
 
 ## Last test
 
-- `composer test`: 307 tests, 2328 assertions passed.
+- `composer test`: 316 tests, 2945 assertions passed.
 - `composer lint`: passed.
 - `npm run typecheck`: passed.
 - `npm run test:unit`: 110 tests passed.
 - `npm run test:e2e`: 14 passed, 1 skipped (gated bandwidth harness).
-- `COUNTER_BANDWIDTH=1 npm run test:e2e -- --grep "bandwidth budget"`: 1 passed.
-- `npm run test:e2e -- --config=playwright.webkit.config.ts`: 1 WebKit iPhone flow passed.
-- F10-09 evidence: `reports/browser/2026-11-11-d24abea-connectivity-recovery.md`.
+- `php artisan test --filter=AuthorizationMatrixTest`: 8 tests, 611 assertions passed.
+- F11-01 evidence: `reports/security/2026-11-11-813996f-authorization-matrix.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -183,25 +181,27 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Build the full authorization matrix from the current routes, policies, panels, and token paths.
-2. Add HTTP/SQL/RLS tests as the restricted runtime role for every denied path.
-3. Prove denials leave no data or side effect, including direct IDs and multi-shop users.
-4. Record the matrix and any accepted gaps in a report.
-5. Run the full suites and continue with F11-02.
+1. Inventory every place sensitive data may enter logs, caches, jobs, analytics, or provider calls.
+2. Seed synthetic identifiers and exercise production-like paths.
+3. Verify redaction/absence of search terms, token paths, customer/device text, phones, SMS payloads, and credentials.
+4. Fix any leak with a regression test and update the storage/flow table.
+5. Run the full suites and continue with F11-03.
 
 ## Files most relevant to the next action
 
-- `app/Policies/`, `app/Tenancy/`, `app/Http/Controllers/`, `app/Filament/`
-- `routes/web.php`, counter API route group, public tracking routes
-- `tests/Support/TenantFixtures.php`, `tests/Feature/`, `database/setup/runtime-grants.sql`
-- `docs/technical-design.md` section 4, `docs/testing.md`
-- `docs/decisions.md` ADR-014, ADR-079
-- `reports/browser/2026-11-11-d24abea-connectivity-recovery.md`
-- `docs/verification-and-release.md` Phase 10 gate
+- `app/Audit/`, `app/Support/` redaction, `bootstrap/app.php`
+- `app/Http/Middleware/`, `app/Jobs/`, `app/Sms/`, `app/Invitations/`
+- `config/logging.php`, `tests/Feature/RequestIdAndRedactionTest.php`, `AuditLoggerTest.php`
+- `tests/Feature/PublicTrackingTest.php`, `InvitationTest.php`, `SmsIntentTest.php`
+- `docs/security.md`, `docs/technical-design.md` sections 4/10
+- `docs/decisions.md` ADR-080
+- `reports/security/2026-11-11-813996f-authorization-matrix.md`
+- `docs/verification-and-release.md` Phase 11 gate
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F11-01 authorization matrix commit
 - `6d94163` F10-09 foreground recovery and mobile offline verification
 - `64e7e7c` F10-08 bandwidth harness and report
 - `820b26b` F10-07 multi-tab coordination and IndexedDB migrations

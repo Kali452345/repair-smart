@@ -339,6 +339,17 @@ Phase 09 automated implementation is complete locally, but the Phase 09 gate is 
 
 The Phase 10 gate is complete locally. Physical Android/iOS installation, OS backgrounding, the real handset SMS check, and CI execution remain launch gates. Staging must also verify HTTP compression and immutable `/build/assets/*` caching.
 
+## Phase 11 gate (in progress)
+
+| Gate item | Status | Evidence |
+|---|---|---|
+| Complete authorization matrix | Complete | F11-01; [matrix evidence](../reports/security/2026-11-11-813996f-authorization-matrix.md), ADR-080 |
+| Privacy/logging review | Open | F11-02 |
+| Race/transaction failure tests | Open | F11-03 |
+| Physical device/real SMS/CI | Open launch gates | F10-09/F09-08/ADR-014 |
+
+F11-01 closed the matrix and fixed the invitation identity-binding gap. The rest of Phase 11 remains open.
+
 ## Review cadence
 
 - Review this ownership record at every phase gate.

@@ -34,17 +34,7 @@
         </div>
     @endif
 
-    @if ($existingUser && $canRedeem)
-        <form method="POST" action="{{ route('invite.redeem', ['token' => request()->route('token')]) }}" class="mt-6">
-            @csrf
-            <button
-                type="submit"
-                class="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-stone-900 px-5 text-sm font-semibold text-white transition hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
-            >
-                Accept invitation
-            </button>
-        </form>
-    @elseif ($existingUser && $authenticatedUser)
+    @if ($authenticatedUser && ! $canRedeem)
         <div class="mt-6 rounded-md border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-900">
             You are signed in as {{ $authenticatedUser->email }}. Sign out and sign in as {{ $invitation->email }} to accept this invitation.
         </div>
@@ -56,6 +46,16 @@
                 class="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-stone-300 bg-white px-5 text-sm font-semibold text-stone-800 transition hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
             >
                 Sign out
+            </button>
+        </form>
+    @elseif ($existingUser && $canRedeem)
+        <form method="POST" action="{{ route('invite.redeem', ['token' => request()->route('token')]) }}" class="mt-6">
+            @csrf
+            <button
+                type="submit"
+                class="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-stone-900 px-5 text-sm font-semibold text-white transition hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
+            >
+                Accept invitation
             </button>
         </form>
     @elseif ($existingUser)

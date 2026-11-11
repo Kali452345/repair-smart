@@ -173,6 +173,38 @@ class InvitationTest extends TestCase
         ]);
     }
 
+    public function test_authenticated_wrong_user_cannot_create_an_invited_account(): void
+    {
+        $fixtures = TenantFixtures::create();
+        $actor = $fixtures->user('platform_admin');
+        $shop = $this->provisionShop($actor, 'wrong-new-user-repairs', 'Wrong New User Repairs');
+        $invitedEmail = 'new.invitee@example.test';
+        $issued = app(InvitationIssuer::class)->issue(
+            $shop,
+            MembershipRole::Owner,
+            $invitedEmail,
+            $actor,
+        );
+        $wrong = $fixtures->user('beta_owner');
+
+        $this->actingAs($wrong)
+            ->get($issued->url())
+            ->assertOk()
+            ->assertSee('Sign out and sign in as '.$invitedEmail);
+
+        $this->actingAs($wrong)
+            ->post(route('invite.redeem', ['token' => $issued->token]), [
+                'name' => 'Wrong New User',
+                'password' => 'invitation-password-123',
+                'password_confirmation' => 'invitation-password-123',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('users', ['email' => $invitedEmail]);
+        $this->assertNull($issued->invitation->fresh()->used_at);
+        $this->assertDatabaseMissing('shop_memberships', ['shop_id' => $shop->id]);
+    }
+
     public function test_expired_revoked_and_suspended_invitations_fail_safely(): void
     {
         $fixtures = TenantFixtures::create();

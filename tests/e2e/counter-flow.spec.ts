@@ -509,6 +509,8 @@ test('counter stages and activates an update while preserving a pending job and 
     const pendingAfterReload = (await readCounterCommands(page)).find((command) => command.opId === pending!.opId);
     expect(pendingAfterReload?.state).toBe('pending');
 
+    await expect(page.locator('[data-storage-status]')).toContainText('Device storage ready', { timeout: 20_000 });
+
     await setCommandNextAttempt(page, pending!.opId, null);
     await page.click('[data-counter-sync]');
     await expect(page.locator('#counter-root')).not.toContainText('Pending sync', { timeout: 20_000 });
