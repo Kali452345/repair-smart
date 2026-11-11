@@ -9,7 +9,12 @@ if (!root) {
     throw new Error('Counter root element is missing.');
 }
 
+const controller = new CounterController(root);
+
 initInstallGuidance();
 void initOfflineReadiness();
-void initReleaseDiscovery();
-void new CounterController(root).start();
+void initReleaseDiscovery(document, {
+    prepareForUpdate: () => controller.prepareForUpdate(),
+    resumeAfterUpdateFailure: () => controller.resumeAfterUpdateFailure(),
+});
+void controller.start();

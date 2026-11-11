@@ -4393,3 +4393,63 @@ Added conditional release metadata serving, cooldown-based discovery, a one-time
 ### Next AI
 
 Start F10-06. On an accepted update, persist drafts and pause new sync claims, fetch only missing assets from the new descriptor, verify every file, switch the active release pointer atomically, and reload through the worker. On any failure retain the old build, resume safe work, and report a retryable error. Prove one unsynced job plus an open draft syncs once after the update, and a failed download leaves the old app usable.
+
+## 2026-11-11 F10-06 Stage and activate an accepted update
+
+### Worked on
+
+Implemented explicit update acceptance, draft/claim pause, verified staging, atomic release-pointer activation, and failed-update retention.
+
+### Changed
+
+- Added an **Update** action to the release banner; updates never start automatically.
+- Added `CounterController::prepareForUpdate()`/`resumeAfterUpdateFailure()` and `syncPaused`:
+  - Saves an open intake draft first; draft-save failure aborts before pausing.
+  - Blocks new sync claims and waits up to 10 seconds for in-flight sync.
+  - Failed updates resume sync.
+- Reworked `resources/counter/sw.js`:
+  - `/counter/active-release.json` is the single active pointer in the meta cache.
+  - Per-release shell caches (`repair-smart-counter-shell-<release>`).
+  - Global verified asset cache; only missing/changed assets fetch.
+  - `STAGE_UPDATE` stores the descriptor and replies without switching.
+  - `ACTIVATE_UPDATE` re-verifies shell/assets, then atomically writes the pointer.
+  - `RETRY_CACHE` repairs the active release from the pointer.
+- Updated offline readiness and release discovery to read the active pointer instead of a fixed shell cache/cached build descriptor.
+- Added Playwright flows for successful update with pending job + draft and failed-download old-build retention.
+- Added Vitest coverage for draft-save/claim-pause and failed-resume behavior.
+- Added `reports/browser/2026-11-11-67f8fa7-update-activation.md`.
+- Recorded ADR-076 and updated architecture, security, technical design, testing, and local-development docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter=CounterServiceWorkerTest` | 2 tests, 18 assertions passed |
+| `composer test` | 307 tests, 2328 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 102 tests passed |
+| `npm run test:e2e` | 10 Playwright tests passed |
+| `npm run build` | Passed; counter CSS 25.78 kB, counter JS 105.47 kB; release `sha256-594e0b...ce27f` |
+
+### Verification
+
+- Update runs only after an explicit click.
+- Open draft is saved and survives reload.
+- New claims pause during staging; failed update resumes sync.
+- Draft-save failure aborts before pausing and leaves the form usable.
+- Only missing/changed assets fetch; every staged file is byte/SHA-256 verified.
+- Pointer switches only after full verification; old/new shells are isolated.
+- Pending intake survives the update and reload, then syncs once with one receipt.
+- A missing asset keeps the old pointer and the old app remains usable/offline-ready.
+
+### Remaining
+
+- F10-07 multi-tab acknowledgement, activation broadcasts, and IndexedDB migrations are next.
+- Old release shell/asset garbage collection is not implemented.
+- The Phase 09 real SMS gate remains open under F09-08.
+- F01-06 GitHub Actions execution remains deferred under ADR-014.
+
+### Next AI
+
+Start F10-07. Coordinate update acknowledgement across open counter tabs, prevent activation while another tab has unsaved/unsynced work, broadcast the new release/activation, and add explicit IndexedDB schema migration handling with rollback safety. Prove multiple tabs converge on one active release and a schema change preserves pending commands before/after the update. Record cleanup/retention of old release caches as a follow-up.

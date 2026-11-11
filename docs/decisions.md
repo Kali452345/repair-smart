@@ -3499,3 +3499,73 @@ Conditional GET gives zero body bytes on an unchanged release and a clear releas
 - Cooldown/prompt policy needs tuning.
 - The descriptor grows or release metadata moves to a different endpoint.
 - Physical device testing shows different foreground/visibility behavior.
+
+
+## ADR-076 - Pointer-based update staging and atomic activation
+
+### Decision
+
+Update acceptance and activation:
+
+- The F10-05 banner gains an explicit **Update** action; updates never start automatically.
+- `CounterController::prepareForUpdate()`:
+  - Saves an open intake draft first; a draft-save failure aborts before sync pause.
+  - Sets `syncPaused` to block new sync claims.
+  - Waits up to 10 seconds for an in-flight sync, then aborts with a retryable message.
+- `resumeAfterUpdateFailure()` clears `syncPaused` and triggers a safe sync.
+
+Worker protocol (`MessageChannel` replies):
+
+- `STAGE_UPDATE` with the verified descriptor:
+  - Caches `/counter` in `repair-smart-counter-shell-<release>`.
+  - Reuses `repair-smart-counter-assets-v1` assets only after byte/SHA-256 verification; fetches only missing/changed files with `no-store`, verifies, then caches.
+  - Stores `/counter/staged-release/<release>.json` in `repair-smart-counter-meta-v1`.
+  - Replies `UPDATE_STAGED`; does **not** switch the pointer.
+- `ACTIVATE_UPDATE` with the release:
+  - Requires the staged descriptor, staged shell, and every verified asset.
+  - Writes `/counter/active-release.json` (release, shell cache name, asset URLs) atomically in the meta cache.
+  - Replies `UPDATE_ACTIVATED`.
+- The page reloads; the worker serves the shell from the pointer’s per-release shell cache and assets from the global verified cache.
+
+Cache model:
+
+- `/counter/active-release.json` is the single active pointer.
+- Per-release shell caches isolate old/new shells.
+- The global asset cache is safe because URLs are content-hashed and each reuse is verified.
+- No garbage collection of old shells/assets yet; F10-07/later maintenance owns cleanup.
+
+Failure behavior:
+
+- Any staging/activation failure leaves the old pointer untouched.
+- The banner shows a retryable “current version is unchanged” message and sync resumes.
+- A staged-but-not-activated release remains harmless until a later activation or cleanup.
+
+### Context
+
+F10-05 only told staff that a new release existed. Accepting an update must not lose an open intake draft or unsynced queued work, and a half-downloaded release must never become active. The generic shell and content-hashed assets allow a pointer-based model: stage and verify everything under the new release, then switch one pointer and reload. A single pointer plus per-release shell caches also gives F10-07 a clear multi-tab/migration target.
+
+### Alternatives considered
+
+- Activate immediately after staging without an explicit click. It would surprise staff and risk interrupting work.
+- Copy the whole cache per release (assets included). It wastes storage and duplicates immutable content.
+- Overwrite one shell cache in place. An old tab could receive a new shell mid-session.
+- Switch the pointer before verifying all assets. A failed download would leave the app broken.
+- Keep the old app without a reload. The active page would still run old JS until reload; explicit reload is clearer.
+- Delete the old release before activation. It removes the rollback path on failure.
+- Use `skipWaiting`/`clients.claim` to force activation. It bypasses the user-controlled flow and multi-tab safety.
+- Pause sync by stopping the worker/scheduler. That affects every tab/shop; an in-process flag is scoped to the updating page for now.
+- Store the pointer in the shell cache. The meta cache keeps it independent of any release.
+
+### Why this was selected
+
+Saving the draft and pausing claims before staging protects the two things the counter cannot lose. Staging into release-specific shells plus a verified global asset cache fetches the minimum bytes while keeping old/new builds isolated. The atomic pointer switch makes activation all-or-nothing, and retaining the old pointer on failure keeps the counter usable. The explicit protocol is testable and leaves multi-tab coordination to F10-07.
+
+### Revisit when
+
+- F10-07 adds multi-tab acknowledgement, activation broadcasts, and IndexedDB migrations.
+- Old release caches need a retention/cleanup policy.
+- Staging should wait for deployment consistency or a shell-version check.
+- The 10-second in-flight sync wait needs tuning or a cancel path.
+- The pilot wants a persistent “update ready” state after staging.
+- A new IndexedDB schema requires a migration before activation.
+- Physical device testing shows different update/reload behavior.

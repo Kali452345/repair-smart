@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 has started: F10-01 manifest/icons/install, F10-02 release descriptor, F10-03 worker/static cache, F10-04 offline readiness/cold reopen, and F10-05 release discovery are complete. Phase 10 continues at F10-06 update staging/activation. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 has started: F10-01 manifest/icons/install, F10-02 release descriptor, F10-03 worker/static cache, F10-04 offline readiness/cold reopen, F10-05 release discovery, and F10-06 update staging/activation are complete. Phase 10 continues at F10-07 multi-tab updates/migrations. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -381,14 +381,15 @@ Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete; F09-
 - `/counter/sw.js` is a counter-scoped production worker that caches the shell, release descriptor, and descriptor-verified assets only; API, guest token, auth, admin, manifest/icons, cross-origin, and non-GET traffic pass through. A `RETRY_CACHE` message supports readiness retries.
 - A shell status strip shows offline preparation/readiness/retry/storage warnings. The last session/scope persists in IndexedDB for cold offline reopen; sign-out clears it and 401 clears the session.
 - `/counter/release.json` supports ETag/Last-Modified/304. The counter checks it at startup/foreground with a 30-minute cooldown and shows one dismissible update banner without switching the active cache.
+- An accepted update saves an open draft, pauses new sync claims, stages only missing/changed assets with byte/SHA-256 verification, switches `/counter/active-release.json` atomically, and reloads. Failures keep the old pointer/build and resume sync. Per-release shell caches isolate old/new shells.
 
 ### In Progress
 
-- F10-06: accept/stage/activate an update, pause new claims, verify missing assets, switch the release pointer, and retain the old build on failure.
+- F10-07: multi-tab update acknowledgement/activation, IndexedDB schema migrations, and old-release cleanup policy.
 
 ### Not Yet Implemented
 
-- Multi-tab acknowledgement/migrations (F10-07), real handset SMS evidence, and production launch gates.
+- Real handset SMS evidence and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

@@ -43,13 +43,22 @@
                 <p data-update-status role="status" aria-live="polite" class="text-amber-950">
                     A new counter version is available. It will install after you finish current work.
                 </p>
-                <button
-                    type="button"
-                    data-update-dismiss
-                    class="inline-flex min-h-9 items-center justify-center rounded-md border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
-                >
-                    Later
-                </button>
+                <div class="flex shrink-0 items-center gap-2">
+                    <button
+                        type="button"
+                        data-update-accept
+                        class="inline-flex min-h-9 items-center justify-center rounded-md bg-stone-900 px-3 text-xs font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                    >
+                        Update
+                    </button>
+                    <button
+                        type="button"
+                        data-update-dismiss
+                        class="inline-flex min-h-9 items-center justify-center rounded-md border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                    >
+                        Later
+                    </button>
+                </div>
             </div>
         </div>
 

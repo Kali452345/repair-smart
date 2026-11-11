@@ -426,10 +426,50 @@ export class CounterController {
         this.toggleIntakeModes();
     }
 
+    public async prepareForUpdate(): Promise<void> {
+        this.cancelDraftSave();
+
+        const form = this.root.querySelector<HTMLFormElement>('[data-intake-form]');
+
+        if (form) {
+            if (this.state.storageStatus !== 'ready') {
+                throw new CounterStorageError('UNAVAILABLE', 'Device storage is not ready for the update.');
+            }
+
+            await this.store.putDraft('intake', readIntakeDraft(form));
+            this.setDraftStatus('saved');
+        }
+
+        this.state = { ...this.state, syncPaused: true };
+
+        const deadline = Date.now() + 10_000;
+
+        while (this.syncInFlight && Date.now() < deadline) {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+
+        if (this.syncInFlight) {
+            throw new Error('Wait for the current sync to finish and retry the update.');
+        }
+    }
+
+    public resumeAfterUpdateFailure(): void {
+        this.state = { ...this.state, syncPaused: false };
+        void this.syncNow(false, true);
+    }
+
     public async syncNow(manual = true, retryWhileOffline = false): Promise<void> {
         const scope = this.state.scope;
         const csrfToken = this.state.csrfToken;
         const userId = this.state.user?.id;
+
+        if (this.state.syncPaused) {
+            if (manual) {
+                this.showNotice('Sync is paused while the update is prepared.');
+            }
+
+            return;
+        }
 
         if (!scope || !csrfToken || !userId || this.state.storageStatus !== 'ready' || this.state.lease !== 'valid' || this.syncInFlight) {
             if (manual) {
@@ -650,6 +690,7 @@ export class CounterController {
             issues: [],
             intakePrefill: null,
             authPaused: false,
+            syncPaused: false,
         };
         this.detailVersion++;
 

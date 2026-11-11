@@ -102,6 +102,8 @@
 - Persist the last counter session/scope in IndexedDB only for cold offline reopen; clear it on sign-out and on 401/419. The stored CSRF token is not a standalone credential, and the saved identity must only be used on a managed, locked device profile until the lease expires.
 
 - Release discovery may read only the public build descriptor; keep it data-free, conditional, and separate from private API/session responses. Never switch the active cache on discovery alone.
+
+- Stage updates only after explicit user action: save pending drafts, pause new claims, verify every staged asset by byte/digest, and switch the active pointer only after full verification. On failure keep the old pointer and never leave a partially verified release active.
 - Scope shop-owned tables, files, caches, and queued work. Exercise PostgreSQL row-level security with the actual non-owner runtime role in integration tests. Use separate privileges for migrations.
 - Use HTTPS, secure session cookies, CSRF protection, audited staff access changes, and request rate limits. Fortify supplies session sign-in, five-per-minute login throttling, session regeneration, and same-origin intended redirects. Open staff registration is disabled. Disabled users are rejected at sign-in and logged out of existing sessions. Require renewed sign-in before replay if a session expires. Fail closed when shop or branch access has been revoked.
 - Separate internal job references from high-entropy public tracking tokens. Limit the public payload to customer-safe status data. Keep tokens out of analytics and request logs where practical, use a restrictive referrer policy, and support token rotation. Use private, short-lived access for sensitive files when files are introduced.

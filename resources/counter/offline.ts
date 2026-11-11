@@ -1,9 +1,8 @@
 import { registerCounterServiceWorker } from './pwa';
 
-const SHELL_CACHE = 'repair-smart-counter-shell-v1';
 const ASSET_CACHE = 'repair-smart-counter-assets-v1';
 const META_CACHE = 'repair-smart-counter-meta-v1';
-const RELEASE_URL = '/build/counter-release.json';
+const ACTIVE_POINTER_URL = '/counter/active-release.json';
 const SHELL_URL = '/counter';
 const STORAGE_WARNING_BYTES = 5 * 1024 * 1024;
 
@@ -12,10 +11,6 @@ type StatusTone = 'muted' | 'ready' | 'warning' | 'error';
 export interface OfflineReadinessOptions {
     enabled?: boolean;
     forceRegistration?: boolean;
-}
-
-interface ReleaseDescriptor {
-    assets?: Array<{ url?: unknown }>;
 }
 
 interface CacheLike {
@@ -36,35 +31,35 @@ export function shouldWarnAboutStorage(estimate: StorageEstimate | null): boolea
 }
 
 async function cacheReady(cacheStorage: CacheStorageLike): Promise<boolean> {
-    const shell = await cacheStorage.open(SHELL_CACHE);
+    const meta = await cacheStorage.open(META_CACHE);
+    const pointerResponse = await meta.match(ACTIVE_POINTER_URL) as Response | undefined;
+
+    if (! pointerResponse) {
+        return false;
+    }
+
+    let pointer: { shell_cache?: unknown; assets?: unknown };
+
+    try {
+        pointer = await pointerResponse.clone().json() as { shell_cache?: unknown; assets?: unknown };
+    } catch {
+        return false;
+    }
+
+    if (typeof pointer.shell_cache !== 'string' || ! Array.isArray(pointer.assets) || pointer.assets.length === 0) {
+        return false;
+    }
+
+    const shell = await cacheStorage.open(pointer.shell_cache);
 
     if (! await shell.match(SHELL_URL)) {
         return false;
     }
 
-    const meta = await cacheStorage.open(META_CACHE);
-    const descriptorResponse = await meta.match(RELEASE_URL) as Response | undefined;
-
-    if (! descriptorResponse) {
-        return false;
-    }
-
-    let descriptor: ReleaseDescriptor;
-
-    try {
-        descriptor = await descriptorResponse.clone().json() as ReleaseDescriptor;
-    } catch {
-        return false;
-    }
-
-    if (! Array.isArray(descriptor.assets) || descriptor.assets.length === 0) {
-        return false;
-    }
-
     const assets = await cacheStorage.open(ASSET_CACHE);
 
-    for (const asset of descriptor.assets) {
-        if (typeof asset.url !== 'string' || ! await assets.match(asset.url)) {
+    for (const url of pointer.assets) {
+        if (typeof url !== 'string' || ! await assets.match(url)) {
             return false;
         }
     }

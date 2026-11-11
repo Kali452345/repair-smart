@@ -191,6 +191,7 @@ export interface CounterState {
     issues: StoredCommand[];
     intakePrefill: IntakeDraftPayload | null;
     authPaused: boolean;
+    syncPaused: boolean;
 }
 
 export function createInitialState(): CounterState {
@@ -226,5 +227,6 @@ export function createInitialState(): CounterState {
         issues: [],
         intakePrefill: null,
         authPaused: false,
+        syncPaused: false,
     };
 }

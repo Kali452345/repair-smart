@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 interface E2eFixtures {
@@ -19,6 +20,167 @@ const fixtures = JSON.parse(
 ) as E2eFixtures;
 
 const longLabel = 'Under Diagnosis — awaiting technician inspection and customer approval';
+
+interface ReleaseDescriptorLike {
+    release: string;
+    shell_url: string;
+    api_version: string;
+    assets: Array<{ url: string; bytes: number; sha256: string; type: string }>;
+    total_bytes: number;
+}
+
+function successfulUpdateDescriptor(): { descriptor: ReleaseDescriptorLike; newAssetUrl: string } {
+    const current = JSON.parse(readFileSync('public/build/counter-release.json', 'utf8')) as ReleaseDescriptorLike;
+    const publicCss = readdirSync('public/build/assets').find((file) => file.startsWith('public-') && file.endsWith('.css'));
+
+    if (! publicCss) {
+        throw new Error('The E2E build is missing a public CSS asset.');
+    }
+
+    const contents = readFileSync(`public/build/assets/${publicCss}`);
+    const newAssetUrl = `/build/assets/${publicCss}`;
+
+    return {
+        newAssetUrl,
+        descriptor: {
+            ...current,
+            release: `sha256-${'c'.repeat(64)}`,
+            assets: [
+                ...current.assets,
+                {
+                    url: newAssetUrl,
+                    bytes: contents.byteLength,
+                    sha256: createHash('sha256').update(contents).digest('hex'),
+                    type: 'style',
+                },
+            ],
+            total_bytes: current.total_bytes + contents.byteLength,
+        },
+    };
+}
+
+function failedUpdateDescriptor(): ReleaseDescriptorLike {
+    const current = JSON.parse(readFileSync('public/build/counter-release.json', 'utf8')) as ReleaseDescriptorLike;
+
+    return {
+        ...current,
+        release: `sha256-${'d'.repeat(64)}`,
+        assets: [
+            ...current.assets,
+            {
+                url: '/build/assets/missing-update.js',
+                bytes: 10,
+                sha256: 'e'.repeat(64),
+                type: 'script',
+            },
+        ],
+    };
+}
+
+async function readCounterCommands(page: Page): Promise<Array<Record<string, any>>> {
+    return page.evaluate(() => new Promise<Array<Record<string, any>>>((resolve, reject) => {
+        const request = indexedDB.open('repair-smart-counter');
+
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+            const database = request.result;
+            const transaction = database.transaction('commands', 'readonly');
+            const getAll = transaction.objectStore('commands').getAll();
+
+            getAll.onsuccess = () => {
+                resolve(getAll.result as Array<Record<string, any>>);
+                database.close();
+            };
+            getAll.onerror = () => reject(getAll.error);
+        };
+    }));
+}
+
+async function readCounterReceipts(page: Page): Promise<Array<Record<string, any>>> {
+    return page.evaluate(() => new Promise<Array<Record<string, any>>>((resolve, reject) => {
+        const request = indexedDB.open('repair-smart-counter');
+
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+            const database = request.result;
+            const transaction = database.transaction('receipts', 'readonly');
+            const getAll = transaction.objectStore('receipts').getAll();
+
+            getAll.onsuccess = () => {
+                resolve(getAll.result as Array<Record<string, any>>);
+                database.close();
+            };
+            getAll.onerror = () => reject(getAll.error);
+        };
+    }));
+}
+
+async function readCounterDrafts(page: Page): Promise<Array<Record<string, any>>> {
+    return page.evaluate(() => new Promise<Array<Record<string, any>>>((resolve, reject) => {
+        const request = indexedDB.open('repair-smart-counter');
+
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+            const database = request.result;
+            const transaction = database.transaction('drafts', 'readonly');
+            const getAll = transaction.objectStore('drafts').getAll();
+
+            getAll.onsuccess = () => {
+                resolve(getAll.result as Array<Record<string, any>>);
+                database.close();
+            };
+            getAll.onerror = () => reject(getAll.error);
+        };
+    }));
+}
+
+async function setCommandNextAttempt(page: Page, opId: string, nextAttemptAt: string | null): Promise<void> {
+    await page.evaluate(({ opId, nextAttemptAt }) => new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('repair-smart-counter');
+
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+            const database = request.result;
+            const transaction = database.transaction('commands', 'readwrite');
+            const store = transaction.objectStore('commands');
+            const getAll = store.getAll();
+
+            getAll.onsuccess = () => {
+                const command = (getAll.result as Array<Record<string, any>>).find((candidate) => candidate.opId === opId);
+
+                if (command) {
+                    store.put({ ...command, nextAttemptAt });
+                }
+            };
+            transaction.oncomplete = () => {
+                database.close();
+                resolve();
+            };
+            transaction.onerror = () => reject(transaction.error);
+        };
+    }), { opId, nextAttemptAt });
+}
+
+async function fillIntakeForUpdate(page: Page, customerName: string): Promise<void> {
+    await page.fill('[name="customer_name"]', customerName);
+    await page.fill('[name="customer_phone"]', '');
+    await page.fill('[name="device_type"]', 'phone');
+    await page.fill('[name="device_brand"]', 'Example');
+    await page.fill('[name="device_model"]', 'Update Demo');
+    await page.fill('[name="complaint"]', 'No power');
+}
+
+async function triggerReleaseCheck(page: Page): Promise<void> {
+    await page.evaluate(() => {
+        const key = 'repair-smart.counter.release-check';
+        const state = JSON.parse(localStorage.getItem(key) ?? '{}');
+        state.checkedAt = 0;
+        delete state.promptedRelease;
+        delete state.dismissedRelease;
+        localStorage.setItem(key, JSON.stringify(state));
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+}
 
 async function signIn(page: Page, email: string): Promise<void> {
     await page.goto('/login');
@@ -125,25 +287,36 @@ test('counter service worker caches only allowed public counter assets', async (
     const snapshot = await page.evaluate(async () => {
         const names = await caches.keys();
         const entries: Record<string, string[]> = {};
+        const meta = await caches.open('repair-smart-counter-meta-v1');
+        const pointerResponse = await meta.match('/counter/active-release.json');
+        const pointer = pointerResponse ? await pointerResponse.json() : null;
 
         for (const name of names) {
             const cache = await caches.open(name);
             entries[name] = (await cache.keys()).map((request) => new URL(request.url).pathname);
         }
 
-        return { names, entries };
+        return { names, entries, pointer };
     });
 
-    expect(snapshot.names).toContain('repair-smart-counter-shell-v1');
+    expect(snapshot.pointer.release).toMatch(/^sha256-[a-f0-9]{64}$/);
+    expect(snapshot.pointer.shell_cache).toContain('repair-smart-counter-shell-');
+    expect(snapshot.names).toContain(snapshot.pointer.shell_cache);
     expect(snapshot.names).toContain('repair-smart-counter-assets-v1');
     expect(snapshot.names).toContain('repair-smart-counter-meta-v1');
 
     const allPaths = Object.values(snapshot.entries).flat();
     const assets = allPaths.filter((path) => path.startsWith('/build/assets/'));
-    const allowed = new Set([...assets, '/counter', '/build/counter-release.json']);
+    const allowed = new Set([
+        ...assets,
+        '/counter',
+        '/counter/active-release.json',
+        `/counter/staged-release/${snapshot.pointer.release}.json`,
+    ]);
 
     expect(allPaths).toContain('/counter');
-    expect(allPaths).toContain('/build/counter-release.json');
+    expect(allPaths).toContain('/counter/active-release.json');
+    expect(allPaths).toContain(`/counter/staged-release/${snapshot.pointer.release}.json`);
     expect(assets.length).toBeGreaterThanOrEqual(2);
 
     for (const path of allPaths) {
@@ -266,6 +439,121 @@ test('counter prompts once for a newer release without changing the active cache
     await expect(page.locator('[data-counter-update]')).toBeHidden();
 
     await page.unroute('**/counter/release.json');
+});
+
+test('counter stages and activates an update while preserving a pending job and draft', async ({ page }) => {
+    await signIn(page, fixtures.owner);
+    await page.goto('/counter');
+    await waitForCounter(page);
+    await selectAlphaMain(page);
+    await expect(page.locator('[data-offline-status]')).toContainText('Offline ready', { timeout: 20_000 });
+
+    await page.route('**/api/counter/v1/**/commands', (route) => route.abort());
+
+    await page.click('[data-counter-new-intake]');
+    await page.waitForSelector('[data-intake-form]');
+    await fillIntakeForUpdate(page, 'Pending Update Customer');
+    await page.click('[data-intake-submit]');
+    await expect(page.locator('#counter-root')).toContainText('Pending sync', { timeout: 20_000 });
+
+    await page.click('[data-counter-new-intake]');
+    await page.waitForSelector('[data-intake-form]');
+    await fillIntakeForUpdate(page, 'Draft During Update');
+    await expect(page.locator('[data-draft-status]')).toContainText('Draft saved on this device.', { timeout: 20_000 });
+
+    const pending = (await readCounterCommands(page)).find((command) => command.state === 'pending' && command.type === 'intake');
+
+    expect(pending).toBeTruthy();
+
+    await setCommandNextAttempt(page, pending!.opId, new Date(Date.now() + 60 * 60 * 1000).toISOString());
+    await page.unroute('**/api/counter/v1/**/commands');
+
+    const { descriptor, newAssetUrl } = successfulUpdateDescriptor();
+
+    await page.route('**/counter/release.json', (route) => route.fulfill({
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ETag: '"update-test"' },
+        body: JSON.stringify(descriptor),
+    }));
+
+    await triggerReleaseCheck(page);
+    await expect(page.locator('[data-counter-update]')).toBeVisible({ timeout: 20_000 });
+
+    const navigation = page.waitForNavigation({ timeout: 60_000 });
+
+    await page.click('[data-update-accept]');
+    await navigation;
+    await page.waitForSelector('#counter-root[data-state="ready"]', { timeout: 30_000 });
+    await expect(page.locator('[data-counter-scope]')).toContainText('Alpha Main');
+
+    const pointer = await page.evaluate(async () => {
+        const meta = await caches.open('repair-smart-counter-meta-v1');
+        const response = await meta.match('/counter/active-release.json');
+
+        return response ? response.json() : null;
+    });
+
+    expect(pointer.release).toBe(descriptor.release);
+
+    const assets = await page.evaluate(async () => {
+        const cache = await caches.open('repair-smart-counter-assets-v1');
+
+        return (await cache.keys()).map((request) => new URL(request.url).pathname);
+    });
+
+    expect(assets).toContain(newAssetUrl);
+
+    const drafts = await readCounterDrafts(page);
+    expect(drafts.some((draft) => draft.payload?.customerName === 'Draft During Update')).toBe(true);
+
+    const pendingAfterReload = (await readCounterCommands(page)).find((command) => command.opId === pending!.opId);
+    expect(pendingAfterReload?.state).toBe('pending');
+
+    await setCommandNextAttempt(page, pending!.opId, null);
+    await page.click('[data-counter-sync]');
+    await expect(page.locator('#counter-root')).not.toContainText('Pending sync', { timeout: 20_000 });
+
+    const commands = await readCounterCommands(page);
+    const accepted = commands.find((command) => command.opId === pending!.opId);
+    const receipts = (await readCounterReceipts(page)).filter((receipt) => receipt.opId === pending!.opId);
+
+    expect(accepted?.state).toBe('accepted');
+    expect(receipts).toHaveLength(1);
+});
+
+test('counter keeps the old build when an update asset cannot be downloaded', async ({ page }) => {
+    await page.goto('/counter');
+    await page.waitForSelector('#counter-root[data-state="unauthenticated"]');
+    await expect(page.locator('[data-offline-status]')).toContainText('Offline ready', { timeout: 20_000 });
+
+    const before = await page.evaluate(async () => {
+        const meta = await caches.open('repair-smart-counter-meta-v1');
+        const response = await meta.match('/counter/active-release.json');
+
+        return response ? response.json() : null;
+    });
+
+    await page.route('**/counter/release.json', (route) => route.fulfill({
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ETag: '"broken-update"' },
+        body: JSON.stringify(failedUpdateDescriptor()),
+    }));
+
+    await triggerReleaseCheck(page);
+    await expect(page.locator('[data-counter-update]')).toBeVisible({ timeout: 20_000 });
+    await page.click('[data-update-accept]');
+    await expect(page.locator('[data-update-status]')).toContainText('current version is unchanged', { timeout: 30_000 });
+
+    const after = await page.evaluate(async () => {
+        const meta = await caches.open('repair-smart-counter-meta-v1');
+        const response = await meta.match('/counter/active-release.json');
+
+        return response ? response.json() : null;
+    });
+
+    expect(after.release).toBe(before.release);
+    await expect(page.locator('#counter-root')).toHaveAttribute('data-state', 'unauthenticated');
+    await expect(page.locator('[data-offline-status]')).toContainText('Offline ready');
 });
 
 test('counter reopens offline into the remembered branch with a valid lease', async ({ page, context }) => {

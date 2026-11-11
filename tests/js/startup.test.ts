@@ -1403,6 +1403,54 @@ describe('counter startup', () => {
         expect(root.textContent).toContain('RS-000001');
     });
 
+    it('saves the open intake draft and pauses sync before an update', async () => {
+        const factory = vi.fn(noopSyncFactory);
+        const { controller, root, store } = makeController(new FakeApi(), new FakeStore(), factory);
+        await controller.start();
+        openIntake(root);
+        fillIntake(root, {
+            customer_name: 'Update Draft',
+            device_type: 'phone',
+            device_brand: 'Example',
+            device_model: 'Demo 9',
+            complaint: 'Will not charge',
+        });
+
+        await controller.prepareForUpdate();
+
+        expect(store.drafts.get('intake')?.customerName).toBe('Update Draft');
+        expect(controller.getState().syncPaused).toBe(true);
+
+        const calls = factory.mock.calls.length;
+        await controller.syncNow(true);
+
+        expect(factory).toHaveBeenCalledTimes(calls);
+
+        controller.resumeAfterUpdateFailure();
+
+        expect(controller.getState().syncPaused).toBe(false);
+    });
+
+    it('does not pause an update when the open draft cannot be saved', async () => {
+        const store = new FakeStore();
+        store.putDraftImpl = async () => {
+            throw new CounterStorageError('QUOTA_EXCEEDED', 'Device storage is full.');
+        };
+        const { controller, root } = makeController(new FakeApi(), store);
+        await controller.start();
+        openIntake(root);
+        fillIntake(root, {
+            customer_name: 'Cannot Save',
+            device_type: 'phone',
+            device_brand: 'Example',
+            device_model: 'Demo 9',
+            complaint: 'Will not charge',
+        });
+
+        await expect(controller.prepareForUpdate()).rejects.toMatchObject({ code: 'QUOTA_EXCEEDED' });
+        expect(controller.getState().syncPaused).toBe(false);
+    });
+
     it('remembers the last session and selected scope', async () => {
         const { controller, store } = makeController();
         await controller.start();
