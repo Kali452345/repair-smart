@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F11-02 privacy/logging commit
+- HEAD: `c90e179` (`Review privacy logging and redaction sinks`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F11-02 commit/push.
 
@@ -204,7 +204,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F11-02 privacy/logging commit
+- `c90e179` F11-02 privacy and logging review
 - `73500ac` F11-01 authorization matrix and invitation identity binding
 - `6d94163` F10-09 foreground recovery and mobile offline verification
 - `64e7e7c` F10-08 bandwidth harness and report
