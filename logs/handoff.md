@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F11-08 regression gate commit
+- HEAD: `3ef5acc` (`Close the Phase 11 regression gate`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F11-08 commit/push.
 
@@ -201,7 +201,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F11-08 regression gate commit
+- `3ef5acc` F11-08 Phase 11 regression gate
 - `3c838ce` F11-07 deployment compatibility
 - `e2ed746` F11-06 performance benchmark and tuning
 - `e1e20e3` F11-04/F11-05 storage recovery and accessibility
