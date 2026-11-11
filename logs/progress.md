@@ -4098,3 +4098,35 @@ Added polling-only delivery reconciliation, monotonic delivered/failed transitio
 ### Next AI
 
 Start F09-08. Check EXT-006/EXT-007/EXT-008; if an authorized staging environment, approved sender, credentials, and opt-in test handset exist, run the counter intake → guest link → Ready flow and record both messages, sender, delivery timing, and segmentation. If inputs are unavailable, record the exact blockers, keep the Phase 09 gate open for the real delivery, and document the automated outbox evidence. Do not claim a real send without approval.
+
+## 2026-11-11 F09-08 Run a real staging delivery check
+
+### Worked on
+
+Attempted the authorized staging/handset SMS check and recorded the exact external-input blocker.
+
+### Changed
+
+- Checked the resolved Hubtel configuration without printing secrets: local environment, client ID/secret, and sender are not configured.
+- Confirmed EXT-004 (staging host), EXT-006 (credentials), EXT-007 (sender), and EXT-008 (approved handset) remain pending.
+- Did not make a real provider request and did not use any fixture/real phone number for delivery.
+- Added `reports/sms/2026-11-11-067f144-staging-handset-blocked.md`.
+- Added the Phase 09 gate to `docs/verification-and-release.md` with automated items complete and real staging/handset delivery open/blocked.
+- Recorded the F09-08 attempt in `docs/external-inputs.md` and the real-send caveat in `docs/testing.md`.
+
+### Verification
+
+- Automated evidence remains 302 PHP tests / 2239 assertions, 4 Playwright tests, and a passing build from F09-07.
+- No real send, sender, delivery status, or handset timeline can be claimed.
+- The Phase 09 gate is open; automated tests do not replace the real provider check.
+- The fail-closed provider is active locally.
+
+### Remaining
+
+- Resolve EXT-004/EXT-006/EXT-007/EXT-008 and run the runbook in the F09-08 report before launch/F12-08.
+- Phase 10 can start at F10-01 while the real SMS gate remains open.
+- F01-06 GitHub Actions execution remains deferred under ADR-014.
+
+### Next AI
+
+Start F10-01. Add the counter web manifest and install metadata (start URL, scope, standalone, colors, normal/maskable icons) plus install guidance for browsers without a prompt. Verify the manifest is linked from the counter shell, icons are correctly sized, and add-to-home-screen/installation entry opens the counter scope with the expected branding on Android and iOS or record the exact device limitation.

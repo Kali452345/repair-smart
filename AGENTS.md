@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete: the tenant-scoped SMS outbox, transactional intents, suppression/opt-out, templates, provider contract/fake, claim/lease worker, retries/ambiguous recovery, config-bound Hubtel adapter, and monotonic delivery polling are in place. Phase 09 continues at F09-08 real staging/handset delivery verification; external SMS inputs remain pending. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete: the tenant-scoped SMS outbox, transactional intents, suppression/opt-out, templates, provider contract/fake, claim/lease worker, retries/ambiguous recovery, config-bound Hubtel adapter, and monotonic delivery polling are in place. F09-08 real staging/handset delivery is **blocked** by pending EXT-004/EXT-006/EXT-007/EXT-008, so the Phase 09 gate remains open. Phase 10 starts at F10-01. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -375,14 +375,15 @@ Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete: the 
 - Retryable failures back off 1/5/30 minutes up to four attempts; provider Retry-After can lengthen a delay. Ambiguous/abandoned sends never auto-resend. Pre-I/O eligibility rechecks suppress stale consent/shop/branch/status, and owners can explicitly retry or close ambiguous deliveries from the Tracking links page.
 - The Hubtel Business SMS adapter is config-bound (Basic auth, HTTPS, timeouts), maps documented provider statuses/HTTP errors into sanitized accepted/permanent/retryable/ambiguous outcomes, and supports message-status lookup. Incomplete config keeps the fail-closed provider.
 - `sms:reconcile-delivery` polls accepted messages at most once per minute per shop, applies only monotonic accepted → delivered/failed transitions, keeps delivered/failed terminal, and exposes safe owner status. No SMS callback route is registered.
+- F09-08 attempted the real staging/handset check; no Hubtel credentials/sender or approved handset/staging host exist, so no real message was sent. The Phase 09 gate is open and recorded in [docs/verification-and-release.md](docs/verification-and-release.md#phase-09-gate).
 
 ### In Progress
 
-- F09-08: authorized staging/handset delivery verification; external SMS credentials, sender, and test handset are still pending.
+- F10-01: counter web manifest, standalone/start/scope/colors, normal/maskable icons, and install guidance for browsers without a prompt.
 
 ### Not Yet Implemented
 
-- PWA installability, real handset evidence, and production launch gates.
+- Real handset SMS evidence, PWA installability, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

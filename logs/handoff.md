@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete.** The SMS outbox, transactional intents, owner opt-out, templates, provider contract/fake, claim/lease worker, retries/ambiguous reconciliation, Hubtel adapter, and monotonic delivery polling are in place. **Next task: F09-08 Run a real staging delivery check.**
+**Phase 00 through Phase 08 are complete. F09-01 through F09-07 are complete. F09-08 is blocked by pending external SMS inputs, so the Phase 09 gate remains open.** **Next task: F10-01 Define manifest and install metadata.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F09-08 in the [phased plan](../docs/phased-implementation-plan.md#f09-08-run-a-real-staging-delivery-check).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F10-01 in the [phased plan](../docs/phased-implementation-plan.md#f10-01-define-manifest-and-install-metadata).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [SMS outbox and delivery](../docs/technical-design.md#10-sms-outbox-and-delivery), [ADR-069](../docs/decisions.md#adr-069---hubtel-business-sms-adapter-and-classification), and [ADR-070](../docs/decisions.md#adr-070---polling-only-delivery-reconciliation-with-monotonic-state).
-4. Inspect `docs/external-inputs.md` (EXT-006/EXT-007/EXT-008), `docs/verification-and-release.md`, `docs/testing.md`, `config/services.php`, `app/Sms/HubtelSmsProvider.php`, `app/Sms/SmsDeliveryReconciler.php`, `tests/Feature/HubtelSmsProviderTest.php`, `tests/Feature/SmsDeliveryReconciliationTest.php`, and `reports/sms/`.
+3. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol), [ADR-063](../docs/decisions.md#adr-063---foreground-sync-triggers-and-the-phase-08-offline-gate), and the Phase 09 gate in [Verification and release](../docs/verification-and-release.md#phase-09-gate).
+4. Inspect `resources/views/counter/shell.blade.php`, `resources/counter/`, `vite.config.js`, `public/`, `routes/web.php`, `tests/Feature/CounterShellTest.php`, `tests/e2e/counter-flow.spec.ts`, and `docs/verification-and-release.md`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `90745ca` (`Reconcile SMS delivery status monotonically`)
+- HEAD: F09-08 blocked/gate commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F09-07 commit/push.
+- Working tree: expected clean after the F09-08 commit/push.
 
 ## Phase 04 result
 
@@ -79,15 +79,14 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F09-08 requirements
+## F10-01 requirements
 
-- Use an authorized non-production environment and approved credentials/sender.
-- Verify an opted-in test handset; never use fixture numbers for real delivery.
-- Create a repair from the counter, receive/open the intake link, then drive it to Ready for Collection.
-- Record the observed sender, delivery state, timing, and template segmentation for both messages.
-- Prove both expected messages and the branded timeline are confirmed on the authorized handset.
-- If final staging is needed, record the exact blocker and run before F12-08.
-- Record the Phase 09 gate: automated outbox checks plus one real end-to-end provider test before launch.
+- Add the counter web manifest with start URL, scope, standalone display, theme/background colors, and correctly sized normal/maskable icons.
+- Link the manifest from the counter shell without exposing tenant data.
+- Add install guidance that works when the browser supplies no install prompt.
+- Keep the manifest/assets scoped to `/counter/`; do not include admin or private content.
+- Prove Android/iOS installation or add-to-home-screen opens the counter scope with expected branding, or record the exact device limitation.
+- Do not implement the service worker/release cache yet; F10-02/F10-03 own that.
 
 ## Deferred CI gate
 
@@ -114,7 +113,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F09-08 real staging/handset delivery verification; external credentials, sender, and test handset remain pending.
+- F10-01 counter web manifest, install metadata/icons, and no-prompt install guidance.
 
 ## Broken or risky areas
 
@@ -160,47 +159,45 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added polling-only delivery reconciliation with monotonic delivered/failed transitions, a status-poll index, and safe owner status.
+2026-11-11: attempted the F09-08 real staging/handset check; external SMS credentials, sender, staging host, and approved handset are pending, so no real send was made and the Phase 09 gate remains open.
 
 ## Last test
 
-- `composer test`: 302 tests, 2239 assertions passed.
-- `composer lint`: passed.
-- `php artisan test --filter=SmsDeliveryReconciliationTest`: 9 tests, 40 assertions passed.
-- `php artisan schedule:list`: dispatch + reconciliation every minute.
-- `npm run test:e2e` (4) and `npm run build`: passed.
-- F09-07 evidence: `reports/sms/2026-11-11-cf798f5-delivery-reconciliation.md`.
+- Automated SMS suite from F09-07: 302 tests / 2239 assertions; 4 Playwright tests; build passed.
+- F09-08 config check: local environment; Hubtel client ID/secret/sender not configured.
+- No real provider request or handset delivery was made.
+- F09-08 blocked evidence: `reports/sms/2026-11-11-067f144-staging-handset-blocked.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
 
 - **GitHub Actions billing/account availability.** Owner action required before staging/launch evidence.
+- **SMS staging inputs.** EXT-004/EXT-006/EXT-007/EXT-008 are pending; F09-08 real delivery and the Phase 09 gate remain open.
 - Refresh or revoke the exposed GitHub CLI token before further privileged GitHub operations.
 - External policy inputs remain open for SMS consent/retention, hosting, sender approval, incident ownership, and pilot participants.
 
 ## Recommended next action
 
-1. Check EXT-006/EXT-007/EXT-008 and confirm an authorized staging environment/handset.
-2. If available, run the counter → guest link → Ready flow and record both messages, sender, timing, and segmentation.
-3. If unavailable, record exact blockers and keep the real-delivery gate open.
-4. Add the Phase 09 gate with automated outbox evidence and the real-send status.
-5. Do not claim a real send without approval; continue only after the gate state is recorded.
+1. Add a counter web manifest scoped to `/counter/` with standalone display and branding.
+2. Provide correctly sized normal/maskable icons and link the manifest from the shell.
+3. Add install guidance for browsers without an install prompt.
+4. Verify manifest/icons/shell scope in tests; attempt Android/iOS add-to-home-screen or record device limitations.
+5. Run the full PHP/front-end/e2e suite and continue with F10-02.
 
 ## Files most relevant to the next action
 
-- `docs/external-inputs.md` (EXT-006/EXT-007/EXT-008)
-- `docs/verification-and-release.md`, `docs/testing.md`
-- `config/services.php`, `.env.example`
-- `app/Sms/HubtelSmsProvider.php`, `SmsDeliveryReconciler.php`
-- `app/Jobs/ProcessSmsOutboxMessage.php`
-- `tests/Feature/HubtelSmsProviderTest.php`, `SmsDeliveryReconciliationTest.php`
-- `reports/sms/` (adapter, retries, reconciliation)
-- `docs/technical-design.md` section 10
-- `docs/decisions.md` ADR-069, ADR-070
+- `resources/views/counter/shell.blade.php`, `resources/counter/`
+- `vite.config.js`, `public/`, `routes/web.php`
+- `tests/Feature/CounterShellTest.php`, `tests/e2e/counter-flow.spec.ts`
+- `docs/technical-design.md` section 9
+- `docs/decisions.md` ADR-048 through ADR-054, ADR-063
+- `docs/verification-and-release.md` Phase 09 gate
+- `reports/sms/2026-11-11-067f144-staging-handset-blocked.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints
 
+- F09-08 blocked/gate commit
 - `90745ca` F09-07 delivery reconciliation
 - `0634318` F09-06 Hubtel Business SMS adapter
 - `2e496f6` F09-05 SMS retries and ambiguous recovery

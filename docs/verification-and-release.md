@@ -300,7 +300,24 @@ The Phase 00 gate is closed. Phase 01 is complete: F01-07 passed from a clean wo
 
 The Phase 00 gate is closed. Phase 01 is complete: F01-07 passed from a clean worktree, and F01-06 CI is deferred at owner request because of the GitHub Actions billing issue. [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) requires the workflow to run and both jobs to be inspected before staging or launch. Phase 02 through Phase 08 local gates are complete; CI and the staging/browser walkthrough remain launch gates. Staging and launch external inputs remain pending and are tracked.
 
-Phase 07 closed the online counter interface before local persistence. Phase 08 closed the offline data and sync boundary; full offline navigation, service-worker caching, and installability remain Phase 10. Phase 09 starts at F09-01 SMS outbox schema.
+Phase 07 closed the online counter interface before local persistence. Phase 08 closed the offline data and sync boundary; full offline navigation, service-worker caching, and installability remain Phase 10.
+
+## Phase 09 gate
+
+| Gate item | Status | Evidence |
+|---|---|---|
+| SMS outbox schema, encryption, RLS | Complete | F09-01; `SmsOutboxSchemaTest`, ADR-064 |
+| Transactional intents, suppression, opt-out | Complete | F09-02; `SmsIntentTest`, ADR-065 |
+| Templates and typed provider contract | Complete | F09-03; `SmsTemplateProviderTest`, ADR-066 |
+| Scheduled dispatch and claim leases | Complete | F09-04; `SmsDispatchTest`, ADR-067 |
+| Retries, eligibility, ambiguous recovery | Complete | F09-05; `SmsRetryTest`, ADR-068 |
+| Hubtel adapter (mocked transport) | Complete | F09-06; `HubtelSmsProviderTest`, ADR-069 |
+| Delivery polling and monotonic status | Complete | F09-07; `SmsDeliveryReconciliationTest`, ADR-070 |
+| Automated local suite | Complete | 302 PHP tests / 2239 assertions; 4 Playwright tests; build passed |
+| Real staging/handset delivery | **Open - blocked** | F09-08; [blocked evidence](../reports/sms/2026-11-11-067f144-staging-handset-blocked.md); EXT-004/006/007/008 pending |
+| Deferred CI | Open launch gate | [ADR-014](decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate) |
+
+Phase 09 automated implementation is complete locally, but the Phase 09 gate is **not green**: no real Hubtel send or approved handset delivery has been performed. Phase 10 may start, but the real SMS check must pass before launch/F12-08. Do not describe SMS delivery as verified from mocked or local tests alone.
 
 ## Review cadence
 

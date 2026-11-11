@@ -57,6 +57,10 @@ This register tracks the real-world inputs that cannot be created from the repos
 - SMS and email tests use only approved test recipients. Fixture phone numbers are never delivery targets.
 - Do not put provider payloads, customer messages, or raw recipient numbers in logs or screenshots.
 
+## F09-08 staging attempt
+
+- 2026-11-11: local environment had no Hubtel credentials/sender, approved test handset, or staging host; no real request was made. The Phase 09 real-delivery gate remains open. See [blocked evidence](../reports/sms/2026-11-11-067f144-staging-handset-blocked.md).
+
 ## Review points
 
 - F00-06 freezes verification, release ownership, and reporting artifacts.
