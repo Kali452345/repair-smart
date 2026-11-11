@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F17-04 counter picker commit
+- HEAD: `8370421` (`Add optional counter catalog picker`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: clean after the F17-04 commit/push.
 
@@ -279,7 +279,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F17-04 counter catalog picker commit
+- `8370421` F17-04 counter catalog picker
 - `bb6165c` F17-03 catalog import and staff API
 - `83f8267` F17-02 catalog media and platform curation
 - `786c5b6` F17-01 optional device catalog foundation
