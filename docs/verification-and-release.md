@@ -363,6 +363,22 @@ The Phase 11 gate is **complete locally**. No launch-blocking defect is known in
 
 Phase 12 may begin with deployment-target selection, but no staging/production deployment may proceed until the required external inputs and gates are resolved.
 
+## Phase 12 gate (in progress)
+
+| Gate item | Status | Evidence |
+|---|---|---|
+| Deployment target selected and recorded | Blocked - owner input | F12-01; managed Laravel/PaaS chosen, paid provisioning not approved; [deployment target](deployment-target.md), ADR-088 |
+| Staging configured with synthetic tenants/roles/logging | Open | F12-02; EXT-002/EXT-004 and vendor selection pending |
+| Repeatable deployment automation | Open | F12-03; provider-agnostic scripts in progress |
+| Worker/scheduler/monitoring verified | Open | F12-04 |
+| Backup and restore rehearsed | Open | F12-05; EXT-012/EXT-013 pending |
+| Recovery/incident rehearsal | Open | F12-06 |
+| Operational inputs approved | Open | F12-07; EXT-001, EXT-005-EXT-017 pending |
+| Staging sign-off | Open | F12-08; F09-08 real SMS remains blocked |
+
+Phase 12 has started with the deployment-target record. F12-01 cannot close until the owner approves a vendor/plan/cost and confirms custom PostgreSQL role support; no staging or production deployment is authorized yet.
+
+
 ## Review cadence
 
 - Review this ownership record at every phase gate.

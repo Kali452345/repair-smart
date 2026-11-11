@@ -4111,3 +4111,51 @@ The local gate is honest and reproducible, while the remaining work is clearly e
 - Physical devices and staging HTTP/proxy/load checks are available.
 - F12 staging/production rehearsal produces evidence.
 - The owner approves launch.
+
+
+## ADR-088 - Managed PaaS preference with a custom PostgreSQL role gate
+
+### Decision
+
+The owner selected a **managed Laravel/PaaS** deployment target on 2026-11-11 and did **not** approve paid provisioning yet.
+
+Planning rules:
+
+- Prefer a managed PHP runtime with managed PostgreSQL, persistent queue workers, a once-per-minute scheduler, private object storage, TLS/custom domains, and backups/PITR.
+- No paid resource, domain purchase, or staging/production account may be created without owner approval of a specific vendor, plan, and monthly cost.
+- Record requirements, candidates, cost range, retention/RPO/restore expectations, and owners in `docs/deployment-target.md`.
+- Keep deployment automation provider-agnostic until a host is selected.
+
+Hard capability gate:
+
+- The target must support a separate migrator role (DDL/ownership) and runtime role (DML only), `GRANT`/`REVOKE`, `ENABLE/FORCE ROW LEVEL SECURITY`, and policy creation.
+- A managed database that only exposes fixed read-only/read-write users is **not approved** unless it can prove that forced RLS constrains the runtime user and that the migrator/runtime split is reproducible. Do not weaken the RLS model to fit a provider.
+- Confirmed provider documentation (retrieved 2026-11-11) shows Laravel Cloud managed RDS users are read-only or read-write with database scope; that is treated as an unproven capability gap, not an accepted design.
+- If no managed PaaS can satisfy the role model, the fallback is a managed VPS/Forge-style host where PostgreSQL roles are controlled by the project, recorded as a scope change.
+
+F12-01 remains **blocked** until the owner supplies the vendor/plan, cost ceiling, role-capability confirmation, domain/DNS/TLS ownership, and backup/incident owners. Provider-agnostic F12-03 work may continue.
+
+### Context
+
+F12-01 must choose hosting with supported PHP, PostgreSQL roles, TLS, workers, scheduler, object storage, and backups, and document cost, retention, restore, and owners. The application's tenant boundary depends on forced PostgreSQL RLS with a non-owner runtime role; many managed database products only offer fixed read-only/read-write users. Selecting a convenient PaaS without checking that capability would silently turn RLS into a no-op. The owner wants a managed target but has not approved spending, so provisioning and vendor commitment must wait.
+
+### Alternatives considered
+
+- Pick a vendor and provision a small plan immediately. Violates the owner's no-paid-provisioning decision and commits budget before capability checks.
+- Default to a self-managed VPS. More PostgreSQL control, but higher operational burden and not the owner's preference.
+- Weaken RLS or run as the table owner. Rejected; it removes the database-level tenant boundary.
+- Use a fixed read-write managed user and rely on application scoping. Rejected; the design intentionally keeps a database backstop.
+- Wait for every external input before any Phase 12 work. Stalls useful provider-agnostic automation.
+- Quote exact prices without a current provider check. Misleading; prices/plans change.
+
+### Why this was selected
+
+The managed-PaaS category matches the owner's preference and the pilot's operational capacity, while the explicit role gate prevents a convenient but insecure choice. Recording a cost range (not a quote) and the exact blocking inputs lets the owner decide without a hidden commitment. Continuing provider-agnostic deployment automation keeps progress without provisioning.
+
+### Revisit when
+
+- The owner approves a vendor, plan, cost ceiling, and provisioning.
+- A candidate proves custom roles/forced RLS on a trial or staging database.
+- The role model cannot be met and a VPS/Forge-style host is approved instead.
+- Provider pricing, regions, or backup/PITR capabilities change.
+- F12-02 staging is ready to provision.

@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. Phase 11 is complete locally; launch is not approved.** **Next task: F12-01 Select and record the deployment target (owner hosting/cost input pending).**
+**Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. Phase 11 is complete locally; launch is not approved. F12-01 is blocked on owner vendor/cost approval and PostgreSQL role-capability proof.** **Next task: F12-03 Automate repeatable deployment (provider-agnostic; do not provision).**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F12-01 in the [phased plan](../docs/phased-implementation-plan.md#f12-01-select-and-record-the-deployment-target).
-2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Production and recovery gates](../docs/technical-design.md#11-production-and-recovery-gates), [Launch boundaries](../docs/launch-boundaries.md), [External inputs](../docs/external-inputs.md), and the Phase 11 gate in [Verification and release](../docs/verification-and-release.md#phase-11-gate).
-4. Inspect `docs/local-development.md`, `docs/verification-and-release.md`, `docs/security.md`, `.env.example`, `composer.json`, `package.json`, `scripts/`, `database/setup/`, and the regression report at `reports/release/2026-11-11-a9b06f2-regression-gate.md`.
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F12-03 in the [phased plan](../docs/phased-implementation-plan.md#f12-03-automate-repeatable-deployment).
+2. Read [PWA cache and release protocol](../docs/technical-design.md#9-pwa-cache-and-release-protocol) and [Production and recovery gates](../docs/technical-design.md#11-production-and-recovery-gates).
+3. Read [Deployment target](../docs/deployment-target.md), [ADR-088](../docs/decisions.md#adr-088---managed-paas-preference-with-a-custom-postgresql-role-gate), [External inputs](../docs/external-inputs.md), and the Phase 12 gate in [Verification and release](../docs/verification-and-release.md#phase-12-gate-in-progress).
+4. Inspect `scripts/`, `database/setup/`, `.env.example`, `composer.json`, `package.json`, `resources/counter/`, `scripts/generate-counter-release.mjs`, `docs/deployment-target.md`, and the regression report at `reports/release/2026-11-11-a9b06f2-regression-gate.md`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `3ef5acc` (`Close the Phase 11 regression gate`)
+- HEAD: F12-01 deployment-target record commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F11-08 commit/push.
+- Working tree: expected clean after the F12-01 commit/push.
 
 ## Phase 04 result
 
@@ -79,14 +79,24 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F12-01 requirements
+## F12-01 status (blocked)
 
-- Choose hosting with supported PHP, PostgreSQL roles, TLS, persistent workers, scheduler, object storage, and backups.
-- Document expected operating cost, retention, restore method, and owners.
-- Require owner approval before paid provisioning.
-- Prove the setup supports the required database permissions, persistent workers, and restoration.
-- Record unavailable capabilities before deploying.
-- If the owner has not selected a target, mark the task blocked with the exact inputs needed (EXT-003/EXT-004 and cost approval).
+- Owner selected a managed Laravel/PaaS target on 2026-11-11.
+- Paid provisioning is **not approved**; no provider account, domain, or paid resource was created.
+- The target must support a separate migrator role and a non-owner runtime role with forced RLS. A managed database with only fixed read-only/read-write users is not approved without proof.
+- Pending: vendor/plan/monthly cost approval, role-capability confirmation, EXT-001/EXT-002 domains, EXT-003/EXT-004 hosting, EXT-012/EXT-013 backups/restore ownership, EXT-014 incident owner.
+- Full requirements/candidates/checklist: [docs/deployment-target.md](../docs/deployment-target.md).
+- ADR-088 records the preference and the gate.
+
+## F12-03 requirements
+
+- Build from lockfiles in a clean checkout.
+- Run verified migrations separately with the migrator role.
+- Upload immutable assets first; publish the counter release descriptor last.
+- Restart queue workers and confirm scheduler/readiness.
+- Document rollback and migration compatibility.
+- Prove a redeploy of the same commit succeeds and old pending commands remain safe.
+- Do not provision a host; make the automation provider-agnostic.
 
 ## Deferred CI gate
 
@@ -113,7 +123,12 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F12-01 deployment-target requirements/candidates, owner approval, and capability/restore record.
+- F12-03 provider-agnostic deployment automation.
+
+## Blocked
+
+- F12-01 deployment target: owner vendor/plan/monthly cost approval and custom PostgreSQL role-capability proof. See [docs/deployment-target.md](../docs/deployment-target.md) and ADR-088.
+- F09-08 real staging/handset SMS: EXT-004/EXT-006/EXT-007/EXT-008.
 
 ## Broken or risky areas
 
@@ -159,11 +174,11 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: ran the full regression, recorded the Phase 11 gate and launch inventory, and closed Phase 11 locally with launch gates open.
+2026-11-11: recorded the managed Laravel/PaaS deployment target, custom PostgreSQL role gate, cost/retention/restore expectations, and F12-01 blocker.
 
 ## Last test
 
-- `composer test`: 328 tests, 3040 assertions passed.
+- `composer test`: 328 tests, 3040 assertions passed (last full run, F11-08).
 - `composer lint`: passed.
 - `npm run typecheck`: passed.
 - `npm run test:unit`: 112 tests passed.
@@ -172,6 +187,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - `npm run test:e2e -- --config=playwright.webkit.config.ts`: 1 passed.
 - `npm run build`: passed.
 - F11-08 evidence: `reports/release/2026-11-11-a9b06f2-regression-gate.md`.
+- F12-01 is documentation only; no new automated test run was needed for the target record.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -184,23 +200,26 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Document hosting requirements and candidate options with costs/owners.
-2. Confirm supported PHP/PostgreSQL roles, TLS, workers, scheduler, object storage, and backups.
-3. Obtain owner approval before paid provisioning; do not deploy.
-4. Record unavailable capabilities and the restore method.
-5. If inputs are missing, mark F12-01 blocked with the exact owner decisions.
+1. Build a provider-agnostic deploy script from lockfiles.
+2. Run migrations separately with the migrator role and verify the runtime role.
+3. Publish immutable assets before the release descriptor; restart workers.
+4. Prove a clean redeploy and old pending-command compatibility.
+5. Document rollback/migration limits; do not provision a host.
 
 ## Files most relevant to the next action
 
-- `docs/technical-design.md` section 11, `docs/launch-boundaries.md`, `docs/external-inputs.md`
-- `docs/local-development.md`, `docs/security.md`, `docs/verification-and-release.md`
-- `.env.example`, `composer.json`, `package.json`, `scripts/`, `database/setup/`
-- `docs/decisions.md` ADR-014, ADR-087
+- `docs/deployment-target.md`, `docs/external-inputs.md`, `docs/verification-and-release.md`
+- `docs/technical-design.md` sections 9/11
+- `docs/decisions.md` ADR-014, ADR-072, ADR-076, ADR-088
+- `scripts/`, `scripts/generate-counter-release.mjs`, `database/setup/`
+- `composer.json`, `package.json`, `.env.example`
+- `resources/counter/sw.js`, `resources/counter/release.ts`
 - `reports/release/2026-11-11-a9b06f2-regression-gate.md`
 - `logs/errors.md`, `logs/progress.md`, `logs/handoff.md`
 
 ## Checkpoints
 
+- F12-01 deployment-target record commit
 - `3ef5acc` F11-08 Phase 11 regression gate
 - `3c838ce` F11-07 deployment compatibility
 - `e2ed746` F11-06 performance benchmark and tuning

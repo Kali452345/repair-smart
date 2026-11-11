@@ -4991,3 +4991,38 @@ Ran the full regression suite, inventoried launch acceptance evidence, and close
 ### Next AI
 
 Start F12-01. Document the hosting requirements and candidate options (PHP, PostgreSQL roles, TLS, workers, scheduler, object storage, backups, restore, retention, cost, owners). Do not provision paid resources without owner approval. Record unavailable capabilities and the recommendation; if the owner has not selected a target, mark F12-01 blocked with the exact inputs needed.
+
+## 2026-11-11 F12-01 Select and record the deployment target (blocked)
+
+### Worked on
+
+Recorded the owner's managed Laravel/PaaS preference, the hard PostgreSQL role/RLS capability gate, candidate categories, cost/retention/restore expectations, and the exact owner inputs still needed.
+
+### Changed
+
+- Added `docs/deployment-target.md`:
+  - Owner decision: managed Laravel/PaaS, paid provisioning not approved.
+  - Hard requirements: PHP 8.4, PostgreSQL 17/18, custom migrator/runtime roles with forced RLS, workers, scheduler, TLS, private object storage, backups/PITR, secrets, Hubtel egress, deploy hooks, log control, compression/immutable assets.
+  - Capability gate for fixed read-only/read-write managed database users, including the current Laravel Cloud limitation.
+  - Candidate categories, cost planning range (not a quote), retention/RPO/restore defaults, owners, and a verification checklist.
+  - F12-01 marked blocked rather than claiming a selected host.
+- Recorded ADR-088: managed-PaaS preference, no paid provisioning, custom-role gate, fallback to a role-capable VPS if no PaaS qualifies.
+- Updated EXT-001/EXT-003/EXT-004/EXT-012/EXT-013 in `docs/external-inputs.md` with the owner preference and exact blockers.
+- Added the Phase 12 gate to `docs/verification-and-release.md` and linked the target record from the technical design.
+- No paid resource, domain, or provider account was created.
+
+### Verification
+
+- The document distinguishes confirmed provider behavior (Laravel Cloud fixed read-only/read-write database users) from inference about RLS/owner bypass.
+- The hard gate requires proof on a candidate database; the design is not weakened to fit a provider.
+- All pending inputs are named; F12-01 remains blocked with an honest status.
+
+### Remaining
+
+- Owner must approve vendor/plan/monthly cost and confirm custom PostgreSQL role support.
+- EXT-001/EXT-002 domains and EXT-003/EXT-004 hosting remain pending/blocked.
+- Provider-agnostic F12-03 deployment automation can continue without provisioning.
+
+### Next AI
+
+Continue F12-03. Implement provider-agnostic deployment automation: build from lockfiles, run verified migrations separately, upload immutable assets before publishing the release descriptor, restart queue workers, and document rollback/migration compatibility. Verify by redeploying the same commit from a clean build and proving old pending work remains safe. Do not provision a host.
