@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F17-02 catalog media/curation commit
+- HEAD: `83f8267` (`Add catalog media pipeline and panel curation`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: clean after the F17-02 commit/push.
 
@@ -257,7 +257,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
-- F17-02 catalog media/platform curation commit
+- `83f8267` F17-02 catalog media and platform curation
 - `786c5b6` F17-01 optional device catalog foundation
 - `e00ff54` F12-03 deployment automation, current-release guard, and rollback verification
 - `c7acbc5` F12-01 deployment target record (blocked)
