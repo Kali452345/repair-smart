@@ -17,7 +17,7 @@ F01-06 GitHub Actions execution remains deferred at owner request because of the
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: F08-07 conflict resolution commit
+- HEAD: `6209aa3` (`Resolve counter conflicts and rejected intakes`)
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
 - Working tree: expected clean after the F08-07 commit/push.
 
@@ -196,6 +196,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Checkpoints
 
+- `6209aa3` F08-07 conflict and rejection resolution
 - `f8fc815` F08-06 receipt/delta reconciliation
 - `c65ddd4` F08-05 single-writer sync runner
 - `749f761` F08-04 durable dependent status queue
