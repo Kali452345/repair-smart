@@ -184,6 +184,8 @@ F08-02 saves the full bootstrap snapshot and capped summaries atomically with th
 
 F08-03 adds offline intake. The client generates repair/operation UUIDs, writes an immutable pending intake command plus an optimistic `LOCAL-...` summary and deletes the draft in one IndexedDB transaction, and safely falls back to that path on retryable network/5xx failures. Pending rows are visible with a sync label, expose no detail/tracking link, survive a storage reload, and remain ahead of server rows after a later bootstrap. Status changes stay read-only offline until F08-04.
 
+F08-04 stores status commands before sending and links each to the latest pending command for the same repair. `expectedVersion` is the accepted detail version plus pending status commands; statuses after a pending intake wait for it, a second status waits for the first, and unrelated repairs remain ready. Online commands receive receipts and become `accepted`; offline/blocked commands stay `pending` with optimistic summaries; conflicts/rejections block further commands for that repair until F08-07.
+
 ### Intake fields and data decisions
 
 - The form requires a customer name for new customers, device type, brand, model, and complaint. Use bounds of 40 characters for brand and model, 500 for complaint, and 250 for the optional condition note. Use `phone` nullable and `lock_state` optional with `unknown`, `locked` and `unlocked`. Normalize Ghana numbers with a validated phone library and store E.164. Require a valid phone when SMS is enabled. Record consent as a repair preference with staff actor and timestamp.

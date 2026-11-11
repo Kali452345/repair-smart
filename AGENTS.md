@@ -306,7 +306,7 @@ At the end of meaningful work:
 
 ### Current Phase
 
-Phase 00 through Phase 07 are complete. F08-01 through F08-03 are complete: versioned IndexedDB storage, atomic bootstrap/lease persistence, read-only offline fallback, and atomic offline intake commands with pending local jobs. Phase 08 continues at F08-04 durable status-update queues and predecessor ordering. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
+Phase 00 through Phase 07 are complete. F08-01 through F08-04 are complete: versioned IndexedDB storage, atomic bootstrap/lease persistence, read-only offline fallback, atomic offline intake, and durable dependent status commands. Phase 08 continues at F08-05 single-writer sync runner. F01-06 GitHub Actions execution remains deferred because of the account billing issue (ADR-014). See [logs/handoff.md](logs/handoff.md) and [logs/errors.md](logs/errors.md) for the exact state.
 
 ### Working Features
 
@@ -362,14 +362,15 @@ Phase 00 through Phase 07 are complete. F08-01 through F08-03 are complete: vers
 - IndexedDB schema version 1 stores metadata, scopes, summaries, drafts, commands, receipts, and cursors; one user/shop/branch namespace is active at a time, intake drafts autosave, and storage/quota failures keep the form and online counter usable.
 - The full bootstrap snapshot, 100-summary cap, cursor, clock floor, and 24-hour lease persist atomically; a valid lease opens a read-only offline queue, while expiry/rollback fails closed and retains queued records.
 - Offline intake stores an immutable command and optimistic `LOCAL-...` summary in one transaction, survives reload, keeps pending rows across later bootstraps, and safely falls back only for retryable network/5xx failures.
+- Status commands persist with base/predicted versions and predecessor links; online commands store receipts and acceptance, offline/blocked commands stay pending, and conflicts/rejections block only the affected repair.
 
 ### In Progress
 
-- F08-04: durable status-update commands, expected-version prediction, intake-predecessor chaining, and dependent-command blocking.
+- F08-05: single-writer sync runner with browser lock/IndexedDB lease, claim fencing, deterministic retry/backoff, and startup/online/focus/manual triggers.
 
 ### Not Yet Implemented
 
-- Sync runner, SMS delivery, and production launch gates.
+- Receipt/delta reconciliation, conflict resolution, SMS delivery, and production launch gates.
 - F01-06 GitHub Actions execution and job inspection remain a launch gate deferred under ADR-014.
 
 ### Known Risks

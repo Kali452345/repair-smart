@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CounterController } from '../../resources/counter/app';
 import { CounterApiError, type CounterApiPort } from '../../resources/counter/api';
-import { CounterStorageError, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type PendingIntakeSummary, type StoredCommand, type StoredCursor, type StoredRepairSummary } from '../../resources/counter/storage';
+import { CounterStorageError, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type PendingIntakeSummary, type StoredCommand, type StoredCursor, type StoredReceipt, type StoredRepairSummary } from '../../resources/counter/storage';
 import type { CommandReceipt, CounterBootstrap, CounterCommandPayload, CounterRepairDetail, CounterSession, IntakeCommandPayload, RepairDetail, RepairStatusChoice, RepairSummary, TrackingLinkResponse } from '../../resources/counter/types';
 
 const statuses: RepairStatusChoice[] = [
@@ -195,6 +195,45 @@ class FakeStore implements CounterStorePort {
 
     public async listSummaries(): Promise<StoredRepairSummary[]> {
         return this.localSummaries;
+    }
+
+    public async listCommands(): Promise<StoredCommand[]> {
+        return this.offlineCommands;
+    }
+
+    public async putCommand(command: Omit<StoredCommand, 'key' | 'scopeKey' | 'createdAt'>): Promise<void> {
+        this.offlineCommands.push({
+            ...command,
+            key: `fake|${command.opId}`,
+            scopeKey: 'fake-scope',
+            createdAt: new Date().toISOString(),
+        });
+    }
+
+    public async putReceipt(receipt: Omit<StoredReceipt, 'key' | 'scopeKey' | 'storedAt'>): Promise<void> {
+        this.receipts.push(receipt);
+    }
+
+    public receipts: Array<Omit<StoredReceipt, 'key' | 'scopeKey' | 'storedAt'>> = [];
+
+    public async getCommand(opId: string): Promise<StoredCommand | null> {
+        return this.offlineCommands.find((command) => command.opId === opId) ?? null;
+    }
+
+    public async updateCommandState(opId: string, state: StoredCommand['state']): Promise<void> {
+        const command = this.offlineCommands.find((candidate) => candidate.opId === opId);
+
+        if (command) {
+            command.state = state;
+        }
+    }
+
+    public async putSummary(summary: Omit<StoredRepairSummary, 'key' | 'scopeKey'>): Promise<void> {
+        this.localSummaries = [{
+            key: `fake|${summary.repairId}`,
+            scopeKey: 'fake-scope',
+            ...summary,
+        }, ...this.localSummaries.filter((item) => item.repairId !== summary.repairId)];
     }
 
     public async saveOfflineIntake(
@@ -528,7 +567,7 @@ describe('counter startup', () => {
 
     it('submits a new customer and phone-less SMS-off intake', async () => {
         const api = new FakeApi();
-        const { controller, root } = makeController(api);
+        const { controller, root, store } = makeController(api);
         await controller.start();
         openIntake(root);
 
@@ -554,6 +593,15 @@ describe('counter startup', () => {
         expect(root.textContent).toContain('Repair RS-000099 saved.');
         expect(root.textContent).toContain('Customer tracking link');
         expect(root.querySelector('[data-detail-get-link]')).not.toBeNull();
+        expect(store.offlineCommands).toHaveLength(1);
+        expect(store.offlineCommands[0]).toMatchObject({
+            type: 'intake',
+            state: 'accepted',
+            repairId: payload.repair_id,
+            baseVersion: 0,
+            expectedVersion: null,
+        });
+        expect(store.receipts).toHaveLength(1);
     });
 
     it('focuses the first invalid field and does not submit when required fields are missing', async () => {
@@ -712,7 +760,7 @@ describe('counter startup', () => {
 
     it('posts a versioned status command and shows the accepted transition', async () => {
         const api = new FakeApi();
-        const { controller, root } = makeController(api);
+        const { controller, root, store } = makeController(api);
         await controller.start();
         await controller.openDetail('repair-1');
 
@@ -729,6 +777,86 @@ describe('counter startup', () => {
         await vi.waitFor(() => expect(root.textContent).toContain('Repair RS-000099 is now Under Diagnosis.'));
         expect(controller.getState().screen).toBe('detail');
         expect(controller.getState().detailSubmitting).toBe(false);
+        expect(store.offlineCommands).toHaveLength(1);
+        expect(store.offlineCommands[0]).toMatchObject({
+            type: 'set_status',
+            state: 'accepted',
+            baseVersion: 1,
+            expectedVersion: 1,
+            dependsOn: null,
+        });
+        expect(store.receipts).toHaveLength(1);
+        expect(store.receipts[0].reference).toBe('RS-000099');
+    });
+
+    it('queues a status on this device when the command cannot reach the server', async () => {
+        const api = new FakeApi();
+        api.commandImpl = async () => {
+            throw new CounterApiError(0, 'NETWORK_ERROR', 'Connection lost.');
+        };
+        const { controller, root, store } = makeController(api);
+        await controller.start();
+        await controller.openDetail('repair-1');
+
+        root.querySelector<HTMLButtonElement>('[data-counter-transition="diagnosing"]')?.click();
+
+        await vi.waitFor(() => expect(controller.getState().offline).toBe(true));
+
+        expect(controller.getState().detailSubmitting).toBe(false);
+        expect(root.textContent).toContain('status queued on this device');
+        expect(store.offlineCommands).toHaveLength(1);
+        expect(store.offlineCommands[0]).toMatchObject({
+            type: 'set_status',
+            state: 'pending',
+            baseVersion: 1,
+            expectedVersion: 1,
+        });
+        expect(store.localSummaries[0]).toMatchObject({
+            repairId: 'repair-1',
+            status: 'diagnosing',
+            version: 2,
+            pending: true,
+        });
+    });
+
+    it('chains a new status behind an existing pending command instead of sending it', async () => {
+        const api = new FakeApi();
+        const { controller, root, store } = makeController(api);
+        await controller.start();
+
+        store.offlineCommands.push({
+            key: 'fake|op-blocking',
+            scopeKey: 'fake-scope',
+            opId: 'op-blocking',
+            repairId: 'repair-1',
+            type: 'set_status',
+            payload: {
+                op_id: 'op-blocking',
+                type: 'set_status',
+                repair_id: 'repair-1',
+                expected_version: 1,
+                data: { status: 'in_progress' },
+            },
+            state: 'pending',
+            baseVersion: 1,
+            dependsOn: null,
+            expectedVersion: 1,
+            createdAt: '2026-11-11T00:00:00.000Z',
+        });
+        await controller.openDetail('repair-1');
+
+        root.querySelector<HTMLButtonElement>('[data-counter-transition="diagnosing"]')?.click();
+
+        await vi.waitFor(() => expect(root.textContent).toContain('queued on this device'));
+
+        expect(api.commandCalls).toHaveLength(0);
+        expect(store.offlineCommands).toHaveLength(2);
+        expect(store.offlineCommands[1]).toMatchObject({
+            type: 'set_status',
+            state: 'pending',
+            dependsOn: 'op-blocking',
+            expectedVersion: 2,
+        });
     });
 
     it('shows a version conflict with both the operator intent and current server values', async () => {
@@ -739,13 +867,14 @@ describe('counter startup', () => {
                 current_status: 'diagnosing',
             });
         };
-        const { controller, root } = makeController(api);
+        const { controller, root, store } = makeController(api);
         await controller.start();
         await controller.openDetail('repair-1');
 
         root.querySelector<HTMLButtonElement>('[data-counter-transition="in_progress"]')?.click();
 
         await vi.waitFor(() => expect(root.querySelector('[data-detail-conflict]')).not.toBeNull());
+        expect(store.offlineCommands[0].state).toBe('conflict');
 
         const conflict = root.querySelector<HTMLElement>('[data-detail-conflict]');
 
@@ -763,7 +892,7 @@ describe('counter startup', () => {
         api.commandImpl = async () => {
             throw new CounterApiError(403, 'FORBIDDEN', 'No access.');
         };
-        const { controller, root } = makeController(api);
+        const { controller, root, store } = makeController(api);
         await controller.start();
         await controller.openDetail('repair-1');
 
@@ -772,6 +901,7 @@ describe('counter startup', () => {
         await vi.waitFor(() => expect(root.querySelector('[data-detail-error]')).not.toBeNull());
 
         expect(root.querySelector('[data-detail-error]')?.textContent).toContain('access changed');
+        expect(store.offlineCommands[0].state).toBe('rejected');
         expect(root.textContent).toContain('RS-000001');
         expect(controller.getState().screen).toBe('detail');
     });
@@ -793,7 +923,11 @@ describe('counter startup', () => {
         await controller.openDetail('repair-1');
 
         root.querySelector<HTMLButtonElement>('[data-counter-transition="diagnosing"]')?.click();
+
+        await vi.waitFor(() => expect(api.commandCalls).toHaveLength(1));
+
         root.querySelector<HTMLButtonElement>('[data-counter-transition="diagnosing"]')?.click();
+        await new Promise((resolve) => setTimeout(resolve, 50));
 
         expect(api.commandCalls).toHaveLength(1);
 

@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 07 are complete. F08-01 through F08-03 are complete.** The counter has versioned IndexedDB storage, atomic bootstrap/lease persistence, read-only offline fallback, and atomic offline intake with pending local jobs. **Next task: F08-04 Queue status updates with dependencies.**
+**Phase 00 through Phase 07 are complete. F08-01 through F08-04 are complete.** The counter has versioned IndexedDB storage, atomic bootstrap/lease persistence, offline intake, and durable dependent status commands. **Next task: F08-05 Implement the single-writer sync runner.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F08-04 in the [phased plan](../docs/phased-implementation-plan.md#f08-04-queue-status-updates-with-dependencies).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F08-05 in the [phased plan](../docs/phased-implementation-plan.md#f08-05-implement-a-single-writer-sync-runner).
 2. Read [Counter API contract](../docs/technical-design.md#7-counter-api-contract) and [Counter UI and offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence).
-3. Read [Offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-056](../docs/decisions.md#adr-056---bootstrap-persistence-24-hour-lease-and-read-only-offline-fallback), and [ADR-057](../docs/decisions.md#adr-057---offline-intake-with-an-atomic-pending-command-and-optimistic-summary).
-4. Inspect `resources/counter/storage.ts`, `resources/counter/app.ts`, `resources/counter/views/detail.ts`, `resources/counter/types.ts`, `tests/js/storage.test.ts`, `tests/js/startup.test.ts`, `tests/Feature/CounterStatusCommandTest.php`, and `app/Repairs/ChangeRepairStatus.php`.
+3. Read [Offline persistence](../docs/technical-design.md#8-counter-ui-and-offline-persistence), [ADR-057](../docs/decisions.md#adr-057---offline-intake-with-an-atomic-pending-command-and-optimistic-summary), and [ADR-058](../docs/decisions.md#adr-058---durable-status-commands-with-predecessor-and-version-planning).
+4. Inspect `resources/counter/storage.ts`, `resources/counter/commands.ts`, `resources/counter/app.ts`, `tests/js/commands.test.ts`, `tests/js/storage.test.ts`, `tests/js/startup.test.ts`, and `tests/e2e/counter-flow.spec.ts`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `c8ca713` (`Add atomic offline counter intake`)
+- HEAD: F08-04 status queue commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: expected clean after the F08-03 commit/push.
+- Working tree: expected clean after the F08-04 commit/push.
 
 ## Phase 04 result
 
@@ -79,14 +79,15 @@ Behavior proven:
 - One branch-locked connection blocks a second (`55P03`) and the second reads the committed counter afterward.
 - Phase 04 gate is complete locally; CI remains deferred under ADR-014.
 
-## F08-04 requirements
+## F08-05 requirements
 
-- Use the same durable command path for online and offline status updates once local storage is ready.
-- Predict `expected_version` from the accepted base and predecessor commands.
-- Chain a new repair's status command to its intake command.
-- Prove the runner cannot send a status ahead of its intake.
-- Prove a blocked predecessor blocks only its dependent commands while an unrelated repair can progress.
-- Keep the single-writer sync runner for F08-05.
+- Add a single-writer sync runner.
+- Use an exclusive browser lock where supported, with an expiring IndexedDB lease fallback.
+- Persist send state, claim fencing, deterministic retry times, and backoff.
+- Trigger on startup, online/focus, and manual retry.
+- Prove two tabs and a stale lease cannot corrupt the queue.
+- Prove network flapping/lost responses replay the same operation ID.
+- Prove independent jobs continue when one repair is blocked.
 
 ## Deferred CI gate
 
@@ -113,7 +114,7 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## In progress
 
-- F08-04 durable status commands, expected-version prediction, intake predecessor chaining, and dependent-command gating.
+- F08-05 single-writer sync runner, browser-lock/IDB lease fallback, claim fencing, deterministic retry/backoff, and trigger wiring.
 
 ## Broken or risky areas
 
@@ -159,14 +160,14 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added atomic offline intake commands, optimistic pending rows, local references, retryable-failure fallback, and reload recovery.
+2026-11-11: added durable status commands, version prediction, predecessor chaining, receipt persistence, and dependent-command gating.
 
 ## Last test
 
 - `composer test`: 237 tests, 1850 assertions passed.
 - `composer lint`: passed.
-- `npm run typecheck`, `test:unit` (49), `test:e2e` (4), and `build`: passed.
-- F08-03 storage evidence: `reports/counter/2026-11-11-0fe346b-offline-intake.md`.
+- `npm run typecheck`, `test:unit` (57), `test:e2e` (4), and `build`: passed.
+- F08-04 command evidence: `reports/counter/2026-11-11-c8ca713-status-queue.md`.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -177,22 +178,20 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Recommended next action
 
-1. Generalize durable command storage for status updates with predecessor links.
-2. Predict expected versions from accepted base plus prior queued status commands.
-3. Block a status command until its intake predecessor is accepted; keep unrelated repairs independent.
-4. Prove intake + two status commands queue in order and dependent blocking is scoped.
+1. Add a single-writer runner with an exclusive browser lock and an expiring IndexedDB fallback.
+2. Persist claim/send state and use deterministic retry/backoff.
+3. Drain ready commands in order, replaying the same operation ID after lost responses.
+4. Wire startup/online/focus/manual triggers; prove tab/stale-lease safety and independent progress.
 5. Run the full PHP/front-end/e2e suite and update handoff.
 
 ## Files most relevant to the next action
 
-- `resources/counter/storage.ts`, `app.ts`, `types.ts`, `views/detail.ts`, `views/queue.ts`
-- `tests/js/storage.test.ts`, `tests/js/startup.test.ts`
-- `app/Repairs/ChangeRepairStatus.php`, `RepairStatusTransitions.php`
-- `app/Counter/CounterCommandHandler.php`
-- `tests/Feature/CounterStatusCommandTest.php`
+- `resources/counter/storage.ts`, `commands.ts`, `app.ts`, `types.ts`
+- `tests/js/commands.test.ts`, `storage.test.ts`, `startup.test.ts`
+- `tests/e2e/counter-flow.spec.ts`
 - `docs/technical-design.md` section 8
-- `docs/decisions.md` ADR-056, ADR-057
-- `reports/counter/2026-11-11-0fe346b-offline-intake.md`
+- `docs/decisions.md` ADR-057, ADR-058
+- `reports/counter/2026-11-11-c8ca713-status-queue.md`
 - `logs/progress.md` and `logs/errors.md`
 
 ## Checkpoints

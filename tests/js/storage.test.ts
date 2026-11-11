@@ -50,7 +50,12 @@ describe('counter IndexedDB storage', () => {
         await store.putDraft('intake', draftFor('Alpha Draft'));
         await store.putCommand({
             opId: 'op-alpha',
+            repairId: 'repair-alpha',
             type: 'intake',
+            state: 'pending',
+            baseVersion: 0,
+            dependsOn: null,
+            expectedVersion: null,
             payload: {
                 op_id: 'op-alpha',
                 type: 'intake',
@@ -64,7 +69,6 @@ describe('counter IndexedDB storage', () => {
                     sms_opt_in: false,
                 },
             },
-            state: 'pending',
         });
         await store.putReceipt({
             opId: 'op-alpha',
@@ -156,7 +160,12 @@ describe('counter IndexedDB storage', () => {
         await store.saveBootstrap(bootstrapFor());
         await store.putCommand({
             opId: 'op-retained',
+            repairId: 'repair-alpha',
             type: 'intake',
+            state: 'pending',
+            baseVersion: 0,
+            dependsOn: null,
+            expectedVersion: null,
             payload: {
                 op_id: 'op-retained',
                 type: 'intake',
@@ -170,7 +179,6 @@ describe('counter IndexedDB storage', () => {
                     sms_opt_in: false,
                 },
             },
-            state: 'pending',
         });
 
         const cursor = await store.getCursor();
@@ -189,7 +197,12 @@ describe('counter IndexedDB storage', () => {
 
         await store.saveOfflineIntake({
             opId: 'op-offline',
+            repairId: 'repair-offline',
             type: 'intake',
+            state: 'pending',
+            baseVersion: 0,
+            dependsOn: null,
+            expectedVersion: null,
             payload: {
                 op_id: 'op-offline',
                 type: 'intake',
@@ -203,7 +216,6 @@ describe('counter IndexedDB storage', () => {
                     sms_opt_in: false,
                 },
             },
-            state: 'pending',
         }, {
             repairId: 'repair-offline',
             reference: 'LOCAL-ABC123',
@@ -247,6 +259,33 @@ describe('counter IndexedDB storage', () => {
         expect(merged.some((summary) => summary.repairId === 'repair-alpha' && !summary.pending)).toBe(true);
 
         await reopened.close();
+    });
+
+    it('keeps a pending status summary over a later server bootstrap for the same repair', async () => {
+        await store.openScope(alphaMain);
+        await store.saveBootstrap(bootstrapFor());
+        await store.putSummary({
+            repairId: 'repair-alpha',
+            reference: 'RS-000001',
+            deviceSummary: 'Example Demo 1',
+            status: 'diagnosing',
+            version: 2,
+            updatedAt: '2026-11-11T00:00:00+00:00',
+            pending: true,
+            localReference: null,
+        });
+
+        await store.saveBootstrap(bootstrapFor());
+
+        const summaries = await store.listSummaries();
+        const row = summaries.find((summary) => summary.repairId === 'repair-alpha');
+
+        expect(summaries).toHaveLength(1);
+        expect(row).toMatchObject({
+            status: 'diagnosing',
+            version: 2,
+            pending: true,
+        });
     });
 
     it('requires an active scope before scoped records can be used', async () => {

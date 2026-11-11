@@ -1,6 +1,7 @@
 import { CounterApi, CounterApiError, type CounterApiPort } from './api';
 import { BrowserScopeStorage, firstScope, resolveStoredScope, scopeFor, type ScopeStorage } from './state';
-import { CounterStorageError, CounterStore, leaseState, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload } from './storage';
+import { blockingCommand, commandCanSend, predictedExpectedVersion, unresolvedCommand } from './commands';
+import { CounterStorageError, CounterStore, leaseState, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type StoredCommand } from './storage';
 import { createInitialState, type ActiveScope, type CounterBootstrap, type CounterState, type IntakeCommandPayload, type StatusCommandPayload } from './types';
 import { renderApp } from './views/app';
 
@@ -651,9 +652,8 @@ export class CounterController {
 
         try {
             const local = await this.store.listSummaries();
-            const serverIds = new Set(bootstrap.recent.map((summary) => summary.repair_id));
             const pending = local
-                .filter((summary) => summary.pending && !serverIds.has(summary.repairId))
+                .filter((summary) => summary.pending)
                 .map((summary) => ({
                     repair_id: summary.repairId,
                     reference: summary.reference,
@@ -664,9 +664,11 @@ export class CounterController {
                     pending: true,
                     local_reference: summary.localReference,
                 }));
+            const pendingIds = new Set(pending.map((summary) => summary.repair_id));
+            const server = bootstrap.recent.filter((summary) => !pendingIds.has(summary.repair_id));
 
             return pending.length > 0
-                ? { ...bootstrap, recent: [...pending, ...bootstrap.recent] }
+                ? { ...bootstrap, recent: [...pending, ...server] }
                 : bootstrap;
         } catch {
             return bootstrap;
@@ -726,16 +728,262 @@ export class CounterController {
             return;
         }
 
+        if (this.state.storageStatus === 'ready' && this.state.lease === 'valid') {
+            await this.submitStatusDurably(scope, csrfToken, detail, status);
+
+            return;
+        }
+
         if (this.state.offline) {
             this.state = {
                 ...this.state,
-                detailError: 'Reconnect before changing this repair. The offline working set is read-only for now.',
+                detailError: 'Device storage is not ready for offline status changes. Reconnect and try again.',
             };
             this.render();
 
             return;
         }
 
+        await this.submitStatusDirect(scope, csrfToken, detail, status);
+    }
+
+    private async submitStatusDurably(
+        scope: ActiveScope,
+        csrfToken: string,
+        detail: NonNullable<CounterState['detail']>,
+        status: string,
+    ): Promise<void> {
+        this.state = {
+            ...this.state,
+            detailSubmitting: true,
+            pendingStatus: status,
+            detailError: null,
+            conflict: null,
+            notice: null,
+        };
+        this.render();
+
+        try {
+            const commands = await this.store.listCommands();
+            const unresolved = unresolvedCommand(commands, detail.id);
+
+            if (unresolved) {
+                this.state = {
+                    ...this.state,
+                    detailSubmitting: false,
+                    detailError: 'An earlier status command for this repair needs resolution before another can be queued.',
+                };
+                this.render();
+
+                return;
+            }
+
+            const predecessor = blockingCommand(commands, detail.id);
+            const expectedVersion = predictedExpectedVersion(commands, detail.id, detail.version);
+            const payload: StatusCommandPayload = {
+                op_id: newId(),
+                type: 'set_status',
+                repair_id: detail.id,
+                expected_version: expectedVersion,
+                data: { status },
+            };
+            const command = {
+                opId: payload.op_id,
+                repairId: detail.id,
+                type: 'set_status' as const,
+                payload,
+                state: 'pending' as const,
+                baseVersion: detail.version,
+                dependsOn: predecessor?.opId ?? null,
+                expectedVersion,
+            };
+
+            await this.store.putCommand(command);
+
+            const allCommands = [...commands, {
+                ...command,
+                key: `local|${command.opId}`,
+                scopeKey: 'local',
+                createdAt: new Date().toISOString(),
+            }];
+            const queued = allCommands[allCommands.length - 1];
+            const label = this.statusLabel(status);
+
+            if (this.state.offline || !commandCanSend(queued, allCommands)) {
+                await this.markPendingSummary(detail, status, expectedVersion + 1);
+                this.state = {
+                    ...this.state,
+                    detailSubmitting: false,
+                    pendingStatus: null,
+                    notice: `Repair ${detail.reference}: ${label} queued on this device. It will sync when connected.`,
+                };
+                this.render();
+
+                return;
+            }
+
+            await this.sendQueuedStatus(scope, csrfToken, detail, queued);
+        } catch (error) {
+            this.state = {
+                ...this.state,
+                detailSubmitting: false,
+                detailError: error instanceof CounterStorageError
+                    ? error.message
+                    : 'The status command could not be queued on this device.',
+            };
+            this.render();
+        }
+    }
+
+    private async sendQueuedStatus(
+        scope: ActiveScope,
+        csrfToken: string,
+        detail: NonNullable<CounterState['detail']>,
+        command: StoredCommand,
+    ): Promise<void> {
+        try {
+            await this.store.updateCommandState(command.opId, 'syncing');
+            const receipt = await this.api.command(scope.shop.slug, scope.branch.id, command.payload, csrfToken);
+
+            try {
+                await this.store.putReceipt({
+                    opId: command.opId,
+                    repairId: command.repairId,
+                    version: receipt.version,
+                    reference: receipt.reference,
+                    acceptedAt: receipt.accepted_at,
+                });
+                await this.store.updateCommandState(command.opId, 'accepted');
+                await this.store.putSummary({
+                    repairId: detail.id,
+                    reference: receipt.reference,
+                    deviceSummary: detail.device_summary,
+                    status: command.payload.type === 'set_status' ? command.payload.data.status : detail.status_key,
+                    version: receipt.version,
+                    updatedAt: new Date().toISOString(),
+                    pending: false,
+                    localReference: null,
+                });
+            } catch (storageError) {
+                this.state = {
+                    ...this.state,
+                    detailSubmitting: false,
+                    pendingStatus: null,
+                    storageStatus: 'error',
+                    storageMessage: storageError instanceof CounterStorageError
+                        ? storageError.message
+                        : 'The accepted status could not be saved on this device.',
+                    notice: `Repair ${receipt.reference} was accepted by the server, but the local queue could not be updated.`,
+                };
+            }
+
+            const label = this.statusLabel(command.payload.type === 'set_status' ? command.payload.data.status : detail.status_key);
+
+            this.state = {
+                ...this.state,
+                detailSubmitting: false,
+                pendingStatus: null,
+                notice: this.state.notice ?? `Repair ${receipt.reference} is now ${label}.`,
+            };
+
+            await this.loadDetail(scope, detail.id, false);
+            await this.refreshBootstrap(scope);
+        } catch (error) {
+            if (error instanceof CounterApiError && (error.status === 401 || error.status === 419)) {
+                await this.store.updateCommandState(command.opId, 'pending').catch(() => {});
+                this.handleError(error);
+
+                return;
+            }
+
+            if (error instanceof CounterApiError && error.code === 'VERSION_CONFLICT') {
+                await this.store.updateCommandState(command.opId, 'conflict').catch(() => {});
+                const conflict = error.conflict();
+
+                this.state = {
+                    ...this.state,
+                    detailSubmitting: false,
+                    conflict: conflict ? { ...conflict, attempted_version: detail.version } : null,
+                    detailError: null,
+                };
+                this.render();
+
+                return;
+            }
+
+            if (error instanceof CounterApiError && error.status === 422) {
+                await this.store.updateCommandState(command.opId, 'rejected').catch(() => {});
+                this.state = {
+                    ...this.state,
+                    detailSubmitting: false,
+                    conflict: null,
+                    detailError: 'The server rejected this transition. Reload the repair and choose a currently allowed status.',
+                };
+                this.render();
+
+                return;
+            }
+
+            if (error instanceof CounterApiError && (error.status === 403 || error.status === 404)) {
+                await this.store.updateCommandState(command.opId, 'rejected').catch(() => {});
+                this.state = {
+                    ...this.state,
+                    detailSubmitting: false,
+                    conflict: null,
+                    detailError: 'Your access changed or this repair is no longer in the selected branch. The change was not applied.',
+                };
+                this.render();
+
+                return;
+            }
+
+            await this.store.updateCommandState(command.opId, 'pending').catch(() => {});
+            await this.markPendingSummary(
+                detail,
+                command.payload.type === 'set_status' ? command.payload.data.status : detail.status_key,
+                (command.expectedVersion ?? detail.version) + 1,
+            ).catch(() => {});
+
+            this.state = {
+                ...this.state,
+                detailSubmitting: false,
+                pendingStatus: null,
+                offline: true,
+                notice: `Repair ${detail.reference}: status queued on this device. It will sync when connected.`,
+            };
+            this.render();
+        }
+    }
+
+    private async markPendingSummary(
+        detail: NonNullable<CounterState['detail']>,
+        status: string,
+        version: number,
+    ): Promise<void> {
+        await this.store.putSummary({
+            repairId: detail.id,
+            reference: detail.reference,
+            deviceSummary: detail.device_summary,
+            status,
+            version,
+            updatedAt: new Date().toISOString(),
+            pending: true,
+            localReference: null,
+        });
+    }
+
+    private statusLabel(status: string): string {
+        const statuses = this.state.bootstrap?.statuses ?? [];
+
+        return statuses.find((candidate) => candidate.key === status)?.staff_label ?? status;
+    }
+
+    private async submitStatusDirect(
+        scope: ActiveScope,
+        csrfToken: string,
+        detail: NonNullable<CounterState['detail']>,
+        status: string,
+    ): Promise<void> {
         this.state = {
             ...this.state,
             detailSubmitting: true,
@@ -756,8 +1004,7 @@ export class CounterController {
 
         try {
             const receipt = await this.api.command(scope.shop.slug, scope.branch.id, payload, csrfToken);
-            const statuses = this.state.bootstrap?.statuses ?? [];
-            const label = statuses.find((candidate) => candidate.key === status)?.staff_label ?? status;
+            const label = this.statusLabel(status);
 
             this.state = {
                 ...this.state,
@@ -1050,9 +1297,32 @@ export class CounterController {
 
             if (this.state.storageStatus === 'ready') {
                 try {
+                    await this.store.putCommand({
+                        opId: payload.op_id,
+                        repairId: payload.repair_id,
+                        type: 'intake',
+                        payload,
+                        state: 'accepted',
+                        baseVersion: 0,
+                        dependsOn: null,
+                        expectedVersion: null,
+                    });
+                    await this.store.putReceipt({
+                        opId: payload.op_id,
+                        repairId: payload.repair_id,
+                        version: receipt.version,
+                        reference: receipt.reference,
+                        acceptedAt: receipt.accepted_at,
+                    });
                     await this.store.deleteDraft('intake');
-                } catch {
-                    // The accepted repair is authoritative; a stale draft can be cleared later.
+                } catch (error) {
+                    this.state = {
+                        ...this.state,
+                        storageStatus: 'error',
+                        storageMessage: error instanceof CounterStorageError
+                            ? error.message
+                            : 'The accepted intake could not be saved on this device.',
+                    };
                 }
             }
 
@@ -1136,9 +1406,13 @@ export class CounterController {
         try {
             await this.store.saveOfflineIntake({
                 opId: payload.op_id,
+                repairId: payload.repair_id,
                 type: 'intake',
                 payload,
                 state: 'pending',
+                baseVersion: 0,
+                dependsOn: null,
+                expectedVersion: null,
             }, summary);
 
             const pendingSummary = {

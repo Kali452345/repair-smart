@@ -2493,3 +2493,59 @@ The immutable command is the source of truth for sync and matches the server's e
 - F08-08 adds logout/reauth recovery for pending work.
 - The counter needs draft restore or explicit discard.
 - Local references need a different format or per-device sequence.
+
+
+## ADR-058 - Durable status commands with predecessor and version planning
+
+### Decision
+
+Store status commands durably before sending when device storage and the lease are ready:
+
+- `StoredCommand` now carries `repairId`, `baseVersion`, `dependsOn`, and `expectedVersion` alongside the payload and state.
+- Accepted online intake also persists an `accepted` intake command and receipt, so later statuses can use it as the accepted base.
+- Status enqueue:
+  - Reject a new command while an earlier command for that repair is `conflict` or `rejected`.
+  - Link to the latest `pending`/`syncing` command for the repair as `dependsOn`.
+  - Predict `expectedVersion` as the current detail version plus pending status commands for that repair.
+- Online:
+  - Persist the command, mark it `syncing`, send it, store the receipt, mark it `accepted`, and refresh detail/bootstrap.
+- Offline or blocked predecessor:
+  - Leave the command `pending`, update the optimistic summary to the target status/next version with `pending=true`, and show a queued notice.
+- Retryable network/5xx failure:
+  - Return the command to `pending`, mark the counter offline, and retain the optimistic summary.
+- Conflict:
+  - Mark the command `conflict`; keep the existing intent/server-value panel.
+- Validation/access rejection:
+  - Mark the command `rejected`; keep the correction/access message.
+- `saveBootstrap()` preserves pending summaries even when the server has the same repair; `mergePendingSummaries()` lets the pending row override the stale server row until reconciliation.
+- Add pure helpers in `resources/counter/commands.ts`:
+  - `commandCanSend()`, `readyCommands()`, `blockingCommand()`, `predictedExpectedVersion()`, `unresolvedCommand()`.
+
+### Context
+
+F08-04 prepares the durable queue that F08-05 will drain. Even before a single-writer runner exists, online status changes should use the same persisted command path so a lost response or reload does not lose intent. Dependent commands must never overtake an intake or an earlier status, and unrelated repairs must continue independently. The server remains responsible for the final version check and transition graph.
+
+### Alternatives considered
+
+- Keep online status changes on the direct API path. A lost response would leave no local intent, and online/offline behavior would diverge.
+- Send statuses immediately even when an earlier command is pending. The server would see an incorrect version or a missing repair.
+- Block every repair when one predecessor is stuck. Independent jobs should continue.
+- Compute `expectedVersion` only at send time from the server detail. Offline status changes have no fresh detail; store the accepted base and pending count.
+- Treat conflicts as `pending`. The command would retry forever without operator resolution.
+- Treat validation/access failures as retryable. They need correction or scope review, not blind replay.
+- Drop pending summaries when a server bootstrap contains the same repair. The optimistic status would disappear before synchronization.
+- Let pending summaries always replace server rows. This could hide a newer server version; F08-06/F08-07 must reconcile, but the current UI deliberately shows the unsynced local intent with a pending badge.
+- Implement the full sync runner now. F08-05 owns single-writer claims, retry/backoff, and crash recovery.
+
+### Why this was selected
+
+Persisting every command before sending gives the online and offline paths one contract. Storing the base version and predecessor makes version prediction deterministic without a fresh server read. Pure ordering helpers are easy to test and will be reused by the sync runner. Marking conflicts/rejections stops dependent work from silently advancing, while per-repair dependencies keep unrelated jobs moving.
+
+### Revisit when
+
+- F08-05 adds the single writer and retry/backoff; it should use `readyCommands()`.
+- F08-06 reconciles accepted receipts and removes optimistic pending summaries.
+- F08-07 adds conflict/rejection resolution and may change the unresolved rule.
+- F08-08 adds reauthentication and pending work locking.
+- The queue needs reasons/notes on status commands or bulk status actions.
+- Version prediction must account for accepted commands not yet reflected in the local detail version.

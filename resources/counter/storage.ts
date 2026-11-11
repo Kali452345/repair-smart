@@ -97,9 +97,13 @@ export interface StoredCommand {
     key: string;
     scopeKey: string;
     opId: string;
+    repairId: string;
     type: CounterCommandPayload['type'];
     payload: CounterCommandPayload;
     state: 'pending' | 'syncing' | 'accepted' | 'conflict' | 'rejected';
+    baseVersion: number;
+    dependsOn: string | null;
+    expectedVersion: number | null;
     createdAt: string;
 }
 
@@ -168,6 +172,11 @@ export interface CounterStorePort {
         command: Omit<StoredCommand, 'key' | 'scopeKey' | 'createdAt'>,
         summary: PendingIntakeSummary,
     ): Promise<void>;
+    listCommands(): Promise<StoredCommand[]>;
+    putCommand(command: Omit<StoredCommand, 'key' | 'scopeKey' | 'createdAt'>): Promise<void>;
+    updateCommandState(opId: string, state: StoredCommand['state']): Promise<void>;
+    putReceipt(receipt: Omit<StoredReceipt, 'key' | 'scopeKey' | 'storedAt'>): Promise<void>;
+    putSummary(summary: Omit<StoredRepairSummary, 'key' | 'scopeKey'>): Promise<void>;
     putDraft(draftId: string, payload: IntakeDraftPayload): Promise<void>;
     deleteDraft(draftId: string): Promise<void>;
 }
@@ -425,6 +434,58 @@ export class CounterStore implements CounterStorePort {
         return this.listByScope<StoredCommand>(STORES.commands);
     }
 
+    public async getCommand(opId: string): Promise<StoredCommand | null> {
+        const scopeKey = this.scopeKey;
+
+        return this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.commands, 'readonly');
+            const command = await requestResult(
+                transaction.objectStore(STORES.commands).get(recordKey(scopeKey, opId)),
+            ) as StoredCommand | undefined;
+
+            await transactionComplete(transaction);
+
+            return command ?? null;
+        });
+    }
+
+    public async updateCommandState(opId: string, state: StoredCommand['state']): Promise<void> {
+        const scopeKey = this.scopeKey;
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.commands, 'readwrite');
+            const store = transaction.objectStore(STORES.commands);
+            const command = await requestResult(store.get(recordKey(scopeKey, opId))) as StoredCommand | undefined;
+
+            if (!command) {
+                throw new CounterStorageError('FAILED', 'The queued command was not found.');
+            }
+
+            store.put({ ...command, state });
+
+            await transactionComplete(transaction);
+        });
+    }
+
+    public async putSummary(summary: Omit<StoredRepairSummary, 'key' | 'scopeKey'>): Promise<void> {
+        const scopeKey = this.scopeKey;
+
+        await this.guard(async () => {
+            const database = await this.database();
+            const transaction = database.transaction(STORES.summaries, 'readwrite');
+
+            transaction.objectStore(STORES.summaries).put({
+                key: recordKey(scopeKey, summary.repairId),
+                scopeKey,
+                ...summary,
+            });
+
+            await transactionComplete(transaction);
+        });
+    }
+
     public async putReceipt(receipt: Omit<StoredReceipt, 'key' | 'scopeKey' | 'storedAt'>): Promise<void> {
         const scopeKey = this.scopeKey;
 
@@ -478,7 +539,6 @@ export class CounterStore implements CounterStorePort {
             }
 
             const recent = bootstrap.recent.slice(0, MAX_STORED_SUMMARIES);
-            const serverIds = new Set(recent.map((summary) => summary.repair_id));
 
             for (const summary of recent) {
                 summaries.put({
@@ -496,9 +556,7 @@ export class CounterStore implements CounterStorePort {
             }
 
             for (const summary of pendingSummaries) {
-                if (!serverIds.has(summary.repairId)) {
-                    summaries.put(summary);
-                }
+                summaries.put(summary);
             }
 
             const cursorStore = transaction.objectStore(STORES.cursors);

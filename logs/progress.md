@@ -3402,3 +3402,56 @@ Added atomic offline intake commands with optimistic pending summaries, local re
 ### Next AI
 
 Start F08-04. Use the durable command path for status updates, predict expected versions from the accepted base and predecessor commands, chain a new repair's status to its intake, and prove the runner cannot send a status ahead of intake while an unrelated repair can still progress. Keep the sync runner for F08-05.
+
+## 2026-11-11 F08-04 Queue status updates with dependencies
+
+### Worked on
+
+Moved status changes onto the durable command path, predicted expected versions, linked commands to predecessors, and blocked dependent work while unrelated repairs continue.
+
+### Changed
+
+- Extended `StoredCommand` with `repairId`, `baseVersion`, `dependsOn`, and `expectedVersion`.
+- Added `resources/counter/commands.ts` with readiness/dependency/version helpers.
+- Added storage methods for `getCommand`, `updateCommandState`, and `putSummary`; preserved pending summaries over later server bootstraps.
+- Status commands now persist before sending, then mark `syncing`/`accepted` and store receipts.
+- Online intake persists an accepted command and receipt so statuses can use it as a base.
+- Offline/blocked statuses stay pending with optimistic pending summaries and a queued notice.
+- Retryable network failures leave the command pending and mark the counter offline.
+- Conflicts mark the command `conflict`; validation/access failures mark it `rejected`; unresolved commands block new ones for that repair.
+- Dependent statuses queue behind pending intake/status commands; unrelated repairs stay ready.
+- The detail screen now allows offline status queueing when storage/lease are valid.
+- Added command-ordering tests, controller queue tests, and acceptance/conflict/rejection state assertions.
+- Added `reports/counter/2026-11-11-c8ca713-status-queue.md`.
+- Recorded ADR-058 and updated architecture, security, technical design, and testing docs.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 57 tests passed |
+| `npm run test:e2e` | 4 Playwright tests passed |
+| `composer test` | 237 tests, 1850 assertions passed |
+| `composer lint` | Passed |
+| `npm run build` | Passed; counter JS 72.97 kB, counter CSS 24.14 kB |
+
+### Verification
+
+- A status is stored before send, becomes accepted, and stores a receipt.
+- An accepted intake command persists with its receipt for later dependency use.
+- A failed server call leaves the status pending and the optimistic summary at the next version.
+- A status after a pending intake is not ready; a second status waits for the first.
+- A blocked predecessor does not block an unrelated repair.
+- A dependent controller submission queues without calling the API and uses the predicted version.
+- Conflict and rejection states are persisted and block further commands for that repair.
+- Pending summaries override stale server rows after a later bootstrap.
+
+### Remaining
+
+- F08-05 single-writer sync runner is next.
+- F01-06 GitHub Actions execution remains a deferred launch gate under ADR-014.
+
+### Next AI
+
+Start F08-05. Add an exclusive browser lock with an expiring IndexedDB lease fallback, persist send state and claim fencing, use deterministic retry/backoff, and trigger sync on startup, online/focus, and manual retry. Prove two tabs and a stale lease cannot corrupt the queue; network flapping/lost responses replay the same operation ID; independent jobs continue.
