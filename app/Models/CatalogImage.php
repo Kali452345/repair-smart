@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * A product or board image attached to a catalog entry. The row records the
@@ -27,6 +28,7 @@ class CatalogImage extends Model
         'kind',
         'disk',
         'path',
+        'derivatives',
         'mime_type',
         'width',
         'height',
@@ -47,9 +49,31 @@ class CatalogImage extends Model
         return [
             'width' => 'integer',
             'height' => 'integer',
+            'derivatives' => 'array',
             'bytes' => 'integer',
             'taken_down_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(function (CatalogImage $image): void {
+            $derivatives = $image->derivatives;
+
+            if (is_array($derivatives)) {
+                foreach ($derivatives as $derivative) {
+                    if (is_array($derivative)
+                        && is_string($derivative['disk'] ?? null)
+                        && is_string($derivative['path'] ?? null)) {
+                        Storage::disk($derivative['disk'])->delete($derivative['path']);
+                    }
+                }
+            }
+
+            if ($image->disk !== '' && $image->path !== '') {
+                Storage::disk($image->disk)->delete($image->path);
+            }
+        });
     }
 
     public function entry(): BelongsTo

@@ -5123,3 +5123,52 @@ Reviewed the owner's request for phone/laptop products, specs, images, boards, a
 ### Next AI
 
 Continue Phase 17 only after confirming the owner can supply photos/permissions. Start with F17-02's media processor and platform curation, then the import/API. Do not scrape or ingest copyrighted images/schematics.
+
+## 2026-11-11 F17-02 Add catalog media and platform curation
+
+### Worked on
+
+Implemented the image pipeline and platform-admin curation for the device catalog, with license/attribution metadata and private board media.
+
+### Changed
+
+- Added `app/Catalog/CatalogImageProcessor.php` and `ProcessedCatalogImage`:
+  - JPEG/PNG/WebP only, 5 MiB/3,000 px source limit.
+  - Re-encodes to sanitized WebP derivatives (640/128), stripping metadata.
+  - Stores a private original, public product derivatives, and private board derivatives.
+  - Rejects duplicate images per catalog entry and non-HTTP(S) source URLs.
+  - Takedown deletes all files and records `taken_down_at`; model deletion also removes files.
+- Added platform Filament resources:
+  - `/platform/device-catalog` — draft/published/retired entries, aliases, key specs, source/verification, publish/retire/delete.
+  - `/platform/catalog-images` — upload, kind, alt text, attribution, license, source URL, preview, takedown, delete.
+- Added `DeviceCatalogEntryPolicy` and `CatalogImagePolicy` (platform-admin only).
+- Added `/catalog-images/{image}/preview` with platform-admin authorization and `private, no-store`.
+- Added `2026_11_11_000036_add_derivatives_to_catalog_images_table.php` for original/derivative metadata.
+- Added `CatalogImageProcessorTest` (5 tests) and `CatalogPanelAccessTest` (4 tests), including a Livewire create flow.
+- Updated `docs/device-catalog.md` and ADR-090.
+- Created a synthetic demo entry/image in the preview DB only (not a production seed).
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `php artisan test --filter='CatalogImageProcessorTest\|CatalogPanelAccessTest'` | 9 tests, 50 assertions passed |
+| `composer test` | 339 tests, 3100 assertions passed |
+| `composer lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test:unit` | 112 tests passed |
+| `npm run build` | Passed; counter release `sha256-53c1bbd...` |
+| Preview panel check | `/platform/device-catalog` and `/platform/catalog-images` loaded; preview returned `image/webp` with `no-store, private` |
+
+### Remaining
+
+- F17-03 import command and read-only catalog API.
+- F17-04 counter picker + IndexedDB v3 cache.
+- F17-05 global repair knowledge base.
+- Owner must supply the first 20–50 device list and photos/permissions.
+- No public catalog API, counter picker, or real catalog data yet.
+- Launch gates are unchanged.
+
+### Next AI
+
+Start F17-03. Add a versioned local JSON/CSV import (draft-only, idempotent, no remote fetch), validation, and a bounded read-only catalog endpoint for authenticated counter users. Keep free-text intake authoritative and do not add catalog data to bootstrap/public tracking.

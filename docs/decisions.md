@@ -4228,7 +4228,7 @@ Add a post-launch, optional device catalog and repair knowledge base. The launch
 - Free-text `devices.device_type`/`make`/`model` remains authoritative and is never backfilled or rewritten from the catalog.
 - A global `device_catalog_entries` table stores curated reference data; `catalog_images` stores image metadata with `attribution`, `license`, and `source_url`.
 - `devices.catalog_device_id` is a nullable reference. Retiring a catalog entry leaves the device snapshot intact; deleting an entry nulls the link without deleting the device.
-- The first slice (F17-01) adds only the schema/models and a compatibility test. No UI, API, images, or seed data yet.
+- F17-01 adds the schema/models and compatibility test. F17-02 adds platform-admin curation, validated WebP derivatives, private originals/board media, license/attribution metadata, takedown, and a platform-admin-only preview route. No public API, counter picker, or production seed data yet.
 - Images: own shop photos are preferred; Wikimedia Commons is acceptable per-file with attribution; manufacturer press assets require written commercial permission; GSMArena/PhoneArena/iFixit/distributor content is not bulk-ingested; boardview/schematic files are not ingested.
 - Product images may be public after license review. Board photos are private by default and served only to authorized staff.
 - The repair KB is global/read-only at first; shop-private KB tables are deferred and, if added, must use separate RLS-scoped tables rather than a nullable `shop_id`.

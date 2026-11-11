@@ -27,7 +27,15 @@ This does **not** change the launch repair tracker. It is an optional reference 
 | Parts/part numbers/compatibility | **None** |
 | Repair knowledge base | **None** |
 
-F17-01 adds the global catalog tables and an optional `devices.catalog_device_id`. It does not add UI, API, images, or seed data.
+F17-01 added the global catalog tables and an optional `devices.catalog_device_id`. F17-02 adds platform-admin catalog/image curation, sanitized WebP derivatives, private originals/board media, license/attribution metadata, takedown, and a platform-admin preview route. No public catalog API, counter picker, or production data exists yet.
+
+## Implemented so far
+
+- **F17-01:** global `device_catalog_entries`/`catalog_images`, nullable `devices.catalog_device_id`, models, and text-snapshot compatibility test.
+- **F17-02:** `CatalogImageProcessor` validates JPEG/PNG/WebP up to 5 MiB/3,000 px, strips metadata by re-encoding, stores a private original plus 640/128 WebP derivatives, and keeps board images on the private disk. Product images are public after review; board images and originals are private.
+- Platform admin resources: `/platform/device-catalog` and `/platform/catalog-images`. Publish requires a source and at least one active image; retire keeps the entry; delete nulls device links and removes image files.
+- Image preview is limited to platform admins with `private, no-store`; takedown deletes files and keeps the metadata row for audit.
+- No third-party images/data are seeded in production. The preview/demo environment uses a synthetic placeholder only.
 
 ## Data-source rules
 
@@ -75,7 +83,7 @@ Global catalog rows are not shop-scoped and intentionally have no RLS. They cont
 | Task | Deliverable |
 |---|---|
 | **F17-01** | Catalog tables, optional device FK, models, compatibility test — **complete** |
-| **F17-02** | Media processor, platform catalog/image curation, license/attribution/takedown |
+| **F17-02** | Media processor, platform catalog/image curation, license/attribution/takedown — **complete** |
 | **F17-03** | Versioned import command, draft validation, read-only catalog endpoint |
 | **F17-04** | Counter picker + additive IndexedDB v3 catalog cache; free-text fallback |
 | **F17-05** | Global repair KB (articles, faults, part numbers, private board media) |

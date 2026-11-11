@@ -2,24 +2,24 @@
 
 ## Current phase
 
-**Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. Phase 11 is complete locally; launch is not approved. F12-01 is blocked on owner vendor/cost approval and PostgreSQL role-capability proof. F12-03 provider-agnostic deployment automation is complete locally. The owner also approved a post-launch Phase 17 device catalog/repair KB; F17-01 foundation is complete.** **Next task: F17-02 media/curation after the owner supplies the first 20–50 device list and photos/permissions; F12-04/F12-05 runbooks remain provider-agnostic and blocked on F12-01 for live evidence.**
+**Phase 00 through Phase 11 are complete locally. F09-01 through F09-07 are complete; F09-08 real staging delivery is blocked, so the Phase 09 gate remains open. Phase 11 is complete locally; launch is not approved. F12-01 is blocked on owner vendor/cost approval and PostgreSQL role-capability proof. F12-03 provider-agnostic deployment automation is complete locally. The owner also approved a post-launch Phase 17 device catalog/repair KB; F17-01 foundation and F17-02 media/platform curation are complete.** **Next task: F17-03 import/API after the owner supplies the first 20–50 device list and photos/permissions; F12-04/F12-05 runbooks remain provider-agnostic and blocked on F12-01 for live evidence.**
 
 F01-06 GitHub Actions execution remains deferred at owner request because of the account billing issue ([ADR-014](../docs/decisions.md#adr-014---defer-github-actions-execution-for-the-phase-01-gate)).
 
 ## Start here
 
-1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and Phase 17 in the [phased plan](../docs/phased-implementation-plan.md#post-launch-phase-17-device-catalog-and-repair-knowledge-base).
-2. Read [Device catalog and repair knowledge base](../docs/device-catalog.md), [ADR-090](../docs/decisions.md#adr-090---optional-curated-device-catalog-and-private-repair-knowledge-base), and [Production and recovery gates](../docs/technical-design.md#11-production-and-recovery-gates).
+1. Read [AGENTS.md](../AGENTS.md), the [project brief](../PROJECT_BRIEF.md), and F17-03 in the [phased plan](../docs/phased-implementation-plan.md#f17-03-import-and-expose-the-catalog).
+2. Read [Device catalog and repair knowledge base](../docs/device-catalog.md), [ADR-090](../docs/decisions.md#adr-090---optional-curated-device-catalog-and-private-repair-knowledge-base), and the deployment runbook.
 3. Read [Deployment runbook](../docs/deployment-runbook.md), [Deployment target](../docs/deployment-target.md), [ADR-088](../docs/decisions.md#adr-088---managed-paas-preference-with-a-custom-postgresql-role-gate), [ADR-089](../docs/decisions.md#adr-089---immutable-release-artifacts-with-asset-first-descriptor-last-deployment), [External inputs](../docs/external-inputs.md), and the Phase 12 gate in [Verification and release](../docs/verification-and-release.md#phase-12-gate-in-progress).
-4. Inspect `database/migrations/2026_11_11_000035_create_device_catalog_tables.php`, `app/Models/DeviceCatalogEntry.php`, `app/Models/CatalogImage.php`, `app/Models/Device.php`, `tests/Feature/DeviceCatalogFoundationTest.php`, `docs/device-catalog.md`, and the deployment scripts/report.
+4. Inspect `app/Catalog/CatalogImageProcessor.php`, `app/Filament/Platform/Resources/DeviceCatalog/`, `app/Filament/Platform/Resources/CatalogImages/`, `app/Policies/DeviceCatalogEntryPolicy.php`, `app/Http/Controllers/CatalogImagePreviewController.php`, `tests/Feature/CatalogImageProcessorTest.php`, `tests/Feature/CatalogPanelAccessTest.php`, and `docs/device-catalog.md`.
 
 ## Current checkout
 
 - Project path: `/home/ubuntu/repair-smart`
 - Branch: `main`, tracking `origin/main`
-- HEAD: `786c5b6` (`Add optional device catalog foundation`)
+- HEAD: F17-02 catalog media/curation commit
 - Remote: `origin` = `https://github.com/Kali452345/repair-smart.git`
-- Working tree: clean after the F17-01 commit/push.
+- Working tree: clean after the F17-02 commit/push.
 
 ## Phase 04 result
 
@@ -114,8 +114,24 @@ Provider-agnostic deployment automation is implemented and verified locally:
 - Free-text device snapshots remain authoritative; catalog edits/retirement/deletion do not rewrite or delete devices.
 - Added `DeviceCatalogFoundationTest` (2 tests, 10 assertions).
 - Added `docs/device-catalog.md`, ADR-090, and Phase 17 to the plan.
-- No images, specs, board files, or parts data were ingested. Manufacturer press assets/GSMArena/iFixit/distributor content require permission/licensing; schematics are not public.
-- Next: F17-02 media processor/platform curation, then F17-03 import/API and F17-04 picker.
+- No images, specs, board files, or parts data were ingested.
+
+## F17-02 result
+
+- `CatalogImageProcessor` validates JPEG/PNG/WebP up to 5 MiB/3,000 px, strips metadata by re-encoding, stores a private original plus 640/128 WebP derivatives, and keeps board media private.
+- Platform resources: `/platform/device-catalog` and `/platform/catalog-images`; publish requires a source and active image; retire keeps the entry; delete removes files and nulls device links.
+- Platform-admin policies and `/catalog-images/{image}/preview` with `private, no-store`.
+- Takedown deletes all files and keeps the metadata row for audit.
+- Tests: `CatalogImageProcessorTest` (5), `CatalogPanelAccessTest` (4), including a Livewire create flow.
+- A synthetic demo entry/image exists in the preview DB only; no production data.
+
+## F17-03 requirements
+
+- Add a versioned local JSON/CSV import command (draft-only, idempotent, no remote image fetch).
+- Validate type/make/model, aliases, specs, license/attribution, and duplicate slugs/digests.
+- Add a bounded, authenticated read-only catalog endpoint near the counter routes.
+- Keep free-text intake authoritative; do not add catalog data to bootstrap, public tracking, or the PWA precache.
+- Test import idempotency, invalid rows, published-only reads, and cross-shop/unauthorized access.
 
 ## Deferred CI gate
 
@@ -141,11 +157,12 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 - Append-only counter operation receipts with canonical command digests, exact replay, changed-scope rejection, forced RLS, and immutable writes.
 - Provider-agnostic immutable build, separate migrations, asset-first/descriptor-last publish, atomic release switch, worker restart, smoke test, and code-only rollback.
 - Optional global device catalog foundation with license/attribution image metadata, nullable device link, and text-snapshot compatibility test.
+- Catalog image pipeline and platform-admin curation with sanitized WebP derivatives, private originals/board media, takedown, public-safe preview, and platform policies.
 
 ## In progress
 
 - F12-04/F12-05 monitoring and backup/restore runbooks (provider-agnostic; live staging evidence blocked on F12-01).
-- Phase 17 F17-02 media/curation after the owner supplies the first 20–50 device list and photos/permissions.
+- Phase 17 F17-03 import/API after the owner supplies the first 20–50 device list and photos/permissions.
 
 ## Blocked
 
@@ -196,18 +213,18 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 
 ## Last change
 
-2026-11-11: added the optional global device catalog foundation (entries, image/license metadata, nullable device link, models, compatibility test) without ingesting third-party data; recorded the Phase 17 scope and source/licensing rules.
+2026-11-11: added the catalog media pipeline and platform curation with sanitized derivatives, private board/original storage, license/attribution metadata, takedown, platform-admin policies, and a private preview route.
 
 ## Last test
 
-- `composer test`: 330 tests, 3050 assertions passed.
+- `composer test`: 339 tests, 3100 assertions passed.
 - `composer lint`: passed.
 - `npm run typecheck`: passed.
 - `npm run test:unit`: 112 tests passed.
 - `npm run build`: passed; counter release `sha256-53c1bbd...`.
-- `DeviceCatalogFoundationTest`: 2 tests, 10 assertions passed.
-- `npm run test:e2e` was last green at F11-08 (18 passed, 1 skipped); F12-03/F17-01 changed scripts/docs/schema only.
-- F12-03 evidence: `reports/release/2026-11-11-6b45a02-deployment-automation.md`; final artifact `20261111T151915Z-7e3b976d6bb2`.
+- `CatalogImageProcessorTest` + `CatalogPanelAccessTest`: 9 tests, 50 assertions passed.
+- Preview panel check: catalog/image pages loaded; image preview returned `image/webp` with `no-store, private`.
+- `npm run test:e2e` was last green at F11-08 (18 passed, 1 skipped); F12-03/F17 changes are backend/schema/Filament only.
 - GitHub Actions: deferred, all runs `startup_failure` with zero jobs.
 
 ## Known blockers
@@ -221,23 +238,26 @@ GitHub Actions still cannot start any workflow. Runs end in `startup_failure` wi
 ## Recommended next action
 
 1. Get the owner's first 20–50 device list and photo/permission plan.
-2. Build F17-02 media processing + platform curation (private board media, attribution/license/takedown).
-3. Then F17-03 import/API and F17-04 counter picker; F17-05 global KB.
+2. Build F17-03 versioned import + read-only catalog API.
+3. Then F17-04 counter picker and F17-05 global KB.
 4. Keep F12-04/F12-05 runbooks provider-agnostic; do not provision while F12-01 is blocked.
 5. Do not scrape or ingest copyrighted images/schematics.
 
 ## Files most relevant to the next action
 
 - `docs/device-catalog.md`, `docs/phased-implementation-plan.md` Phase 17
-- `database/migrations/2026_11_11_000035_create_device_catalog_tables.php`
-- `app/Models/DeviceCatalogEntry.php`, `CatalogImage.php`, `Device.php`
-- `tests/Feature/DeviceCatalogFoundationTest.php`
+- `app/Catalog/CatalogImageProcessor.php`, `ProcessedCatalogImage.php`
+- `app/Filament/Platform/Resources/DeviceCatalog/`, `CatalogImages/`
+- `app/Policies/DeviceCatalogEntryPolicy.php`, `CatalogImagePolicy.php`
+- `app/Http/Controllers/CatalogImagePreviewController.php`, `routes/web.php`
+- `database/migrations/2026_11_11_000035_*`, `2026_11_11_000036_*`
+- `tests/Feature/DeviceCatalogFoundationTest.php`, `CatalogImageProcessorTest.php`, `CatalogPanelAccessTest.php`
 - `docs/decisions.md` ADR-090
-- `docs/deployment-runbook.md`, `scripts/` for the deployment path
 - `logs/errors.md`, `logs/progress.md`, `logs/handoff.md`
 
 ## Checkpoints
 
+- F17-02 catalog media/platform curation commit
 - `786c5b6` F17-01 optional device catalog foundation
 - `e00ff54` F12-03 deployment automation, current-release guard, and rollback verification
 - `c7acbc5` F12-01 deployment target record (blocked)
