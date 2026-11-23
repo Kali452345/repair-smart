@@ -1,5 +1,13 @@
 # Repair Smart Handoff
 
+## Latest session — 2026-11-23 GitHub checkpoint
+
+- Branch main. Implementation checkpoint `45722a1c19c5831da6449363bca7137befae263c` includes all previously uncommitted project changes through the November 22 collected-repair, counter and BMS SMS work, including the associated migrations, catalog and tests.
+- GitHub API confirmed `Kali452345/repair-smart` is private and uses main as its default branch. The staged scan excluded local environment files, actual credentials, generated builds, dependencies, preview runtime data and archives.
+- Verification for this checkpoint passed 163 frontend tests, strict TypeScript, production build, 84 focused PHP tests with 823 assertions, full Pint, Composer validation, the database-guard and runtime-cache shell checks, and staged whitespace review. The earlier November 22 full run is recorded below.
+- Final counter build verified at `sha256-5a9333b4422c7269a830299e29d793fc1f8a3d2c5ab19b82b48271561fc817d1`. Commit records sources and migrations. Preview data, credentials and deployment configuration were left in place.
+- Next task remains provider/handset and deployment acceptance. Preserve pending preview records. See the November 22 handoff for the current SMS and collected-repair behavior.
+
 ## Latest session — 2026-11-22 BMS Africa SMS provider integration (ADR-107) and collected repair records (ADR-106)
 
 - Main baseline 98e304f. Preserve the dirty working tree and `repair_smart_preview` data/processes.
