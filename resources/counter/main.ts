@@ -11,6 +11,9 @@ if (!root) {
 }
 
 const controller = new CounterController(root);
+window.addEventListener('beforeunload', (event) => {
+    if (controller.hasTransientUnlock()) { event.preventDefault(); event.returnValue = ''; }
+});
 const transport = createTabTransport();
 const coordinator = transport
     ? new UpdateCoordinator({

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=guard-test-database.sh
+source "$SCRIPT_DIR/guard-test-database.sh"
+
 : "${DB_TEST_DATABASE:?Set DB_TEST_DATABASE before running this script.}"
 : "${DB_MIGRATION_USERNAME:?Set DB_MIGRATION_USERNAME before running this script.}"
 : "${DB_MIGRATION_PASSWORD:?Set DB_MIGRATION_PASSWORD before running this script.}"
@@ -14,7 +18,6 @@ for name in "$DB_TEST_DATABASE" "$DB_MIGRATION_USERNAME" "$DB_USERNAME"; do
     fi
 done
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 if [[ "${PSQL_MODE:-sudo}" == "direct" ]]; then
     if ! psql -d postgres -tAc "select 1 from pg_database where datname='${DB_TEST_DATABASE}'" | grep -q 1; then

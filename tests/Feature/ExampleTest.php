@@ -11,7 +11,8 @@ class ExampleTest extends TestCase
         $this->get('/')
             ->assertOk()
             ->assertSee('Repair Smart')
-            ->assertSee('Repair tracking for electronics shops.');
+            ->assertSee('Good repairs.')
+            ->assertSee('Open repair counter');
     }
 
     public function test_the_liveness_endpoint_loads(): void

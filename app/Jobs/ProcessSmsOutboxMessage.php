@@ -44,6 +44,11 @@ final class ProcessSmsOutboxMessage implements ShouldQueue
         SmsProvider $provider,
         SmsTemplates $templates,
     ): void {
+        // Recovery pause preserves the intent and attempts; never mark it suppressed.
+        if (! config('services.sms_delivery_enabled', true)) {
+            return;
+        }
+
         $ownerId = (string) Str::uuid7();
         $message = $delivery->claim($this->shopId, $this->messageId, $ownerId);
 
@@ -80,8 +85,13 @@ final class ProcessSmsOutboxMessage implements ShouldQueue
                 $payload['template_key'],
                 $payload['shop_name'],
                 $payload['tracking_url'],
+                is_string($payload['status_label'] ?? null) ? $payload['status_label'] : null,
             );
-            $sms = new SmsMessage($message->recipient, $body);
+            $sms = new SmsMessage(
+                recipient: $message->recipient,
+                body: $body,
+                senderId: SmsMessage::formatSenderId($payload['shop_name']),
+            );
         } catch (InvalidArgumentException) {
             $delivery->record($message, $ownerId, SmsSendResult::failed(
                 'invalid_message',

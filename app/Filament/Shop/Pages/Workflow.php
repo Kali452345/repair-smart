@@ -41,9 +41,12 @@ class Workflow extends Page
         return $schema
             ->components([
                 Toggle::make('collection_sms_enabled')
-                    ->label('Send a collection-ready SMS by default'),
+                    ->label('Send a collection-ready SMS by default')
+                    ->helperText('Warning: turning this off immediately suppresses any queued, unsent Ready for Collection SMS messages.'),
                 Repeater::make('statuses')
                     ->label('Status labels')
+                    ->helperText('Staff labels appear in the counter app. Public labels appear on customer tracking pages and SMS notifications.')
+                    ->itemLabel(fn (array $state): ?string => isset($state['key']) ? ucfirst(str_replace('_', ' ', (string) $state['key'])) : null)
                     ->schema([
                         TextInput::make('key')
                             ->label('Stable key')
@@ -58,7 +61,7 @@ class Workflow extends Page
                             ->required()
                             ->maxLength(80),
                     ])
-                    ->columns(3)
+                    ->columns(['default' => 1, 'lg' => 3])
                     ->addable(false)
                     ->deletable(false)
                     ->reorderable(false),

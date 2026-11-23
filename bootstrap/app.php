@@ -31,6 +31,9 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         then: function (): void {
+            Route::middleware(AssignRequestId::class)
+                ->group(base_path('routes/counter-public.php'));
+
             Route::middleware('counter')
                 ->prefix('api/counter/v1')
                 ->name('counter.')
@@ -38,6 +41,11 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trimStrings(except: ['unlock_value']);
+        $middleware->trustHosts(at: fn (): array => [
+            '^'.preg_quote((string) parse_url(config('app.url'), PHP_URL_HOST), '/').'$',
+        ], subdomains: false);
+
         $middleware->web(
             append: [EnsureUserIsEnabled::class],
             prepend: [AssignRequestId::class],

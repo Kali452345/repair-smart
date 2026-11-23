@@ -22,6 +22,10 @@ final class HubtelSmsProvider implements SmsProvider
 
     public function send(SmsMessage $message): SmsSendResult
     {
+        if (! $this->config->get('services.sms_delivery_enabled', true)) {
+            return SmsSendResult::failed('delivery_paused', 'SMS delivery is paused for recovery.');
+        }
+
         $settings = $this->settings();
 
         if ($settings === null) {
@@ -61,6 +65,10 @@ final class HubtelSmsProvider implements SmsProvider
 
     public function lookupStatus(string $providerMessageId): ?SmsStatusResult
     {
+        if (! $this->config->get('services.sms_delivery_enabled', true)) {
+            return null;
+        }
+
         $settings = $this->settings();
 
         if ($settings === null) {

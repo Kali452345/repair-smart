@@ -3,6 +3,7 @@
 namespace App\Invitations;
 
 use App\Audit\AuditLogger;
+use App\Enums\MembershipRole;
 use App\Models\Branch;
 use App\Models\MembershipBranchGrant;
 use App\Models\ShopInvitation;
@@ -47,7 +48,7 @@ final class InvitationRedeemer
                 throw (new ModelNotFoundException)->setModel(ShopInvitation::class);
             }
 
-            $shop = $invitation->shop;
+            $shop = $invitation->shop()->lockForUpdate()->first();
 
             if (! $shop || ! $shop->enabled) {
                 throw (new ModelNotFoundException)->setModel(ShopInvitation::class);
@@ -102,6 +103,11 @@ final class InvitationRedeemer
                 $createdUser = true;
             }
 
+            $existingMembership = ShopMembership::where('shop_id', $shop->id)->where('user_id', $user->id)->lockForUpdate()->first();
+            if ($existingMembership?->role === MembershipRole::Owner && $invitation->role !== MembershipRole::Owner) {
+                throw ValidationException::withMessages(['email' => 'A staff invitation cannot change an existing shop owner into a staff role.']);
+            }
+
             $membership = ShopMembership::updateOrCreate(
                 [
                     'shop_id' => $invitation->shop_id,
@@ -141,9 +147,9 @@ final class InvitationRedeemer
                         ['enabled' => true],
                     );
                 }
-            } elseif ($invitation->role->value === 'front_desk') {
+            } elseif ($invitation->role->usesBranchGrants()) {
                 throw ValidationException::withMessages([
-                    'branch_ids' => 'This front-desk invitation has no branch grants.',
+                    'branch_ids' => 'This staff invitation has no branch grants.',
                 ]);
             }
 

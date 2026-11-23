@@ -1,4 +1,5 @@
-import type { CounterState, RepairSummary, RepairStatusChoice } from '../types';
+import type { CounterState, QueueView, RepairSummary, RepairStatusChoice } from '../types';
+import { icon } from '../icons';
 
 function escapeHtml(value: string): string {
     return value
@@ -13,7 +14,15 @@ export function statusLabel(status: string, statuses: RepairStatusChoice[]): str
     return statuses.find((candidate) => candidate.key === status)?.staff_label ?? status;
 }
 
-export function matchesQueue(repair: RepairSummary, query: string, status: string, statuses: RepairStatusChoice[]): boolean {
+export function matchesView(status: string, view: QueueView): boolean {
+    return view === 'all' || (view === 'collected') === (status === 'collected');
+}
+
+export function matchesQueue(repair: RepairSummary, query: string, status: string, statuses: RepairStatusChoice[], view: QueueView = 'all'): boolean {
+    if (!matchesView(repair.status, view)) {
+        return false;
+    }
+
     if (status !== 'all' && repair.status !== status) {
         return false;
     }
@@ -44,8 +53,10 @@ function shopBranchSelector(state: CounterState): string {
         .map((branch) => `<option value="${escapeHtml(branch.id)}" ${branch.id === state.scope?.branch.id ? 'selected' : ''}>${escapeHtml(branch.name)}</option>`)
         .join('');
 
+    const singleScope = state.shops.length === 1 && state.scope.shop.branches.length === 1;
+
     return `
-        <div class="mt-6 grid gap-4 sm:grid-cols-2">
+        <div class="scope-selector${singleScope ? ' scope-selector--single' : ''}">
             <label class="text-sm font-medium text-stone-700">
                 Shop
                 <select data-counter-shop class="mt-1 block min-h-11 w-full rounded-md border border-stone-300 bg-white px-3 text-base text-stone-900">${shops}</select>
@@ -77,30 +88,34 @@ function row(repair: RepairSummary, statuses: RepairStatusChoice[]): string {
     const label = statusLabel(repair.status, statuses);
     const search = `${repair.reference} ${repair.device_summary} ${label} ${repair.status}`.toLowerCase();
 
+    const deviceIcon = /laptop|notebook|macbook|elitebook/i.test(repair.device_summary) ? 'laptop' : 'phone';
+    const trailingIcon = icon(repair.pending ? 'clock' : 'arrow', `repair-open${repair.pending ? ' is-pending' : ''}`);
     return `
-        <a
-            href="#repair-${escapeHtml(repair.repair_id)}"
-            data-counter-job="${escapeHtml(repair.repair_id)}"
-            data-queue-row
-            data-status="${escapeHtml(repair.status)}"
-            data-pending="${repair.pending ? '1' : '0'}"
-            data-search="${escapeHtml(search)}"
-            class="block min-h-11 min-w-0 break-words rounded-lg border border-stone-200 bg-white p-4 shadow-sm transition hover:border-stone-300 hover:bg-stone-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
-        >
-            <div class="flex flex-wrap items-start justify-between gap-2">
-                <div class="min-w-0">
-                    <p class="font-semibold text-stone-900">${escapeHtml(repair.reference)}</p>
-                    <p class="mt-1 text-sm text-stone-600">${escapeHtml(repair.device_summary)}</p>
-                    ${repair.pending ? '<p class="mt-1 text-xs font-medium text-amber-800">Pending sync · local reference</p>' : ''}
-                </div>
-                <span class="max-w-full break-words rounded-full ${repair.pending ? 'bg-amber-100 text-amber-900' : 'bg-teal-50 text-teal-800'} px-2.5 py-1 text-right text-xs font-medium">${escapeHtml(label)}</span>
-            </div>
-            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600">
-                <span>Version ${repair.version}</span>
-                <span>Updated ${escapeHtml(formatUpdated(repair.updated_at))}</span>
-            </div>
-        </a>
-    `;
+        <a href="#repair-${escapeHtml(repair.repair_id)}" data-counter-job="${escapeHtml(repair.repair_id)}" data-queue-row
+            data-status="${escapeHtml(repair.status)}" data-pending="${repair.pending ? '1' : '0'}" data-search="${escapeHtml(search)}" class="repair-row${repair.status === 'collected' ? ' is-collected' : ''}">
+            <span class="device-glyph">${icon(deviceIcon)}</span>
+            <div class="repair-row-device"><p class="repair-reference">${escapeHtml(repair.reference)}</p><p class="repair-device-name">${escapeHtml(repair.device_summary)}</p>
+                ${repair.pending ? '<p class="repair-pending">Pending sync · local reference</p>' : ''}</div>
+            <span class="repair-status status-${escapeHtml(repair.status)} ${repair.pending ? 'status-pending' : ''}"><span aria-hidden="true"></span>${escapeHtml(label)}</span>
+            <span class="repair-updated"><span>${repair.pending ? 'Saved on this device' : repair.status === 'collected' ? 'Collected' : 'Updated'}</span><time>${escapeHtml(formatUpdated(repair.updated_at))}</time></span>
+            ${trailingIcon}
+        </a>`;
+}
+
+function queueTab(view: QueueView, label: string, count: number, current: QueueView): string {
+    return `<button type="button" data-queue-view="${view}" aria-pressed="${view === current ? 'true' : 'false'}"><span>${label}</span><b>${count}</b></button>`;
+}
+
+export function emptyFilterCopy(view: QueueView, filtered: boolean, collectedCount: number): { title: string; text: string } {
+    if (!filtered && view === 'collected') {
+        return { title: 'No collected devices yet.', text: 'Devices you hand over stay here as a record. Use Check existing repair to find older ones.' };
+    }
+
+    if (!filtered && view === 'active' && collectedCount > 0) {
+        return { title: 'No active repairs right now.', text: `${collectedCount} collected ${collectedCount === 1 ? 'device is' : 'devices are'} kept under the Collected tab.` };
+    }
+
+    return { title: 'No repairs match this search or status filter.', text: 'Clear the filters to see every job cached for this branch.' };
 }
 
 function issuesSection(state: CounterState): string {
@@ -159,7 +174,7 @@ function authPauseBanner(state: CounterState): string {
         return '';
     }
 
-    return `<p data-auth-paused role="status" class="mt-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">Your session expired. Queued work is locked on this device. <a href="/login" class="font-semibold underline underline-offset-2">Sign in as the same staff user</a> to resume it.</p>`;
+    return `<p data-auth-paused role="status" class="mt-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">Your session expired. Queued work is locked on this device. <a href="/login?return_to=/counter" class="font-semibold underline underline-offset-2">Sign in as the same staff user</a> to resume it.</p>`;
 }
 
 function discardButton(state: CounterState): string {
@@ -207,111 +222,54 @@ function offlineBanner(state: CounterState): string {
         ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(state.lastSyncedAt))
         : 'earlier';
 
-    return `<p data-offline-banner role="status" class="mt-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">Offline working set from ${escapeHtml(synced)}. New intakes can be saved on this device; status changes need a connection.</p>`;
+    return `<p data-offline-banner role="status" class="mt-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950">Offline working set from ${escapeHtml(synced)}.${state.scope?.shop.role === 'technician' ? '' : ' New intakes are saved on this device.'} Reconnect to load repair details and sync your work.</p>`;
 }
 
 export function renderQueue(state: CounterState): string {
     const bootstrap = state.bootstrap;
-
-    if (!bootstrap) {
-        return '';
-    }
-
+    if (!bootstrap) return '';
     const statuses = bootstrap.statuses;
-    const statusOptions = statuses
-        .map((status) => `<option value="${escapeHtml(status.key)}" ${state.queueStatus === status.key ? 'selected' : ''}>${escapeHtml(status.staff_label)}</option>`)
-        .join('');
-    const controls = `
-        <div class="mt-6 grid gap-3 sm:grid-cols-2">
-            <label class="text-sm font-medium text-stone-700">
-                Search this branch
-                <input
-                    type="search"
-                    data-counter-search
-                    value="${escapeHtml(state.queueSearch)}"
-                    placeholder="Reference, device, status"
-                    autocomplete="off"
-                    class="mt-1 block min-h-11 w-full rounded-md border border-stone-300 bg-white px-3 text-base text-stone-900 placeholder:text-stone-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30"
-                >
-            </label>
-            <label class="text-sm font-medium text-stone-700">
-                Status
-                <select data-counter-filter class="mt-1 block min-h-11 w-full rounded-md border border-stone-300 bg-white px-3 text-base text-stone-900">
-                    <option value="all" ${state.queueStatus === 'all' ? 'selected' : ''}>All statuses</option>
-                    ${statusOptions}
-                </select>
-            </label>
-        </div>
-    `;
+    const activeRepairs = bootstrap.recent.filter((repair) => repair.status !== 'collected');
+    const collectedCount = bootstrap.recent.length - activeRepairs.length;
+    const view = state.queueView;
+    const viewTotal = view === 'all' ? bootstrap.recent.length : view === 'collected' ? collectedCount : activeRepairs.length;
+    const ready = bootstrap.recent.filter((repair) => repair.status === 'ready' && !repair.pending).length;
+    const pending = bootstrap.recent.filter((repair) => repair.pending).length;
     const offlineWritable = !state.authPaused && state.storageStatus === 'ready' && state.lease === 'valid';
-    const newIntake = `
-        <button type="button" data-counter-new-intake ${state.offline && !offlineWritable ? 'disabled' : ''} class="inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-5 text-sm font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
-            New intake
-        </button>
-    `;
-
-    if (bootstrap.recent.length === 0) {
-        return `
-            <div class="mx-auto w-full max-w-2xl px-5 py-10 sm:px-8">
-                <div class="flex flex-wrap items-end justify-between gap-4">
-                    <div>
-                        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Connected</p>
-                        <h1 class="mt-2 text-3xl font-semibold tracking-tight">Repair queue</h1>
-                        <p class="mt-2 text-sm text-stone-600">No repairs are cached in this branch yet.</p>
-                    </div>
-                    ${newIntake}
-                </div>
-                ${shopBranchSelector(state)}
-                ${issuesSection(state)}
-                <div data-empty-branch class="mt-8 rounded-lg border border-dashed border-stone-300 bg-white px-5 py-8 text-center">
-                    <p class="font-medium text-stone-800">No repairs in this branch yet.</p>
-                    <p class="mt-2 text-sm text-stone-600">Start a new intake to create the first job.</p>
-                    <p class="mt-2 text-xs text-stone-600">An empty branch and a filtered-empty queue are different states.</p>
-                </div>
-                <p data-counter-notice role="status" aria-live="polite" hidden class="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"></p>
-                ${offlineBanner(state)}
-                ${offlineBanner(state)}
-            ${authPauseBanner(state)}
-            ${syncButton(state)}
-            ${discardButton(state)}
-            ${storageStatus(state)}
-            </div>
-        `;
-    }
-
-    return `
-        <div class="mx-auto w-full max-w-2xl px-5 py-10 sm:px-8">
-            <div class="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Connected</p>
-                    <h1 class="mt-2 text-3xl font-semibold tracking-tight">Repair queue</h1>
-                    <p class="mt-2 text-sm text-stone-600"><span data-queue-visible-count>${bootstrap.recent.length}</span> of ${bootstrap.recent.length} jobs in this branch.</p>
-                </div>
-                ${newIntake}
-            </div>
-
-            ${shopBranchSelector(state)}
-            ${controls}
-            ${issuesSection(state)}
-
-            <p data-counter-notice role="status" aria-live="polite" hidden class="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"></p>
-
-            <div data-queue-list class="mt-5 space-y-3">
-                ${bootstrap.recent.map((repair) => row(repair, statuses)).join('')}
-            </div>
-
-            <div data-empty-filter hidden class="mt-5 rounded-lg border border-dashed border-stone-300 bg-white px-5 py-8 text-center">
-                <p class="font-medium text-stone-800">No repairs match this search or status filter.</p>
-                <p class="mt-2 text-sm text-stone-600">Clear the filters to see every job cached for this branch.</p>
-                <button type="button" data-counter-clear-filters class="mt-4 inline-flex min-h-11 items-center justify-center rounded-md border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Clear filters</button>
-            </div>
-
-            ${offlineBanner(state)}
-            ${authPauseBanner(state)}
-            ${syncButton(state)}
-            ${discardButton(state)}
-            ${storageStatus(state)}
-            <p class="mt-2 text-xs leading-5 text-stone-600">Cursor ${escapeHtml(bootstrap.cursor)}. Data stays scoped to the selected shop and branch.</p>
+    const connection = state.authPaused ? 'Sign-in needed' : state.offline ? 'Working offline' : 'Connected';
+    return `<div class="queue-workspace">
+        <div class="page-heading">
+            <div><p class="page-eyebrow"><span class="live-dot ${state.offline || state.authPaused ? 'is-offline' : ''}"></span>${connection}<span class="eyebrow-separator">/</span>YOUR DAILY WORKSPACE</p>
+                <h1>Repair queue</h1><p class="page-description">A clear view of every next step.</p></div>
+            <div class="queue-actions">${state.scope?.shop.role !== 'technician' ? `<button type="button" data-counter-new-intake ${state.offline && !offlineWritable ? 'disabled' : ''} class="primary-action">${icon('plus')}New intake</button><button type="button" data-counter-check-repair class="secondary-action">Check existing repair</button>` : ''}<button type="button" data-counter-technician class="secondary-action">Technician desk</button></div>
         </div>
-    `;
+        <section class="queue-overview" aria-label="Repairs on this device">
+            <div class="overview-card"><span class="metric-icon">${icon('grid')}</span><p>Active repairs</p><strong>${activeRepairs.length.toString().padStart(2, '0')}</strong><span class="metric-caption">Not yet collected</span></div>
+            <div class="overview-card overview-ready"><span class="metric-icon">${icon('check')}</span><p>Ready for collection</p><strong>${ready.toString().padStart(2, '0')}</strong><span class="metric-caption">Ready repairs in this working set</span></div>
+            <div class="overview-card"><span class="metric-icon">${icon('clock')}</span><p>Waiting to sync</p><strong>${pending.toString().padStart(2, '0')}</strong><span class="metric-caption">Repairs with local changes</span></div>
+        </section>
+        ${state.scope?.shop.role === 'technician' ? '' : '<section class="branch-finance" data-branch-finance aria-label="Branch payments"></section>'}
+        ${shopBranchSelector(state)}
+        ${offlineBanner(state)}${authPauseBanner(state)}${issuesSection(state)}
+        <p data-counter-notice tabindex="-1" role="status" aria-live="polite" hidden class="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"></p>
+        ${bootstrap.recent.length === 0 ? `
+            <div data-empty-branch class="queue-empty"><span class="empty-symbol">${icon('phone')}</span><h2>No repairs in this branch yet.</h2><p>${state.scope?.shop.role === 'technician' ? 'Use Technician desk to search by repair reference, or switch branch if needed.' : 'Start a new intake to create the first job.'}</p></div>
+        ` : `
+            <section class="queue-panel" aria-label="Branch repair list">
+                <div class="queue-panel-heading"><div><h2>Your repairs <span data-queue-view-total-badge>${viewTotal}</span></h2><p><span data-queue-visible-count>${viewTotal}</span> of <span data-queue-view-total>${viewTotal}</span> <span data-queue-view-noun>${view === 'collected' ? 'collected' : view === 'all' ? 'repairs' : 'active jobs'}</span> in this branch.</p></div><span class="list-view-label">${icon('grid')}Working set</span></div>
+                <div class="queue-tabs" role="group" aria-label="Repair list">
+                    ${queueTab('active', 'Active', activeRepairs.length, view)}${queueTab('collected', 'Collected', collectedCount, view)}${queueTab('all', 'All', bootstrap.recent.length, view)}
+                </div>
+                <div class="queue-filters">
+                    <label>Search this branch<input type="search" data-counter-search value="${escapeHtml(state.queueSearch)}" placeholder="Search jobs" autocomplete="off"></label>
+                    <label data-queue-status-field ${view === 'collected' ? 'hidden' : ''}>Status<select data-counter-filter><option value="all" ${state.queueStatus === 'all' ? 'selected' : ''}>All statuses</option>${statuses.filter((status) => status.key !== 'collected').map((status) => `<option value="${escapeHtml(status.key)}" ${state.queueStatus === status.key ? 'selected' : ''}>${escapeHtml(status.staff_label)}</option>`).join('')}</select></label>
+                </div>
+                <div class="queue-column-labels" aria-hidden="true"><span>DEVICE / REFERENCE</span><span>STATUS</span><span>LAST UPDATE</span></div>
+                <div data-queue-list>${bootstrap.recent.map((repair) => row(repair, statuses)).join('')}</div>
+                <p class="queue-history-hint">Looking for an older handover? Use <strong>Check existing repair</strong> to search every repair in this branch, including collected ones.</p>
+                <div data-empty-filter hidden class="queue-empty"><h2 data-empty-title>No repairs match this search or status filter.</h2><p data-empty-text>Clear the filters to see every job cached for this branch.</p><button type="button" data-counter-clear-filters class="secondary-action">Clear filters</button></div>
+            </section>
+        `}
+        <div class="queue-footer"><div>${storageStatus(state)}</div><div class="queue-recovery-actions">${syncButton(state)}${discardButton(state)}</div></div>
+    </div>`;
 }

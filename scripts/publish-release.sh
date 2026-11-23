@@ -180,11 +180,7 @@ chmod 0775 "$NEW_DIR/bootstrap/cache" 2>/dev/null || true
 
 # Compile caches against the shared environment before switching traffic.
 release_note "Preparing configuration and view caches."
-(
-    cd "$NEW_DIR"
-    php artisan config:cache --no-interaction --no-ansi >/dev/null
-    php artisan view:cache --no-interaction --no-ansi >/dev/null
-)
+"$SCRIPT_DIR/cache-runtime-release.sh" "$NEW_DIR"
 
 release_note "Switching the current symlink."
 ln -sfn "$NEW_DIR" "$TARGET/.current.next"

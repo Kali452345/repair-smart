@@ -1,0 +1,50 @@
+@page device58 { size: 58mm 40mm; margin: 2mm; }
+@page device80 { size: 80mm 45mm; margin: 2mm; }
+@page device50 { size: 50mm 30mm; margin: 2mm; }
+@page paperA4 { size: A4; margin: 10mm; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; padding: 24px 16px; background: #f2f5ec; color: #173c2b; font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 460px; margin: auto; }
+h1 { font-size: 29px; letter-spacing: -1px; margin: 10px 0; }
+h2 { font-size: 20px; margin: 26px 0 8px; }
+p { margin: 0 0 12px; }
+.eyebrow { font-size: 10px; letter-spacing: 1px; }
+label { display: grid; gap: 6px; margin-block: 14px; font-size: 13px; }
+input, select { width: 100%; min-height: 44px; border: 1px solid #a8b9a2; border-radius: 8px; padding: 9px; color: #173c2b; background: white; font-size: 16px; }
+button, a { display: inline-flex; justify-content: center; align-items: center; min-height: 44px; padding: 10px 16px; border-radius: 8px; font: 600 14px system-ui, sans-serif; }
+button { border: 1px solid #b4ca81; background: #d9f385; color: #173c2b; cursor: pointer; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.secondary { background: white; border: 1px solid #a8b9a2; color: #173c2b; text-decoration: none; }
+.hint { font-size: 12px; color: #4c6450; margin-top: 12px; }
+.label-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-block: 10px; }
+.label-feedback:empty { display: none; }
+.label-alert { font-size: 13px; font-weight: 600; color: #9c2b28; background: #fdf0ef; border: 1px solid #ecc6c4; border-radius: 8px; padding: 8px 10px; margin-top: 10px; }
+.label-stage { overflow-x: auto; margin-block: 22px; padding: 18px; background: #e3e9dc; border: 1px solid #cdd8c9; border-radius: 12px; }
+main { page: device58; }
+body[data-label-format='80'] main { page: device80; }
+body[data-label-format='50'] main { page: device50; }
+body[data-label-format='a4'] main { page: paperA4; }
+.device-label { width: 54mm; height: 36mm; margin: auto; padding: 0; color: black; background: white; font-family: Arial, sans-serif; overflow: hidden; }
+.device-label p { margin: 0; }
+.label-shop { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: bold; font-size: 8.5pt; line-height: 1.15; }
+.label-branch { font-size: 7.5pt; line-height: 1.15; overflow-wrap: anywhere; }
+.label-reference { font: bold 19pt/1.15 ui-monospace, monospace; white-space: nowrap; letter-spacing: -.4pt; margin-block: 1mm !important; }
+.label-device { font-size: 8.5pt; line-height: 1.15; overflow-wrap: anywhere; }
+.label-model-code { font: bold 8.5pt/1.15 ui-monospace, monospace; overflow-wrap: anywhere; }
+.label-date { font-size: 7pt; line-height: 1.15; margin-top: 1mm !important; }
+body[data-label-format='80'] .device-label { width: 76mm; height: 41mm; }
+body[data-label-format='50'] .device-label { width: 46mm; height: 26mm; }
+body[data-label-format='50'] .label-shop { font-size: 7.5pt; line-height: 1.1; }
+body[data-label-format='50'] .label-branch, body[data-label-format='50'] .label-device, body[data-label-format='50'] .label-model-code { font-size: 6.5pt; line-height: 1.1; }
+body[data-label-format='50'] .label-reference { font-size: 15pt; line-height: 1.1; margin-block: .4mm !important; }
+body[data-label-format='50'] .label-date { font-size: 6pt; line-height: 1.1; margin-top: .4mm !important; }
+body[data-label-format='a4'] .device-label { width: 58mm; height: auto; min-height: 40mm; padding: 2mm; border: 1px dashed #555; }
+@media (max-width: 460px) { .label-actions > * { flex: 1 1 180px; } }
+@media print {
+    body { margin: 0; padding: 0; background: white; }
+    main { max-width: none; margin: 0; }
+    .screen-only { display: none !important; }
+    .label-stage { margin: 0; padding: 0; border: 0; background: transparent; border-radius: 0; overflow: visible; }
+    .device-label { margin: 0; break-inside: avoid; }
+}

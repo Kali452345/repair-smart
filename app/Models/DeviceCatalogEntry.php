@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Global, curated device reference data. It is optional reference material;
@@ -34,6 +35,29 @@ class DeviceCatalogEntry extends Model
         'source',
         'verified_at',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $entry): void {
+            if (! $entry->isPublished()) {
+                return;
+            }
+
+            $errors = [];
+
+            if (blank($entry->source)) {
+                $errors['source'] = 'Record the source of the facts before publishing.';
+            }
+
+            if ($entry->verified_at === null) {
+                $errors['verified_at'] = 'Record when the facts were verified before publishing.';
+            }
+
+            if ($errors !== []) {
+                throw ValidationException::withMessages($errors);
+            }
+        });
+    }
 
     /**
      * @return array<string, string>

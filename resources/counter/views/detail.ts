@@ -1,4 +1,7 @@
 import type { CounterState, RepairDetail, RepairStatusChoice } from '../types';
+import { repairUnlockHtml } from '../repair-unlock';
+import { renderRepairHandoff } from './handoff';
+import { icon } from '../icons';
 
 function escapeHtml(value: string): string {
     return value
@@ -32,19 +35,35 @@ function formatTime(value: string | null): string {
     }).format(date);
 }
 
+function transitionClasses(key: string): string {
+    if (key === 'ready') {
+        return 'border-lime-500 bg-[#d9f18c] text-[#163423] hover:bg-[#cce977]';
+    }
+
+    if (key === 'collected') {
+        return 'border-stone-900 bg-stone-900 text-white hover:bg-stone-700';
+    }
+
+    if (key === 'unrepairable' || key === 'cancelled') {
+        return 'border-red-300 bg-white text-red-900 hover:bg-red-50';
+    }
+
+    return 'border-stone-300 bg-white text-stone-800 hover:bg-stone-100';
+}
+
 function shell(state: CounterState, body: string): string {
     const notice = state.notice
         ? `<p data-detail-notice role="status" aria-live="polite" class="mt-4 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900">${escapeHtml(state.notice)}</p>`
         : '<p data-detail-notice role="status" aria-live="polite" class="mt-4 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900" hidden></p>';
 
     return `
-        <div class="mx-auto w-full max-w-2xl px-5 py-8 sm:px-8">
-            <div class="flex flex-wrap items-end justify-between gap-4">
+        <div class="detail-workspace" data-detail-id="${escapeHtml(state.detail?.id ?? '')}" data-job-view="overview">
+            <div class="job-detail-heading flex flex-wrap items-end justify-between gap-4">
                 <div>
                     <p class="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Job detail</p>
                     <h1 class="mt-2 text-3xl font-semibold tracking-tight">${escapeHtml(state.detail?.reference ?? 'Repair')}</h1>
                 </div>
-                <button type="button" data-detail-back class="inline-flex min-h-11 items-center justify-center rounded-md border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Back to queue</button>
+                <button type="button" data-detail-back class="inline-flex min-h-11 items-center justify-center rounded-md border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">${state.scope?.shop.role === 'technician' ? 'Technician desk' : 'Back to queue'}</button>
             </div>
 
             ${notice}
@@ -68,24 +87,33 @@ export function renderDetail(state: CounterState): string {
             <div data-detail-error class="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
                 ${escapeHtml(state.detailError ?? 'The repair could not be loaded. Return to the queue and try again.')}
             </div>
-            <p class="mt-4 text-sm text-stone-600">Return to the queue to choose another job or refresh the branch scope.</p>
+            <button type="button" data-detail-retry class="secondary-action mt-3">Try again</button>
         `);
     }
 
     const repair = state.detail;
+    const technician = state.scope?.shop.role === 'technician';
     const statuses = state.bootstrap?.statuses ?? [];
     const currentLabel = repair.status_label || statusLabel(repair.status_key, statuses);
     const latest = repair.latest_event;
-    const transitions = repair.allowed_transitions.map((key) => `
+    const transitions = repair.allowed_transitions.map((key) => {
+        const label = statusLabel(key, statuses);
+        const busy = state.detailSubmitting && state.pendingStatus === key;
+
+        return `
         <button
             type="button"
             data-counter-transition="${escapeHtml(key)}"
             ${state.detailSubmitting ? 'disabled' : ''}
-            class="inline-flex min-h-11 items-center justify-center rounded-md border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:cursor-not-allowed disabled:opacity-50"
+            ${busy ? 'aria-busy="true"' : ''}
+            class="inline-flex min-h-11 items-center justify-center rounded-md border px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 disabled:cursor-not-allowed disabled:opacity-50 ${transitionClasses(key)}"
         >
-            ${escapeHtml(statusLabel(key, statuses))}
+            ${escapeHtml(busy ? `${label}…` : label)}
         </button>
-    `).join('');
+    `;
+    }).join('');
+    const hasLongComplaint = Boolean(repair.complaint && (repair.complaint.length > 90 || repair.complaint.includes('\n')));
+    const showsCollected = repair.allowed_transitions.includes('collected');
     const conflict = state.conflict;
     const conflictPanel = conflict
         ? `
@@ -107,60 +135,58 @@ export function renderDetail(state: CounterState): string {
     const detailError = state.detailError
         ? `<div data-detail-error class="mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">${escapeHtml(state.detailError)}</div>`
         : '';
-    const locked = state.detailSubmitting;
 
     return shell(state, `
-        <section class="mt-6 rounded-lg border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <p class="text-sm font-medium text-stone-600">Current status</p>
-                    <p class="mt-1 break-words text-2xl font-semibold tracking-tight">${escapeHtml(currentLabel)}</p>
-                    <p class="mt-2 text-sm text-stone-600">Version ${repair.version}</p>
-                </div>
-                <span class="rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">Staff view</span>
-            </div>
-
-            <dl class="mt-5 grid gap-4 border-t border-stone-200 pt-5 text-sm sm:grid-cols-2">
-                <div>
-                    <dt class="text-stone-600">Device</dt>
-                    <dd class="mt-1 font-medium text-stone-900">${escapeHtml(repair.device_summary)}</dd>
-                    <dd class="mt-1 text-stone-600">${escapeHtml([repair.device.type, repair.device.make, repair.device.model].filter(Boolean).join(' · '))}</dd>
-                </div>
-                <div>
-                    <dt class="text-stone-600">Customer</dt>
-                    <dd class="mt-1 font-medium text-stone-900">${escapeHtml(repair.customer.name ?? '—')}</dd>
-                    <dd class="mt-1 text-stone-600">${escapeHtml(repair.customer.phone ?? 'No phone')}</dd>
-                </div>
-                <div class="sm:col-span-2">
-                    <dt class="text-stone-600">Complaint</dt>
-                    <dd class="mt-1 whitespace-pre-line text-stone-900">${escapeHtml(repair.complaint ?? '—')}</dd>
-                </div>
-                <div class="sm:col-span-2">
-                    <dt class="text-stone-600">Latest public event</dt>
-                    <dd class="mt-1 text-stone-900">${latest ? `${escapeHtml(latest.label)} · ${escapeHtml(formatTime(latest.at))}` : 'No public event yet'}</dd>
-                </div>
-            </dl>
-        </section>
+        <nav class="job-section-nav" aria-label="Job detail sections">
+            <button type="button" data-job-section="overview" aria-pressed="true">Overview</button>
+            ${technician ? '' : '<button type="button" data-job-section="quote" aria-pressed="false">Quote</button><button type="button" data-job-section="payment" aria-pressed="false">Payments</button>'}
+            <button type="button" data-job-section="work" aria-pressed="false"><span class="job-section-long">Device &amp; notes</span><span class="job-section-short">Notes</span></button>
+            <button type="button" data-job-section="history" aria-pressed="false">History</button>
+        </nav>
 
         ${conflictPanel}
         ${detailError}
 
-        <section class="mt-5 rounded-lg border border-stone-200 bg-white p-5 shadow-sm">
-            <h2 class="text-lg font-semibold">Change status</h2>
-            <p class="mt-1 text-sm text-stone-600">Choose one of the server-approved next statuses for version ${repair.version}.</p>
+        <div data-job-content="overview">
+            <section class="job-summary">
+                <h2>${escapeHtml(repair.device_summary)}</h2>
+                ${!technician && repair.customer ? `<p>${escapeHtml(repair.customer.name ?? 'Customer')}${repair.customer.phone ? ` · ${escapeHtml(repair.customer.phone)}` : ''}</p>` : ''}
+                <div class="job-status-row"><span>Current status</span><strong>${escapeHtml(currentLabel)}</strong><span class="job-version">Version ${repair.version}</span></div>
+                <p class="job-complaint">${escapeHtml(repair.complaint ?? 'No complaint recorded.')}</p>
+                ${repair.status_key === 'collected' ? `<p class="job-collected-note" data-collected-note>${icon('check')}<span><strong>Handed over to the customer${latest?.at ? ` · ${escapeHtml(formatTime(latest.at))}` : ''}.</strong> This job is closed and kept as a record. History and payments stay readable.</span></p>` : ''}
+                ${transitions ? `<h3>Change status</h3><div class="job-status-actions">${transitions}</div>${showsCollected ? '<p class="text-xs text-stone-600">Marking as Collected closes quote changes and hides saved unlock details.</p>' : ''}` : (repair.status_key === 'collected' ? '' : '<p>No further status changes are available.</p>')}
+                ${hasLongComplaint ? `<details class="mt-2 text-sm text-stone-700"><summary class="inline-flex min-h-11 cursor-pointer items-center font-medium text-teal-800 hover:underline">Read full complaint</summary><p class="mt-1 whitespace-pre-wrap text-stone-800">${escapeHtml(repair.complaint ?? '')}</p></details>` : ''}
+            </section>
+            ${technician ? '' : `<button type="button" class="job-quote-summary" data-job-section="quote"><strong>Customer quote</strong><span data-job-quote-summary>Loading…</span></button>`}
+            <button type="button" class="job-quote-summary" data-job-section="work"><strong>Label &amp; device notes</strong><span>${escapeHtml(repair.unlock?.kind ? 'Print label, notes & unlock' : 'Print label & arrival notes')}</span></button>
+            ${technician ? '' : renderTrackingPanel(state)}
+        </div>
+        ${technician ? '' : '<div data-job-content="finance" hidden><section id="repair-finance" data-repair-finance class="repair-finance"></section></div>'}
+        <div data-job-content="work" hidden>
+            <section class="job-summary">
+                <h2>Device &amp; notes</h2>
+                <p>${escapeHtml([repair.device.type, repair.device.make, repair.device.model].filter(Boolean).join(' · '))}</p>
+                ${repair.device.model_code ? `<p>Model code <strong>${escapeHtml(repair.device.model_code)}</strong></p>` : ''}
+                <p class="job-complaint">${escapeHtml(repair.complaint ?? 'No complaint recorded.')}</p>
+                ${repair.condition_note ? `<h3>Condition on arrival</h3><p class="job-complaint">${escapeHtml(repair.condition_note)}</p>` : ''}
+            </section>
+            ${renderRepairHandoff(state, repair)}
+            ${repairUnlockHtml(repair.unlock?.kind, repair.status_key === 'collected', technician, state.offline || state.authPaused)}
+        </div>
+        <div data-job-content="history" hidden>
+            <section class="job-summary">
+                <h2>Repair history</h2>
+                ${latest ? `<p>Latest public event · ${escapeHtml(latest.label)} · ${escapeHtml(formatTime(latest.at))}</p>` : ''}
+                ${repair.history?.length ? `<ol data-repair-history class="job-history">${repair.history.map((event) => `<li><strong>${escapeHtml(event.label)}</strong><time>${escapeHtml(formatTime(event.at))}</time></li>`).join('')}</ol>` : '<p>There are no status changes yet.</p>'}
+            </section>
+        </div>
 
-            <div class="mt-4 flex flex-wrap gap-3">
-                ${transitions !== '' ? transitions : '<p class="text-sm text-stone-600">This status has no further transitions.</p>'}
-            </div>
+    `);
+}
 
-            <p class="mt-4 text-xs leading-5 text-stone-600">
-                The customer’s public timeline shows the new public label after the server accepts the change.
-            </p>
-        </section>
-
-        <section data-detail-share class="mt-5 rounded-lg border border-stone-200 bg-white p-5 shadow-sm">
-            <h2 class="text-lg font-semibold">Customer tracking link</h2>
-            <p class="mt-1 text-sm text-stone-600">Get the current public link only when you need to share it. The link is kept in memory on this screen and is not saved by the counter.</p>
+export function renderTrackingPanel(state: CounterState): string {
+    return `<section id="repair-customer-link" tabindex="-1" data-detail-share class="job-link-card${!state.shareLoading && !state.shareUrl && !state.shareFeedback && !state.offline && !state.authPaused ? ' job-link-compact' : ''}">
+            <h2 tabindex="-1" data-detail-share-heading>Customer tracking link</h2>
 
             ${state.shareLoading
                 ? '<p class="mt-4 text-sm text-stone-600" role="status" aria-live="polite">Preparing the tracking link…</p>'
@@ -171,18 +197,15 @@ export function renderDetail(state: CounterState): string {
                             <input data-detail-share-url type="text" readonly value="${escapeHtml(state.shareUrl)}" class="mt-1 block min-h-11 w-full rounded-md border border-stone-300 bg-stone-50 px-3 font-mono text-xs text-stone-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30">
                         </label>
                         <div class="mt-3 flex flex-wrap gap-2">
+                            <a class="secondary-action" href="${escapeHtml(state.shareUrl)}" target="_blank" rel="noopener noreferrer">Open tracking page</a>
                             <button type="button" data-detail-copy class="inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-4 text-sm font-semibold text-white hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Copy link</button>
                             ${state.canShare ? '<button type="button" data-detail-share-link class="inline-flex min-h-11 items-center justify-center rounded-md border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Share…</button>' : ''}
                         </div>
                     `
-                    : '<button type="button" data-detail-get-link class="mt-4 inline-flex min-h-11 items-center justify-center rounded-md border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Get tracking link</button>'
+                    : state.offline || state.authPaused ? '<p class="text-sm text-stone-600">Reconnect and sign in to generate a link.</p>'
+                    : '<button type="button" data-detail-get-link class="inline-flex min-h-11 items-center justify-center rounded-md border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600">Get tracking link</button>'
             }
 
             <p data-detail-share-feedback class="mt-3 text-sm ${state.shareFeedback?.startsWith('Tracking link copied') || state.shareFeedback?.startsWith('Tracking link shared') ? 'text-teal-800' : 'text-amber-800'}" role="status" aria-live="polite" ${state.shareFeedback ? '' : 'hidden'}>${escapeHtml(state.shareFeedback ?? '')}</p>
-        </section>
-
-        <p class="mt-5 text-xs leading-5 text-stone-600">
-            This screen shows staff-only customer and device details. The public timeline never includes them.
-        </p>
-    `);
+        </section>`;
 }

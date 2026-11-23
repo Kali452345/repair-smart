@@ -182,7 +182,7 @@ class SmsIntentTest extends TestCase
 
         $suppressed = app(RepairSmsPreferences::class)->optOut($result->repair, $fixtures->user('alpha_owner'));
 
-        $this->assertSame(2, $suppressed);
+        $this->assertSame(4, $suppressed);
 
         app(TenantContext::class)->run($fixtures->shop('alpha')->id, function () use ($result): void {
             $this->assertFalse(Repair::query()->whereKey($result->repair->id)->sole()->sms_opt_in);

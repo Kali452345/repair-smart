@@ -11,7 +11,7 @@ class CreateDeviceCatalogEntry extends CreateRecord
 
     protected function getCreatedNotificationTitle(): ?string
     {
-        return 'Catalog entry created as a draft';
+        return 'Catalog entry created';
     }
 
     protected function getRedirectUrl(): string

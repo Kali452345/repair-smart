@@ -34,6 +34,16 @@ final class ShopAccess
         return $this->membership->role === MembershipRole::FrontDesk;
     }
 
+    public function isTechnician(): bool
+    {
+        return $this->membership->role === MembershipRole::Technician;
+    }
+
+    public function canCreateRepairs(): bool
+    {
+        return $this->membership->role->canCreateRepairs();
+    }
+
     public function canAccessBranch(Branch|string $branch): bool
     {
         $branchId = $branch instanceof Branch ? $branch->id : $branch;

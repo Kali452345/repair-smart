@@ -27,6 +27,7 @@ class CounterCatalogController extends Controller
             'q' => ['nullable', 'string', 'max:80'],
             'type' => ['nullable', 'in:phone,tablet,laptop,desktop,other'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'offset' => ['nullable', 'integer', 'min:0', 'max:10000'],
         ]);
 
         $query = DeviceCatalogEntry::query()
@@ -38,14 +39,15 @@ class CounterCatalogController extends Controller
 
         $term = trim((string) ($validated['q'] ?? ''));
 
-        if ($term !== '') {
-            $escaped = addcslashes($term, '\\%_');
+        foreach (preg_split('/\s+/u', $term, flags: PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+            $escaped = addcslashes($word, '\\%_');
 
             $query->where(function ($entries) use ($escaped): void {
                 $entries->where('make', 'ilike', "%{$escaped}%")
                     ->orWhere('model', 'ilike', "%{$escaped}%")
                     ->orWhere('variant', 'ilike', "%{$escaped}%")
-                    ->orWhereRaw('aliases::text ILIKE ?', ["%{$escaped}%"]);
+                    ->orWhereRaw('aliases::text ILIKE ?', ["%{$escaped}%"])
+                    ->orWhereRaw('key_specs::text ILIKE ?', ["%{$escaped}%"]);
             });
         }
 
@@ -54,10 +56,19 @@ class CounterCatalogController extends Controller
         }
 
         $limit = (int) ($validated['limit'] ?? 20);
+        $offset = (int) ($validated['offset'] ?? 0);
+        $total = $query->count();
+
+        // Distribute the default page across makes; this is not popularity.
+        if ($term === '' && ! isset($validated['type'])) {
+            $query->orderByRaw('row_number() OVER (PARTITION BY make ORDER BY model, id)');
+        }
 
         $entries = $query
             ->orderBy('make')
             ->orderBy('model')
+            ->orderBy('id')
+            ->offset($offset)
             ->limit($limit)
             ->get();
 
@@ -72,6 +83,7 @@ class CounterCatalogController extends Controller
                     'make' => $entry->make,
                     'model' => $entry->model,
                     'variant' => $entry->variant,
+                    'aliases' => $entry->aliases ?? [],
                     'key_specs' => $entry->key_specs ?? [],
                     'image' => $image ? [
                         'url' => route('catalog-images.show', $image),
@@ -84,6 +96,9 @@ class CounterCatalogController extends Controller
             'meta' => [
                 'count' => $entries->count(),
                 'limit' => $limit,
+                'offset' => $offset,
+                'total' => $total,
+                'has_more' => $offset + $entries->count() < $total,
             ],
         ]);
     }

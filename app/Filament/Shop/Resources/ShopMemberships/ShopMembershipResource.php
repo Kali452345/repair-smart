@@ -29,7 +29,9 @@ class ShopMembershipResource extends Resource
 
         abort_unless($tenant instanceof Shop, 404);
 
-        return parent::getEloquentQuery()->where('shop_id', $tenant->id);
+        return parent::getEloquentQuery()
+            ->where('shop_id', $tenant->id)
+            ->with(['user', 'branchGrants.branch']);
     }
 
     public static function table(Table $table): Table

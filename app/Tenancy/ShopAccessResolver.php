@@ -2,7 +2,6 @@
 
 namespace App\Tenancy;
 
-use App\Enums\MembershipRole;
 use App\Models\Branch;
 use App\Models\MembershipBranchGrant;
 use App\Models\Shop;
@@ -51,7 +50,7 @@ final class ShopAccessResolver
                 ->where('active', true)
                 ->orderBy('name');
 
-            if ($membership->role === MembershipRole::FrontDesk) {
+            if ($membership->role->usesBranchGrants()) {
                 $branchIds = MembershipBranchGrant::query()
                     ->where('membership_id', $membership->id)
                     ->where('enabled', true)
@@ -63,7 +62,7 @@ final class ShopAccessResolver
             return $query->get();
         });
 
-        if ($membership->role === MembershipRole::FrontDesk && $branches->isEmpty()) {
+        if ($membership->role->usesBranchGrants() && $branches->isEmpty()) {
             return null;
         }
 

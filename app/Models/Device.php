@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'device_type',
     'make',
     'model',
+    'model_code',
     'lock_state',
 ])]
 class Device extends Model

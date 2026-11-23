@@ -386,3 +386,7 @@ Phase 12 has started with the deployment-target record. F12-01 cannot close unti
 - Review pilot feedback daily during the pilot.
 - Update command names or owners when a runner, hosting target, or team responsibility changes.
 - Record a decision in [docs/decisions.md](decisions.md) if an ownership or release rule changes.
+
+## 2026-11-14 local production-hardening evidence
+
+New controls and the prior counter simplification pass local regression: PHP 364 / 3237 assertions, frontend 126, Chrome 20 with one gated bandwidth skip, typecheck/build/Pint. Private ops commands, recovery pause, exact-host reset-link protection, guarded test resets, migration-secret cache isolation and a synthetic isolated restore are recorded in [production-hardening report](../reports/release/2026-11-14-production-hardening.md). This is **not** F12 staging approval. Live operator alert, approved-host restore/key recovery, real SMS/mail, physical devices and release-owner sign-off remain required; see [Production readiness](production-readiness.md).

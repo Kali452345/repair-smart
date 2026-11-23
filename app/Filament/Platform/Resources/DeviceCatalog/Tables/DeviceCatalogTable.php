@@ -6,8 +6,10 @@ use App\Models\DeviceCatalogEntry;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
 class DeviceCatalogTable
@@ -21,7 +23,12 @@ class DeviceCatalogTable
                     ->sortable(),
                 TextColumn::make('model')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->wrap(),
+                TextColumn::make('variant')
+                    ->placeholder('—')
+                    ->searchable()
+                    ->wrap(),
                 TextColumn::make('device_type')
                     ->label('Type')
                     ->badge()
@@ -40,28 +47,62 @@ class DeviceCatalogTable
                 TextColumn::make('verified_at')
                     ->dateTime()
                     ->placeholder('Not verified')
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('updated_at')
                     ->dateTime()
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+            ])
+            ->filters([
+                SelectFilter::make('status')
+                    ->options([
+                        DeviceCatalogEntry::STATUS_DRAFT => 'Draft',
+                        DeviceCatalogEntry::STATUS_PUBLISHED => 'Published',
+                        DeviceCatalogEntry::STATUS_RETIRED => 'Retired',
+                    ]),
+                SelectFilter::make('device_type')
+                    ->label('Type')
+                    ->options([
+                        'phone' => 'Phone',
+                        'tablet' => 'Tablet',
+                        'laptop' => 'Laptop',
+                        'desktop' => 'Desktop',
+                        'other' => 'Other',
+                    ]),
             ])
             ->recordActions([
                 EditAction::make(),
                 Action::make('publish')
                     ->color('success')
                     ->requiresConfirmation()
+                    ->modalDescription('Confirm that you have checked the source and model variant. Photos are optional; any added photos require their own license review.')
+                    ->schema(fn (DeviceCatalogEntry $record): array => blank($record->source)
+                        ? [
+                            TextInput::make('source')
+                                ->label('Verification source')
+                                ->required()
+                                ->maxLength(500)
+                                ->helperText('Record where these facts came from before publishing.'),
+                        ]
+                        : [])
                     ->visible(fn (DeviceCatalogEntry $record): bool => $record->status !== DeviceCatalogEntry::STATUS_PUBLISHED)
-                    ->action(function (DeviceCatalogEntry $record): void {
-                        if (blank($record->source) || $record->images()->whereNull('taken_down_at')->count() === 0) {
+                    ->action(function (DeviceCatalogEntry $record, array $data): void {
+                        $source = filled($data['source'] ?? null)
+                            ? (string) $data['source']
+                            : $record->source;
+
+                        if (blank($source)) {
                             Notification::make()
                                 ->danger()
-                                ->title('Add a source and at least one active image before publishing.')
+                                ->title('Add a source before publishing.')
                                 ->send();
 
                             return;
                         }
 
                         $record->update([
+                            'source' => $source,
                             'status' => DeviceCatalogEntry::STATUS_PUBLISHED,
                             'verified_at' => $record->verified_at ?? now(),
                         ]);
@@ -87,6 +128,9 @@ class DeviceCatalogTable
                     ->requiresConfirmation()
                     ->modalDescription('Deleting removes the catalog entry and its image files. Existing device records keep their text snapshot and lose only the optional link.'),
             ])
+            ->emptyStateHeading('No catalog entries yet')
+            ->emptyStateDescription('Add verified devices or import catalog records for counter search.')
+            ->stackedOnMobile()
             ->defaultSort('make');
     }
 }

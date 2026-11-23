@@ -17,8 +17,8 @@ class CounterShellTest extends TestCase
             ->assertSee('rel="manifest"', false)
             ->assertSee('/counter/manifest.webmanifest', false)
             ->assertSee('apple-touch-icon', false)
-            ->assertSee('data-counter-install', false)
-            ->assertSee('data-install-open', false)
+            ->assertSee('<dialog id="repair-smart-install"', false)
+            ->assertSee('data-install-native', false)
             ->assertSee('data-counter-offline', false)
             ->assertSee('data-offline-status', false)
             ->assertSee('data-offline-retry', false)
@@ -32,7 +32,7 @@ class CounterShellTest extends TestCase
             ->assertDontSee('token');
     }
 
-    public function test_counter_manifest_is_scoped_and_installable(): void
+    public function test_counter_manifest_keeps_auth_navigation_in_the_app_with_stable_install_identity(): void
     {
         $response = $this->get('/counter/manifest.webmanifest')
             ->assertOk()
@@ -43,9 +43,10 @@ class CounterShellTest extends TestCase
         $this->assertIsArray($manifest);
         $this->assertSame('/counter', $manifest['id']);
         $this->assertSame('/counter', $manifest['start_url']);
-        $this->assertSame('/counter', $manifest['scope']);
+        $this->assertSame('/', $manifest['scope']);
+        $this->assertTrue($response->headers->hasCacheControlDirective('no-cache'));
         $this->assertSame('standalone', $manifest['display']);
-        $this->assertSame('#0F766E', $manifest['theme_color']);
+        $this->assertSame('#142F25', $manifest['theme_color']);
         $this->assertSame('#f5f5f4', $manifest['background_color']);
         $this->assertSame('Repair Smart Counter', $manifest['name']);
 

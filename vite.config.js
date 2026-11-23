@@ -10,6 +10,8 @@ export default defineConfig({
             // this entry.
             input: [
                 'resources/css/public.css',
+                'resources/css/device-label.css',
+                'resources/css/filament/workspace.css',
                 'resources/js/public.js',
                 'resources/counter/counter.css',
                 'resources/counter/main.ts',

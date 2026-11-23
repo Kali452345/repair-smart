@@ -2,7 +2,7 @@
 
 Status: **provider-agnostic automation implemented and tested locally; no host provisioned**
 
-Last updated: **2026-11-11**
+Last updated: **2026-11-14**
 
 Companion [Deployment target](deployment-target.md), [Technical design section 11](technical-design.md#11-production-and-recovery-gates), [Local development](local-development.md), [External inputs](external-inputs.md), [Security](security.md), and [Verification and release](verification-and-release.md)
 
@@ -125,7 +125,7 @@ Ordering inside the script:
 2. require `shared/.env` with `APP_KEY`,
 3. copy code + immutable assets into `releases/<id>` (descriptor excluded),
 4. copy `public/build/counter-release.json` **last**,
-5. link `.env`/`storage` and run `config:cache` + `view:cache`,
+5. link `.env`/`storage` and run `config:cache` + `view:cache` through `cache-runtime-release.sh` (inherited DB_MIGRATION_* variables removed),
 6. atomically switch `current`,
 7. run `queue:restart`,
 8. smoke test `/up`, `/counter/release.json` (release must match), and `/counter`,
@@ -136,6 +136,8 @@ If the smoke test fails and a previous release exists, the script switches back 
 `route:cache` is deliberately not run: the application registers closure routes (for example `/account`, the manifest, and `sw.js`), which Laravel cannot serialize. `config:cache` and `view:cache` are safe.
 
 ## 5. Worker and scheduler supervision
+
+See [Operations and monitoring](operations-runbook.md) for private readiness/health commands and [Backup and isolated restoration](backup-restore-runbook.md) for recovery.
 
 The host must supervise these processes; a release restart alone does not keep them alive.
 
@@ -154,13 +156,15 @@ php /srv/repair-smart/current/artisan queue:work \
 * * * * * php /srv/repair-smart/current/artisan schedule:run >> /srv/repair-smart/shared/storage/logs/scheduler.log 2>&1
 ```
 
-or supervise `php artisan schedule:work` with the same one-minute semantics. The scheduled commands are `sms:dispatch-due` and `sms:reconcile-delivery`, both `withoutOverlapping()`.
+or supervise `php artisan schedule:work` with the same one-minute semantics. The scheduled commands are `sms:dispatch-due`, `sms:reconcile-delivery`, and `ops:heartbeat`, each `withoutOverlapping()`.
 
 After deploy, verify:
 
 ```bash
 php /srv/repair-smart/current/artisan schedule:list
-php /srv/repair-smart/current/artisan queue:monitor default:100
+php /srv/repair-smart/current/artisan queue:monitor database:default --max=100
+php /srv/repair-smart/current/artisan ops:preflight --json
+php /srv/repair-smart/current/artisan ops:health --json
 ```
 
 ## 6. Rollback
@@ -207,9 +211,10 @@ To redeploy the same commit from a clean build, run `build-release.sh` again; th
 - Compress HTML/JSON (gzip or brotli).
 - Do not serve `.env`, `storage`, `vendor`, or `releases` directly.
 - Forward `HTTPS`, host, and client IP correctly; set trusted proxies.
-- Mask `/s/{shop}/t/*` and `/invite/*` in access logs and omit query strings.
+- Mask `/s/{shop}/t/*`, `/s/{shop}/q/*` and `/invite/*` in access logs and omit query strings.
 - Allow outbound HTTPS to the Hubtel API.
-- Keep `APP_DEBUG=false`.
+- Keep `APP_DEBUG=false`. Production trusted hosts match the exact APP_URL hostname; proxy/health requests must use the canonical Host. Verify trusted proxy IPs/headers on the selected host.
+- Run `ops:preflight --json` as runtime only after migration/asset/config preparation; never equate exit 0 with complete launch approval.
 
 ## 9. Cleanup and retention
 

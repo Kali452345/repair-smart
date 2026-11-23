@@ -28,6 +28,20 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'sms_delivery_enabled' => (bool) env('SMS_DELIVERY_ENABLED', true),
+
+    'sms_provider' => env('SMS_PROVIDER', 'bms'),
+
+    'bms' => [
+        'sms' => [
+            'base_url' => env('BMS_SMS_BASE_URL', 'https://api.mnotify.com'),
+            'api_key' => env('BMS_SMS_API_KEY'),
+            'sender_id' => env('BMS_SMS_SENDER_ID'),
+            'timeout' => (int) env('BMS_SMS_TIMEOUT', 10),
+            'connect_timeout' => (int) env('BMS_SMS_CONNECT_TIMEOUT', 5),
+        ],
+    ],
+
     'hubtel' => [
         'sms' => [
             'base_url' => env('HUBTEL_SMS_BASE_URL', 'https://sms.hubtel.com'),

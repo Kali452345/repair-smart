@@ -1,0 +1,59 @@
+:root {
+    --rs-safe-top: env(safe-area-inset-top, 0px);
+    --rs-safe-right: env(safe-area-inset-right, 0px);
+    --rs-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --rs-safe-left: env(safe-area-inset-left, 0px);
+}
+
+@theme {
+    --font-sans: 'Inter', 'Aptos', 'Segoe UI', sans-serif;
+    --color-stone-50: #f7f8f3;
+    --color-stone-100: #eff2eb;
+    --color-stone-200: #dce3d9;
+    --color-stone-300: #bdcbbf;
+    --color-stone-400: #829488;
+    --color-stone-500: #586e61;
+    --color-stone-600: #496052;
+    --color-stone-700: #344d3f;
+    --color-stone-800: #233d30;
+    --color-stone-900: #142f25;
+    --color-teal-50: #eef6ed;
+    --color-teal-100: #dff1df;
+    --color-teal-600: #287a55;
+    --color-teal-700: #216345;
+    --color-teal-800: #1a4e36;
+    --color-teal-900: #123e2c;
+}
+
+@layer base {
+    html { color-scheme: light; }
+    body { background: #f4f6f0; color: #142f25; font-family: var(--font-sans); }
+    button, input, select, textarea { font-family: inherit; }
+    button:not(:disabled), select { cursor: pointer; }
+    a, button, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+    h1, h2, p, dd, label { overflow-wrap: anywhere; }
+    input, select, textarea { max-width: 100%; accent-color: #216345; }
+    input:not([type='checkbox'], [type='radio']), select, textarea { border-radius: 9px; background-color: #fbfcf9; }
+    input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, button:focus-visible { outline: 2px solid #287a55; outline-offset: 3px; }
+    button, a, input, select, textarea { transition: background-color 150ms, border-color 150ms, box-shadow 150ms, transform 150ms; }
+    ::selection { background: #d8ef8a; color: #142f25; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+}
+
+@layer components {
+    .rs-icon { width: 21px; height: 21px; flex-shrink: 0; }
+    .brand-symbol { width: 42px; height: 42px; display: inline-grid; place-items: center; background: #d9f18c; color: #173c2b; border-radius: 12px; flex-shrink: 0; }
+    .brand-symbol svg { width: 28px; height: 28px; }
+    .brand-wordmark { display: inline-flex; align-items: center; gap: 11px; font-size: 24px; font-weight: 750; letter-spacing: -1px; color: #142f25; }
+    .brand-wordmark .brand-light { font-weight: 400; }
+    .primary-action, .secondary-action { min-height: 48px; display: inline-flex; justify-content: center; align-items: center; gap: 10px; border-radius: 10px; padding: 0 22px; font-size: 14px; font-weight: 650; }
+    .primary-action { color: #163423; background: #d9f18c; border: 1px solid #c8e574; box-shadow: 0 3px 0 #acc55c30; }
+    .primary-action:hover { background: #cce977; transform: translateY(-1px); }
+    .primary-action:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+    .secondary-action { color: #234731; background: #fff; border: 1px solid #dce3d9; }
+    .secondary-action:hover { background: #f2f6e9; border-color: #9caf9b; }
+    .page-eyebrow { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; color: #496052; font-size: 10px; letter-spacing: 1.4px; font-weight: 650; text-transform: uppercase; }
+    .live-dot { width: 6px; height: 6px; background: #287a55; border-radius: 50%; box-shadow: 0 0 0 4px #287a550e; }
+    .live-dot.is-offline { background: #b66b10; }
+    .eyebrow-separator { opacity: .4; padding: 0 4px; }
+}

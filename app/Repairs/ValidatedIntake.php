@@ -26,6 +26,7 @@ final class ValidatedIntake
         public readonly ?string $conditionNote,
         public readonly bool $smsOptIn,
         public readonly ?string $recipientPhone,
+        public readonly ?string $deviceModelCode = null,
     ) {}
 
     public function usesExistingCustomer(): bool

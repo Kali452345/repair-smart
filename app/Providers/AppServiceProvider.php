@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Shop;
 use App\Policies\BranchPolicy;
 use App\Policies\ShopPolicy;
+use App\Sms\BmsSmsProvider;
 use App\Sms\HubtelSmsProvider;
 use App\Sms\SmsProvider;
 use App\Sms\UnconfiguredSmsProvider;
@@ -25,12 +26,25 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->scoped(TenantContext::class, fn () => new TenantContext);
         $this->app->singleton(SmsProvider::class, function ($app): SmsProvider {
-            $config = (array) $app['config']->get('services.hubtel.sms', []);
+            $preferred = strtolower(trim((string) $app['config']->get('services.sms_provider', 'bms')));
+            $bms = (array) $app['config']->get('services.bms.sms', []);
+            $hubtel = (array) $app['config']->get('services.hubtel.sms', []);
 
-            if (filled($config['client_id'] ?? null)
-                && filled($config['client_secret'] ?? null)
-                && filled($config['sender_id'] ?? null)) {
+            $bmsConfigured = filled($bms['api_key'] ?? null);
+            $hubtelConfigured = filled($hubtel['client_id'] ?? null)
+                && filled($hubtel['client_secret'] ?? null)
+                && filled($hubtel['sender_id'] ?? null);
+
+            if ($preferred !== 'hubtel' && $bmsConfigured) {
+                return $app->make(BmsSmsProvider::class);
+            }
+
+            if ($hubtelConfigured) {
                 return $app->make(HubtelSmsProvider::class);
+            }
+
+            if ($bmsConfigured) {
+                return $app->make(BmsSmsProvider::class);
             }
 
             return new UnconfiguredSmsProvider;

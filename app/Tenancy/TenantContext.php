@@ -44,18 +44,23 @@ final class TenantContext
         }
 
         $connection = DB::connection();
-        $this->shopId = $shopId;
 
         try {
             return $connection->transaction(function () use ($connection, $shopId, $callback) {
-                // The third argument makes the setting transaction-local. The
-                // setting is reverted on commit, rollback, or savepoint release.
-                $connection->selectOne(
-                    "select set_config('app.shop_id', ?, true)",
-                    [$shopId],
-                );
+                $this->shopId = $shopId;
 
-                return $callback($this);
+                try {
+                    // The third argument makes the setting transaction-local. The
+                    // setting is reverted on commit, rollback, or savepoint release.
+                    $connection->selectOne(
+                        "select set_config('app.shop_id', ?, true)",
+                        [$shopId],
+                    );
+
+                    return $callback($this);
+                } finally {
+                    $this->shopId = null;
+                }
             });
         } finally {
             $this->shopId = null;

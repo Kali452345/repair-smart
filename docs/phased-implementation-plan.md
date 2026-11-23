@@ -787,6 +787,8 @@ Replace `F00-01` with the next unfinished ID. When batching related tasks, name 
 
 ### F13-05 Decide whether to add a technician login
 
+Owner decision (2026-11-17, ADR-100): implement an optional limited branch-granted technician role, reference lookup/status and device labels now. This advances the implementation decision; real pilot staffing/hardware evidence and the Phase 13 gate remain open.
+
 **Build** Review whether front-desk handoffs delay status updates. Record whether the next pilot should include one limited technician role or keep the original staffing.
 
 **Prove** Decision cites observed jobs or feedback and defines what success would look like.
@@ -901,8 +903,45 @@ Booking, quotation approvals, payments, inventory, warranty, reporting, self-ser
 
 **Prove** Every published entry has a source/verification record and every third-party image has a license/attribution.
 
+2026-11-16 progress (ADR-096): a versioned representative 12-phone/8-laptop text starter is available and reviewed in the isolated owner preview. Photos are optional and remain independently licensed. The pilot's actual top-model list and any photo ingestion/sign-off remain open; do not call this the complete pilot dataset. See [source assessment](catalog-sources.md).
+
 ### F17-08 Close the catalog gate
 
 **Build** Run regression, bandwidth, accessibility, offline, and image/takedown checks. Record accepted limits and remaining data gaps.
 
 **Prove** The catalog is optional, does not regress launch behavior, and has no unlicensed content.
+
+2026-11-16 F17-07 owner brand-focus follow-up: 1,103 source-linked entries are reviewed in the isolated preview, including 1,092 Samsung/Infinix/TECNO/itel/iPhone identifier entries. Online search/pagination reaches the full catalog; a latest-page cache supports offline filtering. Source limitations/classification checks and remaining full-spec/photo/pilot coverage are recorded in database/catalog/phone-focus/README.md and ADR-097.
+
+## Owner-requested workflow amendment — 2026-11-16
+
+ADR-098 extends completed F07-04/F07-05 and F08 draft behavior: five-step intake with retained values/step, separate existing-job check versus new repair for a returning customer, bounded staff status history, normal-view scrolling fixes, and optional agreed online PIN/pattern/password with encrypted repair-specific storage, explicit reveal/removal, collection/expiry cleanup and no offline/public credentials. The owner explicitly clarified status/history tracking only. Source baseline/launch boundaries were amended rather than silently ignoring the original passcode exclusion. See reports/browser/2026-11-16-guided-intake-and-return-visits.md for verification and physical-device/production limits; no original phase/launch gate is closed solely by this amendment.
+
+## Owner-requested technician handoff amendment — 2026-11-17
+
+ADR-100 advances limited technician implementation from F13-05 and adds staff device labels, a handwritten branch/reference fallback, direct Device-step catalog search and an optional model-code snapshot. Thermal 58/80 mm, small 50 × 30 mm and A4 layouts use authenticated native browser printing. Technician grants enforce repair lookup/status and explicit existing-unlock reveal, without intake/customer contacts/tracking sharing/unlock edits/admin access. This does not implement Phase 15 customer claim codes, accounts or customer printed bearer links. See [Technician handoff](technician-handoff.md) for operation and release details; physical printer/handset and existing production gates remain.
+## Owner-requested mobile adaptation amendment — 2026-11-18
+
+ADR-101 corrects F10-01's narrow installed navigation scope while retaining counter-only worker/cache control. It compacts sign-in, preserves install identity, adds a safe direct counter return, shared install metadata and mobile access to existing account/owner tools. It also improves 360px/tablet/landscape controls, safe areas, queue density and zoom wrapping without changing pending-command storage. Chrome/WebKit and isolated desktop-installed navigation checks supplement the existing gates; they do not close physical Android install/update/keyboard or production acceptance. See the latest browser report and handoff.
+
+## Owner-requested install presentation amendment — 2026-11-21
+
+ADR-103 extends F10-01 presentation: the owner requested a top install action and redesign. Home, staff sign-in and counter headers share device-specific installation guidance, with explicit-click native prompting and standalone hiding. The manifest identity/worker boundaries and production/physical-device gates remain unchanged; see [browser evidence](../reports/browser/2026-11-21-install-header-and-guide.md). This does not implement the Phase 18 proposal below.
+
+## Proposed post-launch Phase 18 Quotes, payments, collection and message assistance
+
+**Status** Planning only, requested 2026-11-21. The owner confirmed pickup plus unpaid balances, and manual cash/Mobile Money recording first. ADR-104 adds a preview slice of F18-02, F18-03 and F18-05. This slice uses accepted quote balances and manually recorded payments. Final billing, full collection policy, refunds, AI and live provider verification remain open. See [the full plan](quotes-payments-and-collection-plan.md) and [ADR-102](decisions.md#adr-102---plan-quotes-payments-collection-and-message-assistance).
+
+**Needs** Owner-reviewed financial/contact policies, explicit implementation scope, existing tenant/offline/privacy guarantees and independent production acceptance. Use a branch pilot flag; review opening balances for existing jobs rather than inventing historical money.
+
+| Task | Proposed build | Prove |
+| --- | --- | --- |
+| F18-01 | Financial policy, authority/invariants, additive data/API/upgrade design | Money examples, role/RLS matrix, current-v1 replay and pending-command migration strategy |
+| F18-02 | Versioned quotes, protected customer review/response, manual approval fallback and fixed quote messages | Exact-revision acceptance; rejected increase not billed; no approval by GET; contact/link scope isolation |
+| F18-03 | Manual cash/MoMo ledger, deposits, final bills/credits, receipts and owner-controlled corrections/refunds | Idempotency/races; unconfirmed MoMo excluded; overpayment/refund math; lost-response recovery |
+| F18-04 | Pickup/debt views, explicit handover and owner credit-release exception | All generic/legacy collection paths guarded; debts survive collection; unlock cleanup remains atomic |
+| F18-05 | Server-backed finance reports, aging and daily cash/MoMo reconciliation | Full authorized ledger totals, date basis, late sync, corrections and collected debts |
+| F18-06 | Optional AI message polish with fixed facts, review, budgets and fallback | No financial decisions/auto-send; meaning/privacy/placeholder/error/encoding evaluation |
+| F18-07 | Branch rollout, regression, recovery, mobile/accessibility and real operations gate | Pending data survives upgrades; 360px and keyboard flows; physical receipt/no-printer/SMS and operator evidence |
+
+F18-02 through F18-05 form the financial core; jointly verify them before full branch rollout. AI may stay disabled. Online checkout, full offline financial handover and accounting remain later decisions. Detailed states, tradeoffs, formulas and acceptance cases are in the linked plan; do not substitute the old active-queue summary for a financial source of truth.

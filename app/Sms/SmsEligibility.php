@@ -2,6 +2,7 @@
 
 namespace App\Sms;
 
+use App\Finance\QuoteMessages;
 use App\Models\Branch;
 use App\Models\Repair;
 use App\Models\Shop;
@@ -63,6 +64,11 @@ final class SmsEligibility
 
             if ($repair->sms_recipient_phone !== $message->recipient) {
                 return self::SUPPRESS_RECIPIENT_CHANGED;
+            }
+
+            if ($message->event_type === QuoteMessages::TYPE
+                && ! app(QuoteMessages::class)->isCurrent($repair, $message)) {
+                return self::SUPPRESS_STATUS_CHANGED;
             }
 
             if ($message->event_type === SmsIntentRecorder::READY_FOR_COLLECTION) {

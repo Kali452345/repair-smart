@@ -14,6 +14,8 @@ target/
 .cache/
 .turbo/
 .vite/
+__pycache__/
+*.pyc
 
 # Environment and secrets
 .env

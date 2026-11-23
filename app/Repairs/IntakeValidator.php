@@ -49,6 +49,8 @@ final class IntakeValidator
                 ]);
             }
 
+            abort_unless($access->canCreateRepairs(), 403, 'Your role cannot create repairs.');
+
             $validated = Validator::make($input, [
                 'customer' => ['required', 'array'],
                 'customer.id' => ['sometimes', 'uuid'],
@@ -59,6 +61,7 @@ final class IntakeValidator
                 'device.device_type' => ['sometimes', 'string', 'max:40'],
                 'device.make' => ['sometimes', 'string', 'max:40'],
                 'device.model' => ['sometimes', 'string', 'max:40'],
+                'device.model_code' => ['sometimes', 'nullable', 'string', 'max:64'],
                 'device.lock_state' => ['sometimes', 'nullable', 'in:unknown,locked,unlocked'],
                 'device.catalog_device_id' => ['sometimes', 'nullable', 'uuid'],
                 'complaint' => ['required', 'string', 'max:500'],
@@ -116,6 +119,7 @@ final class IntakeValidator
             $newDeviceProvided = isset($deviceInput['device_type'])
                 || isset($deviceInput['make'])
                 || isset($deviceInput['model'])
+                || isset($deviceInput['model_code'])
                 || isset($deviceInput['lock_state']);
 
             if ($existingDeviceId && $newDeviceProvided) {
@@ -206,6 +210,7 @@ final class IntakeValidator
                     : trim($validated['condition_note']),
                 smsOptIn: $smsOptIn,
                 recipientPhone: $smsOptIn ? $customerPhone : null,
+                deviceModelCode: $device ? $device->model_code : (filled($deviceInput['model_code'] ?? null) ? trim($deviceInput['model_code']) : null),
             );
         });
     }

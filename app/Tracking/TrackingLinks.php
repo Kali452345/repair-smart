@@ -3,7 +3,7 @@
 namespace App\Tracking;
 
 use App\Models\Shop;
-use LogicException;
+use App\Support\ApplicationOrigin;
 
 final class TrackingLinks
 {
@@ -13,11 +13,7 @@ final class TrackingLinks
      */
     public function url(Shop $shop, string $token): string
     {
-        $base = rtrim((string) config('app.url'), '/');
-
-        if (! preg_match('~^https?://[^/]+$~', $base)) {
-            throw new LogicException('APP_URL must be an absolute HTTP(S) origin.');
-        }
+        $base = ApplicationOrigin::get();
 
         return $base.'/s/'.rawurlencode($shop->slug).'/t/'.rawurlencode($token);
     }

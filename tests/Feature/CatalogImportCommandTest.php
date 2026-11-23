@@ -100,6 +100,39 @@ class CatalogImportCommandTest extends TestCase
         $this->assertDatabaseMissing('device_catalog_entries', ['slug' => 'dry-run-phone']);
     }
 
+    public function test_oem_starter_bundle_imports_as_drafts_and_never_republishes_retired_entries(): void
+    {
+        $path = database_path('catalog/starter/catalog.json');
+        $this->assertSame(0, Artisan::call('catalog:import', ['path' => $path]));
+        $this->assertStringContainsString('20 created', Artisan::output());
+        $this->assertSame(12, DeviceCatalogEntry::where('device_type', 'phone')->count());
+        $this->assertSame(8, DeviceCatalogEntry::where('device_type', 'laptop')->count());
+        $this->assertSame(0, DeviceCatalogEntry::where('status', DeviceCatalogEntry::STATUS_PUBLISHED)->count());
+        $entry = DeviceCatalogEntry::where('slug', 'apple-iphone-13')->sole();
+        $this->assertNotNull($entry->source);
+        $this->assertNotNull($entry->verified_at);
+        $this->assertSame(0, $entry->images()->count());
+
+        $entry->update(['status' => DeviceCatalogEntry::STATUS_RETIRED]);
+        $this->assertSame(0, Artisan::call('catalog:import', ['path' => $path, '--update-drafts' => true]));
+        $this->assertSame(DeviceCatalogEntry::STATUS_RETIRED, $entry->fresh()->status);
+        $this->assertSame(20, DeviceCatalogEntry::count());
+    }
+
+    public function test_expanded_phone_bundle_validates_without_writing_or_fetching_remote_content(): void
+    {
+        $path = database_path('catalog/phone-focus/catalog.json');
+        $bundle = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertGreaterThan(1000, count($bundle['entries']));
+        $this->assertSame(0, Artisan::call('catalog:import', ['path' => $path, '--dry-run' => true]));
+        $this->assertStringContainsString(count($bundle['entries']).' created', Artisan::output());
+        $this->assertSame(0, DeviceCatalogEntry::count());
+        foreach ($bundle['entries'] as $entry) {
+            $this->assertLessThanOrEqual(40, mb_strlen($entry['model']));
+            $this->assertSame([], $entry['images']);
+        }
+    }
+
     public function test_invalid_entry_fails_without_creating_a_record(): void
     {
         $this->writeBundle([

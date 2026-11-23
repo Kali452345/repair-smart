@@ -24,6 +24,17 @@ class HubtelSmsProviderTest extends TestCase
         config()->set('services.hubtel.sms', $this->validConfig());
     }
 
+    public function test_recovery_pause_blocks_send_and_status_http_even_with_credentials(): void
+    {
+        Http::fake();
+        config()->set('services.sms_delivery_enabled', false);
+        $result = $this->provider()->send(new SmsMessage('+233240000001', 'Recovery test'));
+        $this->assertSame(SmsSendOutcome::Failed, $result->outcome);
+        $this->assertSame('delivery_paused', $result->errorCode);
+        $this->assertNull($this->provider()->lookupStatus('synthetic-id'));
+        Http::assertNothingSent();
+    }
+
     public function test_send_maps_hubtel_success_and_formats_the_recipient(): void
     {
         Http::fake([

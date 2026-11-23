@@ -30,7 +30,7 @@ These are the launch requirements from the owner brief. Build work proceeds on t
 | SMS | One intake confirmation containing the tracking link and, by default, the first Ready for Collection message when the shop enables collection messaging and the customer opts in. Delivery uses a durable outbox with retry and ambiguous-result handling. |
 | Branding and labels | Shop name, approved color, sanitized logo derivative, and staff/public status labels. Public event labels are snapshotted. Owners cannot edit the transition graph at launch. |
 | Audit and operations | Audited privileged actions, request IDs, rate limits, private no-store responses, tenant isolation, backup/restore, and monitoring defined in later phases. |
-| Launch data | Customer contact details needed for intake and SMS, device description, complaint, job status, branch, timestamps, and audit trail. Device lock status is optional. Device passcodes are never collected. |
+| Launch data | Customer contact details needed for intake and SMS, device description, complaint, job status, branch, timestamps, and audit trail. Device lock status is optional. Owner-authorized amendment (2026-11-16, ADR-098): optional agreed PIN/pattern/password, repair-specific, encrypted server-only storage, explicit authorized reveal, collection/30-day removal; never offline or public. Tracking covers status/history only. |
 
 ## Deferred beyond launch
 
@@ -46,7 +46,7 @@ The following are recorded in [Future Optimization](future-optimization.md) or l
 - A shared kiosk browser profile. Offline use requires a managed staff profile and OS screen lock.
 - Background Sync as a cross-browser guarantee. It may be an enhancement; foreground recovery is required.
 - Multiple live branches at launch. The live pilot uses one branch; a second shop and branch are staging requirements.
-- A limited technician login is conditional on F13-05 finding that front-desk handoffs are a real bottleneck; it is not a launch dependency.
+- ADR-100 supersedes the original deferral of limited technician login: the owner requested assigned-branch repair lookup/status and staff device labels. Technician assignments/notes and printed customer claims remain deferred. Physical printer verification remains a pilot check.
 
 ## Default status graph
 
@@ -133,7 +133,7 @@ Measurement separates encoded application bodies from HTTP headers, TLS, initial
 - Live pilot: **one ProFix Tech branch**, with one owner account and front-desk staff updating jobs. This is the working pilot default; the final branch identity, participants, and devices need owner confirmation.
 - Staging: **two shops and two branches** are mandatory before launch. The Alpha and Beta shops with Alpha Main and Annex will be defined in F00-05.
 - Platform administration provisions the shop and invites the owner. The owner configures branding and branches and grants staff access. Self-service shop signup is deferred.
-- A limited technician login is not part of launch. Reconsider it in F13-05 if front-desk handoffs delay status updates.
+- An optional limited technician login and printed/handwritten device references are included under the owner's ADR-100 amendment. Invite the technician and grant actual pilot branches; verify the chosen printer or handwritten handoff on site.
 - Keep a documented manual intake procedure available as shop continuity while the pilot proves the counter.
 - Launch is not complete until the applicable checks in [Launch acceptance checks](testing.md) and the Phase 11-13 gates pass.
 

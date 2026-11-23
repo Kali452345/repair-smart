@@ -9,13 +9,13 @@
     </p>
 
     @if (session('status'))
-        <p class="mt-4 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-800">
+        <p role="status" class="mt-4 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-800">
             {{ session('status') }}
         </p>
     @endif
 
     @if ($errors->any())
-        <div class="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+        <div id="login-errors" role="alert" class="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
             <ul class="space-y-1">
                 @foreach ($errors->all() as $error)
                     <li>{{ $error }}</li>
@@ -33,10 +33,14 @@
                 id="email"
                 name="email"
                 type="email"
+                inputmode="email"
+                autocapitalize="none"
+                spellcheck="false"
+                enterkeyhint="next"
                 value="{{ old('email') }}"
                 autocomplete="username"
                 required
-                autofocus
+                @if ($errors->any()) aria-invalid="true" aria-describedby="login-errors" @endif
                 class="mt-1 block min-h-11 w-full rounded-md border border-stone-300 bg-white px-3 text-base text-stone-900 shadow-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30"
             >
         </div>
@@ -47,14 +51,16 @@
                 id="password"
                 name="password"
                 type="password"
+                enterkeyhint="go"
                 autocomplete="current-password"
                 required
+                @if ($errors->has('password')) aria-invalid="true" aria-describedby="login-errors" @endif
                 class="mt-1 block min-h-11 w-full rounded-md border border-stone-300 bg-white px-3 text-base text-stone-900 shadow-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30"
             >
         </div>
 
         <label class="flex items-center gap-2 text-sm text-stone-600">
-            <input type="checkbox" name="remember" value="1" class="size-4 rounded border-stone-300 text-teal-700 focus:ring-teal-600">
+            <input type="checkbox" name="remember" value="1" @checked(old('remember')) class="size-4 rounded border-stone-300 text-teal-700 focus:ring-teal-600">
             Remember this device
         </label>
 

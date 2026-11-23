@@ -2,17 +2,20 @@
 
 namespace App\Counter;
 
+use App\Finance\RepairFinance;
 use App\Models\Branch;
 use App\Models\Repair;
 use App\Models\RepairChange;
 use App\Models\RepairStatus;
 use App\Models\RepairStatusEvent;
 use App\Models\RepairTrackingToken;
+use App\Models\RepairUnlock;
 use App\Models\Shop;
 use App\Models\ShopSettings;
 use App\Models\User;
 use App\Repairs\RepairChangeLog;
 use App\Repairs\RepairStatusTransitions;
+use App\Tenancy\ShopAccess;
 use App\Tenancy\ShopAccessResolver;
 use App\Tenancy\TenantContext;
 use App\Tracking\TrackingLinks;
@@ -23,6 +26,9 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 final class CounterFeed
 {
     private const BOOTSTRAP_LIMIT = 100;
+
+    /** Recently collected repairs stay visible as a read-only record. */
+    private const COLLECTED_LIMIT = 30;
 
     private const CHANGE_PAGE_LIMIT = 50;
 
@@ -66,7 +72,7 @@ final class CounterFeed
                 ->orderBy('key')
                 ->get();
 
-            $recent = Repair::query()
+            $active = Repair::query()
                 ->where('shop_id', $shop->id)
                 ->where('branch_id', $branch->id)
                 ->where('status_key', '!=', 'collected')
@@ -75,6 +81,22 @@ final class CounterFeed
                 ->orderByDesc('id')
                 ->limit(self::BOOTSTRAP_LIMIT)
                 ->get();
+
+            // Collecting a device must not erase it from the counter: keep
+            // the most recent collected repairs so staff can confirm the handover.
+            $collected = Repair::query()
+                ->where('shop_id', $shop->id)
+                ->where('branch_id', $branch->id)
+                ->where('status_key', 'collected')
+                ->with('device')
+                ->orderByDesc('updated_at')
+                ->orderByDesc('id')
+                ->limit(self::COLLECTED_LIMIT)
+                ->get();
+
+            $recent = $active->concat($collected)
+                ->sortByDesc(fn (Repair $repair): string => $repair->updated_at?->format('Y-m-d H:i:s.u').'|'.$repair->id)
+                ->values();
 
             $now = now();
 
@@ -180,7 +202,8 @@ final class CounterFeed
     {
         return $this->tenantContext->run($shop->id, function () use ($actor, $shop, $branchId, $repairId): array {
             $branch = $this->activeBranch($shop, $branchId);
-            $this->authorize($actor, $shop, $branch);
+            $access = $this->authorize($actor, $shop, $branch);
+            abort_if($access->isTechnician(), 403, 'Your role cannot share customer tracking links.');
 
             $repair = Repair::query()
                 ->where('shop_id', $shop->id)
@@ -205,7 +228,8 @@ final class CounterFeed
 
             return [
                 'repair_id' => $repair->id,
-                'url' => $this->trackingLinks->url($shop, $this->trackingTokenIssuer->reveal($tracking)),
+                'url' => app(RepairFinance::class)->link($repair, $tracking)
+                    ?? $this->trackingLinks->url($shop, $this->trackingTokenIssuer->reveal($tracking)),
             ];
         });
     }
@@ -240,13 +264,13 @@ final class CounterFeed
     {
         return $this->tenantContext->run($shop->id, function () use ($actor, $shop, $branchId, $repairId): array {
             $branch = $this->activeBranch($shop, $branchId);
-            $this->authorize($actor, $shop, $branch);
+            $access = $this->authorize($actor, $shop, $branch);
 
             $repair = Repair::query()
                 ->where('shop_id', $shop->id)
                 ->where('branch_id', $branch->id)
                 ->whereKey($repairId)
-                ->with(['device', 'customer'])
+                ->with($access->isTechnician() ? ['device'] : ['device', 'customer'])
                 ->first();
 
             if (! $repair) {
@@ -282,21 +306,27 @@ final class CounterFeed
                         'type' => $repair->device?->device_type,
                         'make' => $repair->device?->make,
                         'model' => $repair->device?->model,
+                        'model_code' => $repair->device?->model_code,
                         'lock_state' => $repair->device?->lock_state?->value,
                     ],
-                    'customer' => [
+                    'customer' => $access->isTechnician() ? null : [
                         'name' => $repair->customer?->name,
                         'phone' => $repair->customer?->phone,
                     ],
                     'complaint' => $repair->complaint,
                     'condition_note' => $repair->condition_note,
-                    'sms_opt_in' => $repair->sms_opt_in,
+                    'sms_opt_in' => $access->isTechnician() ? null : $repair->sms_opt_in,
                     'allowed_transitions' => RepairStatusTransitions::allowed($repair->status_key),
                     'latest_event' => $latestEvent ? [
                         'label' => $latestEvent->public_label,
                         'version' => $latestEvent->repair_version,
                         'at' => $latestEvent->created_at?->toIso8601String(),
                     ] : null,
+                    'history' => RepairStatusEvent::where('shop_id', $shop->id)->where('repair_id', $repair->id)
+                        ->orderByDesc('repair_version')->limit(50)->get()->reverse()->values()
+                        ->map(fn ($event) => ['label' => $event->public_label, 'version' => $event->repair_version, 'at' => $event->created_at?->toIso8601String()])->all(),
+                    'unlock' => RepairUnlock::where('shop_id', $shop->id)->whereKey($repair->id)
+                        ->where('expires_at', '>', now())->first(['repair_id', 'kind', 'expires_at'])?->only(['kind', 'expires_at']),
                     'updated_at' => $repair->updated_at?->toIso8601String(),
                 ],
             ];
@@ -306,6 +336,26 @@ final class CounterFeed
     /**
      * @return array<string, mixed>
      */
+    public function label(User $actor, Shop $shop, string $branchId, string $repairId): array
+    {
+        return $this->tenantContext->run($shop->id, function () use ($actor, $shop, $branchId, $repairId): array {
+            $branch = $this->activeBranch($shop, $branchId);
+            $this->authorize($actor, $shop, $branch);
+            $repair = Repair::where('shop_id', $shop->id)->where('branch_id', $branch->id)
+                ->whereKey($repairId)->with('device:id,make,model,model_code')
+                ->firstOrFail(['id', 'shop_id', 'branch_id', 'device_id', 'display_number', 'created_at']);
+
+            return [
+                'shop_name' => $shop->name,
+                'branch_name' => $branch->name,
+                'reference' => $repair->reference,
+                'device_summary' => trim(($repair->device?->make ?? '').' '.($repair->device?->model ?? '')),
+                'model_code' => $repair->device?->model_code,
+                'received_at' => $repair->created_at?->format('d M Y'),
+            ];
+        });
+    }
+
     private function brand(Shop $shop, ?ShopSettings $settings): array
     {
         $digest = $settings?->logo_digest;
@@ -358,12 +408,14 @@ final class CounterFeed
             ->all();
     }
 
-    private function authorize(User $actor, Shop $shop, Branch $branch): void
+    private function authorize(User $actor, Shop $shop, Branch $branch): ShopAccess
     {
         $access = $this->accessResolver->forShop($actor, $shop);
 
         if (! $access || ! $access->canAccessBranch($branch)) {
             throw new AuthorizationException('You do not have access to this branch.');
         }
+
+        return $access;
     }
 }

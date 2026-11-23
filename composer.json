@@ -50,6 +50,8 @@
             "@php artisan dev"
         ],
         "test": [
+            "bash tests/scripts/test-database-guard.sh",
+            "bash tests/scripts/runtime-cache-environment.sh",
             "@php artisan config:clear --ansi @no_additional_args",
             "@php artisan test"
         ],

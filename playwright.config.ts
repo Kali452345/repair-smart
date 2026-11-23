@@ -30,6 +30,7 @@ export default defineConfig({
             APP_ENV: 'local',
             APP_URL: e2eUrl,
             DB_DATABASE: e2eDatabase,
+            SMS_DELIVERY_ENABLED: 'false',
             LOGIN_RATE_LIMIT: '1000',
             COUNTER_RATE_LIMIT_SESSION: '10000',
             COUNTER_RATE_LIMIT_BOOTSTRAP: '10000',

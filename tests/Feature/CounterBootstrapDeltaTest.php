@@ -206,7 +206,7 @@ class CounterBootstrapDeltaTest extends TestCase
         });
     }
 
-    public function test_collected_repairs_emit_removals_and_leave_the_recent_set(): void
+    public function test_collected_repairs_stay_in_the_feed_as_read_only_history(): void
     {
         $fixtures = TenantFixtures::create();
         $owner = $fixtures->user('alpha_owner');
@@ -234,8 +234,8 @@ class CounterBootstrapDeltaTest extends TestCase
                 ->first();
 
             $this->assertNotNull($latest);
-            $this->assertSame('removal', $latest->kind);
-            $this->assertNull($latest->projection);
+            $this->assertSame('upsert', $latest->kind);
+            $this->assertSame('collected', $latest->projection['status']);
             $this->assertSame(6, $latest->repair_version);
             $this->assertSame($result->repair->id, $latest->repair_id);
             $this->assertSame('collected', Repair::query()->whereKey($result->repair->id)->value('status_key'));
@@ -244,15 +244,17 @@ class CounterBootstrapDeltaTest extends TestCase
         $this->actingAs($owner)
             ->getJson($this->bootstrapUrl($fixtures))
             ->assertOk()
-            ->assertJsonCount(0, 'recent');
+            ->assertJsonCount(1, 'recent')
+            ->assertJsonPath('recent.0.repair_id', $result->repair->id)
+            ->assertJsonPath('recent.0.status', 'collected');
 
         $this->actingAs($owner)
             ->getJson($this->changesUrl($fixtures, 5))
             ->assertOk()
             ->assertJsonCount(1, 'changes')
-            ->assertJsonPath('changes.0.kind', 'removal')
+            ->assertJsonPath('changes.0.kind', 'upsert')
             ->assertJsonPath('changes.0.repair_version', 6)
-            ->assertJsonPath('changes.0.repair', null);
+            ->assertJsonPath('changes.0.repair.status', 'collected');
     }
 
     public function test_bootstrap_and_changes_enforce_branch_and_shop_scope(): void

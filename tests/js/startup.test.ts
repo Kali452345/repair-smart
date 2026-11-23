@@ -2,7 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CounterController } from '../../resources/counter/app';
-import { CounterApiError, type CounterApiPort } from '../../resources/counter/api';
+import { CounterApiError, type CatalogQuery, type CounterApiPort } from '../../resources/counter/api';
 import { CounterStorageError, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type PendingIntakeSummary, type StoredCatalogCache, type StoredCommand, type StoredCounterScope, type StoredCursor, type StoredReceipt, type StoredRepairSummary, type SyncClaim } from '../../resources/counter/storage';
 import type { SyncResult, SyncRunnerOptions, SyncRunnerPort } from '../../resources/counter/sync';
 import type { CommandReceipt, CounterBootstrap, CounterCatalogResponse, CounterChangesPage, CounterCommandPayload, CounterRepairDetail, CounterSession, IntakeCommandPayload, RepairDetail, RepairStatusChoice, RepairSummary, TrackingLinkResponse } from '../../resources/counter/types';
@@ -58,12 +58,14 @@ const session: CounterSession = {
 };
 
 class FakeApi implements CounterApiPort {
+    public async lookup() { return { customers: [], repairs: [] }; }
     public logoutCalls = 0;
     public bootstrapCalls: Array<{ shopSlug: string; branchId: string }> = [];
     public repairCalls: Array<{ shopSlug: string; branchId: string; repairId: string }> = [];
     public trackingLinkCalls: Array<{ shopSlug: string; branchId: string; repairId: string }> = [];
     public sessionImpl: () => Promise<CounterSession> = async () => session;
     public catalogCalls = 0;
+    public catalogQueries: CatalogQuery[] = [];
     public catalogImpl: () => Promise<CounterCatalogResponse> = async () => ({ data: [], meta: { count: 0, limit: 20 } });
     public bootstrapImpl: (shopSlug: string, branchId: string) => Promise<CounterBootstrap> = async (shopSlug, branchId) => bootstrapFor(shopSlug, branchId);
     public repairImpl: (repairId: string) => Promise<CounterRepairDetail> = async (repairId) => ({
@@ -79,8 +81,9 @@ class FakeApi implements CounterApiPort {
         return this.sessionImpl();
     }
 
-    public async catalog(): Promise<CounterCatalogResponse> {
+    public async catalog(options: CatalogQuery = {}): Promise<CounterCatalogResponse> {
         this.catalogCalls++;
+        this.catalogQueries.push(options);
 
         return this.catalogImpl();
     }
@@ -748,6 +751,46 @@ describe('counter startup', () => {
         expect(root.querySelectorAll<HTMLElement>('[data-queue-row]').length).toBe(2);
         expect(root.querySelectorAll<HTMLElement>('[data-queue-row]')[0].hidden).toBe(false);
         expect(controller.getState().queueStatus).toBe('all');
+        expect(controller.getState().queueView).toBe('active');
+    });
+
+    it('keeps collected repairs in a Collected tab instead of removing them from the queue', async () => {
+        const api = new FakeApi();
+        api.bootstrapImpl = async (shopSlug, branchId) => ({
+            ...bootstrapFor(shopSlug, branchId),
+            recent: [
+                ...recent,
+                { repair_id: 'repair-done', reference: 'RS-000099', device_summary: 'Handed Over Phone', status: 'collected', version: 6, updated_at: '2026-11-09T10:00:00+00:00' },
+            ],
+        });
+        const { controller, root } = makeController(api);
+        await controller.start();
+
+        const visibleRows = () => Array.from(root.querySelectorAll<HTMLElement>('[data-queue-row]')).filter((row) => !row.hidden);
+        expect(visibleRows().map((row) => row.dataset.status)).not.toContain('collected');
+        expect(root.querySelector('[data-queue-view="collected"]')?.textContent).toContain('1');
+
+        root.querySelector<HTMLButtonElement>('[data-queue-view="collected"]')?.click();
+        expect(controller.getState().queueView).toBe('collected');
+        expect(visibleRows()).toHaveLength(1);
+        expect(visibleRows()[0].textContent).toContain('RS-000099');
+        expect(root.querySelector<HTMLElement>('[data-queue-view="collected"]')?.getAttribute('aria-pressed')).toBe('true');
+
+        root.querySelector<HTMLButtonElement>('[data-queue-view="all"]')?.click();
+        expect(visibleRows()).toHaveLength(3);
+
+        const search = root.querySelector<HTMLInputElement>('[data-counter-search]')!;
+        search.value = 'Handed Over';
+        search.dispatchEvent(new Event('input'));
+        expect(visibleRows()).toHaveLength(1);
+    });
+
+    it('explains an empty Collected tab and an all-collected branch', async () => {
+        const { controller, root } = makeController();
+        await controller.start();
+        root.querySelector<HTMLButtonElement>('[data-queue-view="collected"]')?.click();
+        expect(root.querySelector<HTMLElement>('[data-empty-filter]')?.hidden).toBe(false);
+        expect(root.textContent).toContain('No collected devices yet.');
     });
 
     it('shows a distinct empty-branch state and placeholder actions', async () => {
@@ -1374,6 +1417,174 @@ describe('counter startup', () => {
         });
     });
 
+    it('searches directly from the Device step and retains the chosen model code in drafts and commands', async () => {
+        const api = new FakeApi();
+        api.catalogImpl = async () => ({ data: [{ id: 'catalog-camon', slug: 'tecno-camon-17', make: 'TECNO', model: 'CAMON 17', device_type: 'phone', variant: null, key_specs: { 'model codes': 'TECNO CG6 / TECNO CG6j' }, image: null }], meta: { count: 1, limit: 50 } });
+        const { controller, root, store } = makeController(api);
+        await controller.start();
+        openIntake(root);
+        fillIntake(root, { customer_name: 'Code Search Customer', complaint: 'No power' });
+        root.querySelector<HTMLButtonElement>('[data-intake-next]')!.click();
+        await vi.waitFor(() => expect(controller.getState().catalogStatus).toBe('ready'));
+        const input = root.querySelector<HTMLInputElement>('[data-device-search]')!;
+        input.value = 'CG6j';
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        await vi.waitFor(() => expect(api.catalogQueries.at(-1)).toEqual({ q: 'CG6j' }));
+        expect(api.commandCalls).toHaveLength(0);
+        expect(root.querySelector<HTMLFormElement>('[data-intake-form]')?.dataset.intakeStep).toBe('1');
+        root.querySelector<HTMLButtonElement>('[data-catalog-select]')!.click();
+        expect(root.querySelector<HTMLInputElement>('[name="device_model_code"]')?.value).toBe('CG6j');
+        await vi.waitFor(() => expect(store.drafts.get('intake')?.deviceModelCode).toBe('CG6j'));
+        submitForm(root);
+        await vi.waitFor(() => expect(api.commandCalls).toHaveLength(1));
+        expect(intakeCall(api).data.device).toMatchObject({ model: 'CAMON 17', model_code: 'CG6j' });
+    });
+
+    it('keeps an explicit model-code search when the initial catalog response arrives late', async () => {
+        const api = new FakeApi();
+        let finishInitial!: (response: CounterCatalogResponse) => void;
+        const initial = new Promise<CounterCatalogResponse>(resolve => { finishInitial = resolve; });
+        const searched: CounterCatalogResponse = { data: [{ id: 'catalog-camon', slug: 'tecno-camon-17', make: 'TECNO', model: 'CAMON 17', device_type: 'phone', variant: null, key_specs: { 'model codes': 'TECNO CG6 / TECNO CG6j' }, image: null }], meta: { count: 1, limit: 50 } };
+        api.catalogImpl = () => api.catalogQueries.at(-1)?.q ? Promise.resolve(searched) : initial;
+        const { controller, root, store } = makeController(api);
+        await controller.start();
+        openIntake(root);
+        await vi.waitFor(() => expect(api.catalogCalls).toBe(1));
+        fillIntake(root, { customer_name: 'Slow Network Customer' });
+        root.querySelector<HTMLButtonElement>('[data-intake-next]')!.click();
+        const input = root.querySelector<HTMLInputElement>('[data-device-search]')!;
+        input.value = 'CG6j';
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        await vi.waitFor(() => expect(api.catalogQueries.at(-1)).toEqual({ q: 'CG6j' }));
+        await vi.waitFor(() => expect(root.querySelector('[data-catalog-results]')?.textContent).toContain('CAMON 17'));
+        finishInitial({ data: [], meta: { count: 0, limit: 50 } });
+        await initial;
+        await Promise.resolve();
+        expect(controller.getState().catalogRemoteQuery).toBe('CG6j');
+        expect(store.catalogCache?.entries[0].id).toBe('catalog-camon');
+        expect(root.querySelector('[data-catalog-results]')?.textContent).toContain('CAMON 17');
+        root.querySelector<HTMLButtonElement>('[data-catalog-select]')!.click();
+        expect(root.querySelector<HTMLInputElement>('[name="device_model_code"]')?.value).toBe('CG6j');
+        expect(api.commandCalls).toHaveLength(0);
+    });
+
+    it('flushes the ordinary intake draft when opening mobile navigation without waiting for debounce', async () => {
+        const { controller, root, store } = makeController();
+        await controller.start();
+        controller.openIntake();
+        fillIntake(root, { customer_name: 'Mobile menu draft' });
+        const callsBefore = store.putDraftCalls;
+        const menu = root.querySelector<HTMLDetailsElement>('[data-workspace-menu]')!;
+        menu.open = true;
+        menu.dispatchEvent(new Event('toggle'));
+        expect(store.putDraftCalls).toBe(callsBefore + 1);
+        await vi.waitFor(() => expect(store.drafts.get('intake')?.customerName).toBe('Mobile menu draft'));
+        menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(menu.open).toBe(false);
+        controller.openIntake();
+        const callsAfterClosingView = store.putDraftCalls;
+        menu.open = true;
+        menu.dispatchEvent(new Event('toggle'));
+        expect(store.putDraftCalls).toBe(callsAfterClosingView);
+    });
+
+    it('opens a focused technician desk without intake, contact or tracking-share controls', async () => {
+        const api = new FakeApi();
+        api.sessionImpl = async () => {
+            const value = structuredClone(session);
+            value.shops = [{ ...value.shops[0], role: 'technician', branches: [value.shops[0].branches[0]] }];
+            return value;
+        };
+        const { controller, root } = makeController(api);
+        await controller.start();
+        expect(controller.getState().screen).toBe('technician');
+        expect(root.querySelector('[data-technician-lookup]')).not.toBeNull();
+        controller.openIntake();
+        expect(root.querySelector('[data-intake-form]')).toBeNull();
+        await controller.openDetail('repair-1');
+        expect(root.textContent).not.toContain('Detail Customer');
+        expect(root.textContent).not.toContain('+233240000001');
+        expect(root.querySelector('[data-detail-get-link]')).toBeNull();
+        expect(root.querySelector('[data-unlock-edit]')).toBeNull();
+        expect(root.querySelector('[data-handoff-print]')).not.toBeNull();
+        expect(root.textContent).toContain('No printer?');
+        root.querySelector<HTMLButtonElement>('[data-detail-back]')!.click();
+        expect(controller.getState().screen).toBe('technician');
+    });
+
+    it('refreshes a fresh catalog cache without losing the intake draft and retains it on failure', async () => {
+        const api = new FakeApi();
+        const store = new FakeStore();
+        store.catalogCache = { entries: [], fetchedAt: new Date().toISOString() };
+        const { controller, root } = makeController(api, store);
+        await controller.start();
+        controller.openIntake();
+        await vi.waitFor(() => expect(controller.getState().catalogStatus).toBe('ready'));
+        expect(api.catalogCalls).toBe(0);
+        fillIntake(root, { customer_name: 'Keep this draft', complaint: 'Keep this fault' });
+
+        api.catalogImpl = async () => ({
+            data: [{ id: 'new-phone', slug: 'new-phone', device_type: 'phone', make: 'Example', model: 'New Phone', variant: null, key_specs: {}, image: null }],
+            meta: { count: 1, limit: 50 },
+        });
+        root.querySelector<HTMLButtonElement>('[data-catalog-refresh]')?.click();
+        await vi.waitFor(() => expect(root.textContent).toContain('New Phone'));
+        expect(api.catalogCalls).toBe(1);
+        expect(root.querySelector<HTMLInputElement>('[name="customer_name"]')?.value).toBe('Keep this draft');
+        expect(store.catalogCache?.entries[0].id).toBe('new-phone');
+
+        api.catalogImpl = async () => { throw new Error('Unavailable'); };
+        root.querySelector<HTMLButtonElement>('[data-catalog-refresh]')?.click();
+        await vi.waitFor(() => expect(root.textContent).toContain('Could not refresh'));
+        expect(root.textContent).toContain('New Phone');
+        expect(root.querySelector<HTMLInputElement>('[name="customer_name"]')?.value).toBe('Keep this draft');
+        expect(store.catalogCache?.entries[0].id).toBe('new-phone');
+    });
+
+    it('searches the full catalog explicitly, pages it, and retains the selected device and draft', async () => {
+        const api = new FakeApi();
+        let response: CounterCatalogResponse = {
+            data: [{ id: 'remote-1', slug: 'remote-1', device_type: 'phone', make: 'Infinix', model: 'Review 001', variant: null, key_specs: {}, image: null }],
+            meta: { count: 1, limit: 50, total: 75, offset: 0, has_more: true },
+        };
+        api.catalogImpl = async () => response;
+        const { controller, root } = makeController(api);
+        await controller.start();
+        controller.openIntake();
+        await vi.waitFor(() => expect(root.querySelector('[data-catalog-select]')).not.toBeNull());
+        fillIntake(root, { customer_name: 'Retain this name', complaint: 'Retain this complaint' });
+        root.querySelector<HTMLButtonElement>('[data-catalog-select]')?.click();
+
+        const input = root.querySelector<HTMLInputElement>('[data-catalog-search]')!;
+        const callsBeforeSearch = api.catalogCalls;
+        input.value = 'Infinix';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        expect(api.catalogCalls).toBe(callsBeforeSearch);
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        await vi.waitFor(() => expect(api.catalogCalls).toBe(callsBeforeSearch + 1));
+        await vi.waitFor(() => expect(root.querySelector('[data-catalog-next]')).not.toBeNull());
+        expect(api.catalogQueries.at(-1)).toEqual({ q: 'Infinix' });
+        expect(api.commandCalls).toHaveLength(0);
+
+        response = {
+            data: [{ ...response.data[0], id: 'remote-2', slug: 'remote-2', model: 'Review 051' }],
+            meta: { count: 1, limit: 50, total: 75, offset: 50, has_more: false },
+        };
+        root.querySelector<HTMLButtonElement>('[data-catalog-next]')?.click();
+        await vi.waitFor(() => expect(root.textContent).toContain('Review 051'));
+        expect(api.catalogQueries.at(-1)).toEqual({ q: 'Infinix', offset: 50 });
+        expect(root.querySelector('[data-catalog-selected]')?.textContent).toContain('Review 001');
+        expect(root.querySelector<HTMLInputElement>('[name="catalog_device_id"]')?.value).toBe('remote-1');
+        expect(root.querySelector<HTMLInputElement>('[name="device_model"]')?.value).toBe('Review 001');
+        expect(root.querySelector<HTMLInputElement>('[name="customer_name"]')?.value).toBe('Retain this name');
+
+        root.querySelector<HTMLButtonElement>('[data-catalog-brand="Laptops"]')?.click();
+        await vi.waitFor(() => expect(api.catalogQueries.at(-1)).toEqual({ type: 'laptop' }));
+        await vi.waitFor(() => expect(controller.getState().catalogStatus).toBe('ready'));
+        root.querySelector<HTMLButtonElement>('[data-catalog-brand="TECNO"]')?.click();
+        await vi.waitFor(() => expect(api.catalogQueries.at(-1)).toEqual({ q: 'TECNO' }));
+    });
+
     it('uses a cached catalog offline without calling the catalog API', async () => {
         const api = new FakeApi();
         const store = new FakeStore();
@@ -1402,6 +1613,27 @@ describe('counter startup', () => {
         await vi.waitFor(() => expect(root.textContent).toContain('Offline Demo'));
         expect(api.catalogCalls).toBe(0);
         expect(controller.getState().catalogStatus).toBe('ready');
+    });
+
+    it('shows browser connectivity as a hint and preserves saved models when an online search fails', async () => {
+        const api = new FakeApi();
+        api.catalogImpl = async () => ({ data: [{ id: 'hint-model', slug: 'hint-model', device_type: 'phone', make: 'Example', model: 'Saved Phone', variant: null, key_specs: {}, image: null }], meta: { count: 1, limit: 50 } });
+        const { controller, root } = makeController(api);
+        await controller.start();
+        controller.openIntake();
+        await vi.waitFor(() => expect(root.textContent).toContain('Saved Phone'));
+        Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+        try {
+            window.dispatchEvent(new Event('offline'));
+            expect(root.querySelector('[data-catalog-network]')?.textContent).toContain('Connection appears offline');
+            expect(root.querySelector<HTMLButtonElement>('[data-catalog-refresh]')?.disabled).toBe(false);
+            api.catalogImpl = async () => { throw new Error('Network request failed'); };
+            root.querySelector<HTMLButtonElement>('[data-catalog-refresh]')?.click();
+            await vi.waitFor(() => expect(root.textContent).toContain('Could not refresh'));
+            expect(root.textContent).toContain('Saved Phone');
+        } finally {
+            Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+        }
     });
 
     it('clears the catalog link when the selected device is edited manually', async () => {
@@ -1563,6 +1795,28 @@ describe('counter startup', () => {
         controller.resumeAfterUpdateFailure();
 
         expect(controller.getState().syncPaused).toBe(false);
+    });
+
+    it('keeps unlock details out of drafts and blocks app activation until the editor is cleared', async () => {
+        const { controller, root, store } = makeController();
+        await controller.start();
+        openIntake(root);
+        const method = root.querySelector<HTMLSelectElement>('[data-unlock-kind]')!;
+        method.value = 'pin';
+        method.dispatchEvent(new Event('change', { bubbles: true }));
+        const input = root.querySelector<HTMLInputElement>('[data-unlock-value]')!;
+        input.value = '083752';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+
+        expect(controller.hasTransientUnlock()).toBe(true);
+        expect(controller.isBusyForUpdate().busyReason).toBe('unlock details are being entered');
+        await expect(controller.prepareForUpdate()).rejects.toThrow('Save or clear the unlock details');
+        expect(controller.getState().syncPaused).toBe(false);
+        await vi.waitFor(() => expect(store.drafts.has('intake')).toBe(true));
+        expect(JSON.stringify(store.drafts.get('intake'))).not.toMatch(/083752|unlock|pattern/);
+        expect(store.offlineCommands).toHaveLength(0);
+        controller.backToQueue();
+        expect(controller.hasTransientUnlock()).toBe(false);
     });
 
     it('does not pause an update when the open draft cannot be saved', async () => {
@@ -1937,7 +2191,7 @@ describe('counter startup', () => {
         await vi.waitFor(() => expect(controller.getState().authPaused).toBe(true));
 
         expect(root.textContent).toContain('session expired');
-        expect(root.querySelector('a[href="/login"]')).not.toBeNull();
+        expect(root.querySelector('a[href="/login?return_to=/counter"]')).not.toBeNull();
         expect(root.querySelector('[data-counter-sync]')).toBeNull();
         expect(root.querySelector<HTMLButtonElement>('[data-counter-new-intake]')?.disabled).toBe(true);
     });
@@ -2001,6 +2255,23 @@ describe('counter startup', () => {
         await vi.waitFor(() => expect(factory).toHaveBeenCalledTimes(1));
     });
 
+    it.each(['retrying', 'auth_expired'] as const)('ignores a stale %s sync result after a branch switch', async (status) => {
+        let finishOld!: (result: SyncResult) => void;
+        let calls = 0;
+        const factory = vi.fn((options: SyncRunnerOptions): SyncRunnerPort => ({
+            run: () => ++calls === 1 ? new Promise<SyncResult>((resolve) => { finishOld = resolve; }) : noopSyncFactory(options).run(),
+        }));
+        const { controller, root } = makeController(new FakeApi(), new FakeStore(), factory);
+        await controller.start();
+        await controller.selectBranch('branch-alpha-annex');
+        finishOld({ status, accepted: 0, conflicts: 0, rejected: 0, retried: 1, pages: 0, reset: false });
+        await vi.waitFor(() => expect(calls).toBeGreaterThanOrEqual(2));
+        expect(controller.getState().scope?.branch.id).toBe('branch-alpha-annex');
+        expect(controller.getState().authPaused).toBe(false);
+        expect(root.textContent).not.toContain('The connection failed');
+        expect(root.textContent).not.toContain('Your session expired');
+    });
+
     it('runs the sync factory on startup and manual sync', async () => {
         const factory = vi.fn(noopSyncFactory);
         const { controller } = makeController(new FakeApi(), new FakeStore(), factory);
@@ -2013,6 +2284,20 @@ describe('counter startup', () => {
         await controller.syncNow(true);
 
         expect(factory).toHaveBeenCalledTimes(startupCalls + 1);
+    });
+
+    it('keeps keyboard focus on New intake when a background sync has no issues to display', async () => {
+        const { controller, root } = makeController();
+        await controller.start();
+        await vi.waitFor(() => expect(controller.isBusyForUpdate().busy).toBe(false));
+        const button = root.querySelector<HTMLButtonElement>('[data-counter-new-intake]')!;
+        button.focus();
+
+        await controller.syncNow(false);
+
+        expect(document.activeElement).toBe(button);
+        button.click();
+        expect(root.querySelector('[data-intake-form]')).not.toBeNull();
     });
 
     it('reacts to shop selector changes', async () => {
@@ -2028,5 +2313,101 @@ describe('counter startup', () => {
             expect(controller.getState().scope?.shop.slug).toBe('beta-repairs');
             expect(controller.getState().status).toBe('ready');
         });
+    });
+
+    it('clears conflict state on reloadDetail and resolveIssueUseServer, and displays notices on detail', async () => {
+        const api = new FakeApi();
+        api.commandImpl = async () => {
+            throw new CounterApiError(409, 'VERSION_CONFLICT', 'Changed.', {}, {
+                current_version: 2,
+                current_status: 'diagnosing',
+            });
+        };
+        const { controller, root, store } = makeController(api);
+        await controller.start();
+        await controller.openDetail('repair-1');
+
+        root.querySelector<HTMLButtonElement>('[data-counter-transition="in_progress"]')?.click();
+        await vi.waitFor(() => expect(root.querySelector('[data-detail-conflict]')).not.toBeNull());
+
+        await controller.reloadDetail();
+        expect(controller.getState().conflict).toBeNull();
+        expect(controller.getState().pendingStatus).toBeNull();
+        expect(root.querySelector('[data-detail-conflict]')).toBeNull();
+
+        store.offlineCommands[0].state = 'conflict';
+        await controller.resolveDetailConflictUseServer();
+        expect(controller.getState().conflict).toBeNull();
+        expect(root.querySelector<HTMLElement>('[data-detail-notice]')?.hidden).toBe(false);
+        expect(root.querySelector<HTMLElement>('[data-detail-notice]')?.textContent).toContain('Server state accepted');
+    });
+
+    it('populates open detail conflict from background sync and preserves visit search on background sync', async () => {
+        const api = new FakeApi();
+        let runCount = 0;
+        const syncFactory = vi.fn((options: SyncRunnerOptions): SyncRunnerPort => ({
+            run: async () => {
+                runCount++;
+                if (runCount === 2) {
+                    await options.store.putCommand({
+                        opId: 'bg-conflict',
+                        repairId: 'repair-1',
+                        type: 'set_status',
+                        payload: { op_id: 'bg-conflict', type: 'set_status', repair_id: 'repair-1', expected_version: 2, data: { status: 'in_progress' } },
+                        state: 'conflict',
+                        baseVersion: 1,
+                        dependsOn: null,
+                        expectedVersion: 2,
+                        attempts: 1,
+                        nextAttemptAt: null,
+                        claimFence: null,
+                        error: { code: 'VERSION_CONFLICT', message: 'Conflict', details: { current_version: 3, current_status: 'diagnosing' } },
+                    });
+                    return { status: 'completed', accepted: 0, conflicts: 1, rejected: 0, retried: 0, pages: 1, reset: false };
+                }
+                return { status: 'completed', accepted: 0, conflicts: 0, rejected: 0, retried: 0, pages: 1, reset: false };
+            },
+        }));
+        const { controller, root } = makeController(api, new FakeStore(), syncFactory);
+        await controller.start();
+
+        controller.openRepairVisit();
+        const visitInput = root.querySelector<HTMLInputElement>('[data-visit-search]')!;
+        expect(document.activeElement).toBe(visitInput);
+        visitInput.value = 'RS-000001';
+        await controller.syncNow(false);
+        expect(root.querySelector<HTMLInputElement>('[data-visit-search]')?.value).toBe('RS-000001');
+        expect(document.activeElement).toBe(visitInput);
+
+        await controller.openDetail('repair-1');
+        await controller.syncNow(false);
+        expect(controller.getState().conflict).toEqual({
+            current_version: 3,
+            current_status: 'diagnosing',
+            attempted_version: 2,
+        });
+        expect(root.querySelector('[data-detail-conflict]')).not.toBeNull();
+    });
+
+    it('requires confirmation before marking collected and closes mobile menu on outside click', async () => {
+        const confirm = vi.fn().mockReturnValue(false);
+        Object.defineProperty(window, 'confirm', { configurable: true, value: confirm });
+        const api = new FakeApi();
+        api.repairImpl = async (repairId) => ({
+            settings_revision: 1,
+            repair: detailFor(repairId, { allowed_transitions: ['collected'] }),
+        });
+        const { controller, root } = makeController(api);
+        await controller.start();
+
+        const menu = root.querySelector<HTMLDetailsElement>('[data-workspace-menu]')!;
+        menu.open = true;
+        document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+        expect(menu.open).toBe(false);
+
+        await controller.openDetail('repair-1');
+        root.querySelector<HTMLButtonElement>('[data-counter-transition="collected"]')?.click();
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(api.commandCalls).toHaveLength(0);
     });
 });

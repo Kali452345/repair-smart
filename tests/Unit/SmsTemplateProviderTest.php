@@ -22,6 +22,7 @@ class SmsTemplateProviderTest extends TestCase
         $templates = new SmsTemplates;
 
         $intake = $templates->render(SmsTemplates::KEY_INTAKE, 'Alpha Repairs', $this->trackingUrl);
+        $update = $templates->render(SmsTemplates::KEY_STATUS_UPDATE, 'Alpha Repairs', $this->trackingUrl, 'In Progress');
         $ready = $templates->render(SmsTemplates::KEY_READY_FOR_COLLECTION, 'Alpha Repairs', $this->trackingUrl);
 
         $this->assertSame(
@@ -29,11 +30,15 @@ class SmsTemplateProviderTest extends TestCase
             $intake,
         );
         $this->assertSame(
+            'Alpha Repairs: Your repair status is now In Progress. Track progress: '.$this->trackingUrl,
+            $update,
+        );
+        $this->assertSame(
             'Alpha Repairs: Your repair is ready for collection. Track progress: '.$this->trackingUrl,
             $ready,
         );
 
-        foreach ([$intake, $ready] as $body) {
+        foreach ([$intake, $update, $ready] as $body) {
             $this->assertStringNotContainsString('Test Customer', $body);
             $this->assertStringNotContainsString('Demo 1', $body);
             $this->assertStringNotContainsString('Will not charge', $body);
@@ -45,7 +50,7 @@ class SmsTemplateProviderTest extends TestCase
     public function test_template_keys_match_the_outbox_intent_keys(): void
     {
         $this->assertSame(
-            [SmsIntentRecorder::INTAKE, SmsIntentRecorder::READY_FOR_COLLECTION],
+            [SmsIntentRecorder::INTAKE, SmsIntentRecorder::STATUS_UPDATE, SmsIntentRecorder::READY_FOR_COLLECTION],
             SmsTemplates::keys(),
         );
     }

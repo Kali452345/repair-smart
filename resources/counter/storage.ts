@@ -87,6 +87,7 @@ export interface PendingIntakeSummary {
 }
 
 export interface IntakeDraftPayload {
+    wizardStep?: number;
     customerMode: 'new' | 'existing';
     customerName: string;
     customerPhone: string;
@@ -95,6 +96,7 @@ export interface IntakeDraftPayload {
     deviceType: string;
     deviceBrand: string;
     deviceModel: string;
+    deviceModelCode?: string;
     deviceLockState: string;
     deviceId: string;
     deviceCatalogId?: string;
@@ -250,6 +252,7 @@ export interface CounterStorePort {
     ): Promise<void>;
     applyChanges(page: CounterChangesPage): Promise<{ applied: number; skipped: number }>;
     putDraft(draftId: string, payload: IntakeDraftPayload): Promise<void>;
+    getDraft?(draftId: string): Promise<StoredDraft | null>;
     deleteDraft(draftId: string): Promise<void>;
     getCatalog(): Promise<StoredCatalogCache | null>;
     putCatalog(entries: CounterCatalogEntry[]): Promise<void>;
@@ -312,7 +315,7 @@ function isCounterSession(value: unknown): value is CounterSession {
         && typeof shop.id === 'string'
         && typeof shop.slug === 'string'
         && typeof shop.name === 'string'
-        && (shop.role === 'owner' || shop.role === 'front_desk')
+        && (shop.role === 'owner' || shop.role === 'front_desk' || shop.role === 'technician')
         && Array.isArray(shop.branches)
         && shop.branches.every((branch) => branch
             && typeof branch.id === 'string'

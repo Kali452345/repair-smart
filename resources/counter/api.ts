@@ -1,3 +1,4 @@
+import type { FinanceResponse } from './finance';
 import type { CommandReceipt, CounterBootstrap, CounterCatalogResponse, CounterChangesPage, CounterCommandPayload, CounterRepairDetail, CounterSession, RepairConflict, TrackingLinkResponse } from './types';
 
 export class CounterApiError extends Error {
@@ -21,9 +22,23 @@ export class CounterApiError extends Error {
     }
 }
 
+export interface CustomerMatch { id: string; name: string; phone: string | null }
+export interface RepairMatch { device_summary?: string; status_key?: string; id: string; reference: string; customer_id?: string; device_id?: string; customer?: CustomerMatch | null }
+export interface IntakeLookup { customers: CustomerMatch[]; repairs: RepairMatch[] }
+
+export interface CatalogQuery {
+    q?: string;
+    type?: 'phone' | 'laptop';
+    offset?: number;
+}
+
 export interface CounterApiPort {
+    finance?(shop: string, branch: string, repair: string | undefined, body: Record<string, unknown> | undefined, csrf: string): Promise<FinanceResponse>;
+    unlock?(shop: string, branch: string, repair: string, csrf: string, operation: 'save' | 'reveal' | 'clear', data?: import('./unlock').UnlockCapture): Promise<{ kind?: string; unlock_value?: string }>;
+    lookup(shopSlug: string, branchId: string, term: string): Promise<IntakeLookup>;
+    lookupRepairs?(shopSlug: string, branchId: string, term: string): Promise<RepairMatch[]>;
     session(): Promise<CounterSession>;
-    catalog(): Promise<CounterCatalogResponse>;
+    catalog(options?: CatalogQuery): Promise<CounterCatalogResponse>;
     bootstrap(shopSlug: string, branchId: string): Promise<CounterBootstrap>;
     repair(shopSlug: string, branchId: string, repairId: string): Promise<CounterRepairDetail>;
     changes(shopSlug: string, branchId: string, after: string): Promise<CounterChangesPage>;
@@ -33,12 +48,45 @@ export interface CounterApiPort {
 }
 
 export class CounterApi implements CounterApiPort {
+    public async finance(shop: string, branch: string, repair: string | undefined, body: Record<string, unknown> | undefined, csrf: string): Promise<FinanceResponse> {
+        const path = `/api/counter/v1/shops/${encodeURIComponent(shop)}/branches/${encodeURIComponent(branch)}`;
+        const route = repair ? `${path}/repairs/${encodeURIComponent(repair)}/finance` : `${path}/finance`;
+        return this.request<FinanceResponse>(route, body ? {
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': csrf },
+            body: JSON.stringify(body),
+        } : undefined);
+    }
+    public async lookupRepairs(shopSlug: string, branchId: string, term: string): Promise<RepairMatch[]> {
+        const response = await this.request<{results: RepairMatch[]}>(`/api/counter/v1/shops/${encodeURIComponent(shopSlug)}/branches/${encodeURIComponent(branchId)}/lookup?mode=repair&q=${encodeURIComponent(term)}`);
+        return response.results;
+    }
+    public async unlock(shop: string, branch: string, repair: string, csrf: string, operation: 'save' | 'reveal' | 'clear', data?: import('./unlock').UnlockCapture): Promise<{ kind?: string; unlock_value?: string }> {
+        return this.request(`/api/counter/v1/shops/${encodeURIComponent(shop)}/branches/${encodeURIComponent(branch)}/repairs/${encodeURIComponent(repair)}/unlock`, {
+            method: operation === 'save' ? 'PUT' : operation === 'clear' ? 'DELETE' : 'POST',
+            headers: { 'X-CSRF-TOKEN': csrf }, body: JSON.stringify(data ?? {}),
+        });
+    }
+    public async lookup(shopSlug: string, branchId: string, term: string): Promise<IntakeLookup> {
+        const base = `/api/counter/v1/shops/${encodeURIComponent(shopSlug)}/branches/${encodeURIComponent(branchId)}/lookup`;
+        const query = encodeURIComponent(term);
+        const [customers, repairs] = await Promise.all([
+            this.request<{ results: CustomerMatch[] }>(`${base}?mode=customer&q=${query}`),
+            this.request<{ results: RepairMatch[] }>(`${base}?mode=repair&q=${query}`),
+        ]);
+        return { customers: customers.results, repairs: repairs.results };
+    }
+
     public async session(): Promise<CounterSession> {
         return this.request<CounterSession>('/api/counter/v1/session');
     }
 
-    public async catalog(): Promise<CounterCatalogResponse> {
-        return this.request<CounterCatalogResponse>('/api/counter/v1/catalog?limit=50');
+    public async catalog(options: CatalogQuery = {}): Promise<CounterCatalogResponse> {
+        const params = new URLSearchParams({ limit: '50' });
+        if (options.q?.trim()) params.set('q', options.q.trim());
+        if (options.type) params.set('type', options.type);
+        if (options.offset) params.set('offset', String(options.offset));
+        return this.request<CounterCatalogResponse>(`/api/counter/v1/catalog?${params}`);
     }
 
     public async bootstrap(shopSlug: string, branchId: string): Promise<CounterBootstrap> {

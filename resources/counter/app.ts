@@ -1,11 +1,19 @@
-import { CounterApi, CounterApiError, type CounterApiPort } from './api';
+import { CounterApi, CounterApiError, type CatalogQuery, type CounterApiPort } from './api';
 import { BrowserScopeStorage, firstScope, resolveStoredScope, scopeFor, type ScopeStorage } from './state';
 import { blockingCommand, commandCanSend, predictedExpectedVersion, unresolvedCommand } from './commands';
 import { CounterStorageError, CounterStore, leaseState, scopeKeyFor, type CounterStorageScope, type CounterStorePort, type IntakeDraftPayload, type StoredCommand } from './storage';
 import { SyncRunner, type SyncRunnerOptions, type SyncRunnerPort, type SyncResult } from './sync';
-import { createInitialState, type ActiveScope, type CounterBootstrap, type CounterCatalogEntry, type CounterSession, type CounterState, type IntakeCommandPayload, type StatusCommandPayload } from './types';
-import { catalogResultsHtml, selectedCatalogHtml } from './catalog';
+import { createInitialState, type ActiveScope, type CounterBootstrap, type CounterCatalogEntry, type CounterSession, type CounterState, type IntakeCommandPayload, type QueueView, type StatusCommandPayload } from './types';
+import { catalogConnectivityHint, catalogPageHtml, catalogResultsHtml, selectedCatalogHtml, catalogModelCodes, modelCodeOptions } from './catalog';
+import { renderTrackingPanel } from './views/detail';
+import { emptyFilterCopy, matchesView } from './views/queue';
+import { attachFinancePanel } from './finance';
 import { renderApp } from './views/app';
+import { bindCustomerLookup, bindRepairVisit } from './customer-lookup';
+import { bindIntakeWizard, closeCatalog, showIntakeStep } from './intake-wizard';
+import { bindUnlockEditor, readUnlockEditor, snapshotUnlockEditor } from './unlock';
+import { bindRepairUnlock } from './repair-unlock';
+import { bindRepairHandoff } from './views/handoff';
 
 type SyncFactory = (options: SyncRunnerOptions) => SyncRunnerPort;
 
@@ -13,12 +21,27 @@ export class CounterController {
     private state: CounterState;
     private scopeVersion = 0;
     private detailVersion = 0;
+    private detailRepairId: string | null = null;
+    private returnScreen: 'queue' | 'technician' = 'queue';
+    private catalogRequestVersion = 0;
     private readonly canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
     private draftTimer: ReturnType<typeof setTimeout> | null = null;
     private syncInFlight = false;
     private syncListenersAttached = false;
-    private readonly boundOnlineSync = (): void => { void this.syncNow(false, true); };
-    private readonly boundFocusSync = (): void => { void this.syncNow(false); };
+    private menuListenersAttached = false;
+    private financeTimer: number | undefined;
+    private readonly refreshFinance = (): void => {
+        if (document.hidden || !navigator.onLine) return;
+        this.root.querySelector('[data-finance-key]')?.dispatchEvent(new Event('counter-finance-refresh'));
+    };
+    private readonly boundOnlineSync = (): void => { this.refreshFinance(); void this.syncNow(false, true); };
+    private readonly boundFocusSync = (): void => { this.refreshFinance(); void this.syncNow(false); };
+    private readonly boundCatalogConnectivity = (): void => { this.renderCatalogResults(); };
+    private readonly boundMenuOutsideClose = (event: Event): void => {
+        const menu = this.root.querySelector<HTMLDetailsElement>('[data-workspace-menu][open]');
+        if (!menu || !(event.target instanceof Node) || menu.contains(event.target)) return;
+        menu.open = false;
+    };
 
     public constructor(
         private readonly root: HTMLElement,
@@ -35,6 +58,7 @@ export class CounterController {
     }
 
     public async start(): Promise<void> {
+        this.catalogRequestVersion++;
         this.state = { ...createInitialState(), canShare: this.canShare };
         this.render();
 
@@ -105,6 +129,10 @@ export class CounterController {
         await this.loadBootstrap(scope);
     }
 
+    public hasTransientUnlock(): boolean {
+        return Boolean(snapshotUnlockEditor(this.root)?.value);
+    }
+
     private isOfflineError(error: unknown): boolean {
         return error instanceof TypeError
             || (error instanceof CounterApiError && (error.status === 0 || error.status >= 500));
@@ -159,6 +187,7 @@ export class CounterController {
         if (!this.state.scope) {
             return;
         }
+        if (this.state.scope.shop.role === 'technician') return;
 
         const offlineWritable = !this.state.authPaused
             && this.state.storageStatus === 'ready'
@@ -179,12 +208,33 @@ export class CounterController {
             intakePrefill: null,
             intakeCatalogQuery: '',
             intakeCatalogId: null,
+            intakeCatalogEntry: null,
         };
         this.render();
         void this.loadCatalog();
+        const form = this.root.querySelector<HTMLFormElement>('[data-intake-form]');
+        if (form) void this.restoreIntakeDraft(form);
+    }
+
+    public openTechnicianDesk(): void {
+        const form = this.root.querySelector<HTMLFormElement>('[data-intake-form]');
+        if (form) { this.cancelDraftSave(); void this.saveDraft(form); }
+        this.state = { ...this.state, screen: 'technician', shareUrl: null, notice: null };
+        this.render();
+        this.root.querySelector<HTMLElement>('[data-visit-search]')?.focus();
+    }
+
+    public openRepairVisit(): void {
+        const form = this.root.querySelector<HTMLFormElement>('[data-intake-form]');
+        if (form) { this.cancelDraftSave(); void this.saveDraft(form); }
+        this.state = { ...this.state, screen: 'visit', shareUrl: null };
+        this.render();
+        this.root.querySelector<HTMLElement>('[data-visit-search]')?.focus();
     }
 
     public backToQueue(): void {
+        const intake = this.root.querySelector<HTMLFormElement>('[data-intake-form]');
+        if (intake) void this.saveDraft(intake);
         this.cancelDraftSave();
         this.detailVersion++;
         this.state = {
@@ -205,6 +255,7 @@ export class CounterController {
             intakePrefill: null,
             intakeCatalogQuery: '',
             intakeCatalogId: null,
+            intakeCatalogEntry: null,
         };
         this.render();
         void this.refreshIssues();
@@ -217,6 +268,10 @@ export class CounterController {
             return;
         }
 
+        if (this.state.screen === 'technician' || this.state.screen === 'queue' || this.state.screen === 'visit') {
+            this.returnScreen = this.state.screen === 'technician' ? 'technician' : 'queue';
+        }
+        this.detailRepairId = repairId;
         this.cancelDraftSave();
 
         this.state = {
@@ -250,17 +305,10 @@ export class CounterController {
     }
 
     public async retryDetail(): Promise<void> {
-        const scope = this.state.scope;
-        const detail = this.state.detail;
+        const repairId = this.state.detail?.id ?? this.detailRepairId;
+        if (this.state.screen !== 'detail' || !repairId) return;
 
-        if (!scope || !detail) {
-            return;
-        }
-
-        this.state = { ...this.state, detailLoading: true, detailError: null };
-        this.render();
-
-        await this.loadDetail(scope, detail.id, false);
+        await this.openDetail(repairId);
     }
 
     private async refreshIssues(): Promise<void> {
@@ -271,6 +319,9 @@ export class CounterController {
         try {
             const commands = await this.store.listCommands();
             const issues = commands.filter((command) => command.state === 'conflict' || command.state === 'rejected');
+
+            // Idle background checks must not replace focused queue controls.
+            if (issues.length === 0 && this.state.issues.length === 0) return;
 
             this.state = { ...this.state, issues };
 
@@ -301,6 +352,8 @@ export class CounterController {
 
             this.state = {
                 ...this.state,
+                conflict: null,
+                pendingStatus: null,
                 notice: 'Server state accepted. Dependent queued changes were closed for review.',
             };
             this.render();
@@ -377,6 +430,7 @@ export class CounterController {
             deviceType: existingDevice ? '' : device.type,
             deviceBrand: existingDevice ? '' : device.brand,
             deviceModel: existingDevice ? '' : device.model,
+            deviceModelCode: existingDevice ? '' : (device.model_code ?? ''),
             deviceLockState: existingDevice ? 'unknown' : device.lock_state,
             deviceId: existingDevice ? device.id : '',
             deviceCatalogId: existingDevice ? '' : (device.catalog_device_id ?? ''),
@@ -408,12 +462,13 @@ export class CounterController {
         setValue('device_type', prefill.deviceType);
         setValue('device_brand', prefill.deviceBrand);
         setValue('device_model', prefill.deviceModel);
+        setValue('device_model_code', prefill.deviceModelCode ?? '');
         setValue('device_lock_state', prefill.deviceLockState);
         setValue('device_id', prefill.deviceId);
         setValue('catalog_device_id', prefill.deviceCatalogId ?? '');
         setValue('complaint', prefill.complaint);
         setValue('condition_note', prefill.conditionNote);
-        this.state = { ...this.state, intakeCatalogId: prefill.deviceCatalogId || null };
+        this.state = { ...this.state, intakeCatalogId: prefill.deviceCatalogId || null, intakeCatalogEntry: this.state.intakeCatalogEntry?.id === prefill.deviceCatalogId ? this.state.intakeCatalogEntry : null };
 
         const sms = form.querySelector<HTMLInputElement>('[name="sms_opt_in"]');
 
@@ -433,14 +488,25 @@ export class CounterController {
         }
 
         this.toggleIntakeModes();
+        showIntakeStep(form, prefill.wizardStep ?? 0, false);
     }
 
-    private async loadCatalog(): Promise<void> {
-        if (!this.state.scope || !this.state.user || this.state.catalogStatus === 'loading') {
+    private async loadCatalog(force = false, options: CatalogQuery = {}): Promise<void> {
+        if (!this.state.scope || !this.state.user || (this.state.catalogStatus === 'loading' && !force)) {
             return;
         }
 
         const ttlMs = 24 * 60 * 60 * 1000;
+        const userId = this.state.user.id;
+        const requestVersion = ++this.catalogRequestVersion;
+        this.state = { ...this.state, catalogStatus: 'loading', catalogError: null };
+        this.renderCatalogResults();
+        // Catalog facts are global. A response may fill the cache after leaving
+        // intake, but must not restore state after sign-out or an identity change.
+        // An explicit search can supersede a slow initial/default request.
+        // Only the latest requested page may replace results or the saved page.
+        const isCurrent = (): boolean => this.state.user?.id === userId
+            && this.catalogRequestVersion === requestVersion;
         let cached: { entries: CounterCatalogEntry[]; fetchedAt: string } | null = null;
 
         if (this.state.storageStatus === 'ready') {
@@ -451,8 +517,10 @@ export class CounterController {
             }
         }
 
-        if (cached && Date.now() - Date.parse(cached.fetchedAt) < ttlMs) {
-            this.state = { ...this.state, catalog: cached.entries, catalogStatus: 'ready', catalogError: null };
+        if (!isCurrent()) return;
+
+        if (!force && cached && Date.now() - Date.parse(cached.fetchedAt) < ttlMs) {
+            this.state = { ...this.state, catalog: cached.entries, catalogStatus: 'ready', catalogError: null, catalogTotal: null, catalogHasMore: false };
             this.renderCatalogResults();
 
             return;
@@ -464,6 +532,8 @@ export class CounterController {
                 catalog: cached?.entries ?? this.state.catalog,
                 catalogStatus: cached ? 'ready' : 'error',
                 catalogError: cached ? null : 'The device list is unavailable offline. Type the device manually.',
+                catalogTotal: null,
+                catalogHasMore: false,
             };
             this.renderCatalogResults();
 
@@ -474,20 +544,29 @@ export class CounterController {
         this.renderCatalogResults();
 
         try {
-            const response = await this.api.catalog();
+            const response = await this.api.catalog(options);
+            if (!isCurrent()) return;
             const entries = response.data;
 
-            this.state = { ...this.state, catalog: entries, catalogStatus: 'ready', catalogError: null };
+            this.state = {
+                ...this.state, catalog: entries, catalogStatus: 'ready', catalogError: null,
+                catalogRemoteQuery: options.q ?? '', catalogRemoteType: options.type ?? null,
+                catalogOffset: response.meta.offset ?? 0, catalogTotal: response.meta.total ?? null,
+                catalogHasMore: response.meta.has_more ?? false,
+            };
 
             if (this.state.storageStatus === 'ready') {
                 void this.store.putCatalog(entries).catch(() => undefined);
             }
         } catch {
+            if (!isCurrent()) return;
             this.state = {
                 ...this.state,
                 catalog: cached?.entries ?? this.state.catalog,
                 catalogStatus: cached ? 'ready' : 'error',
-                catalogError: cached ? null : 'The device list is unavailable. Type the device manually.',
+                catalogError: cached ? 'Could not refresh. Showing the saved device list.' : 'The device list is unavailable. Type the device manually.',
+                catalogTotal: null,
+                catalogHasMore: false,
             };
         }
 
@@ -495,6 +574,26 @@ export class CounterController {
     }
 
     private renderCatalogResults(): void {
+        const hint = this.root.querySelector<HTMLElement>('[data-catalog-network]');
+        if (hint && hint.textContent !== catalogConnectivityHint()) hint.textContent = catalogConnectivityHint();
+        const refresh = this.root.querySelector<HTMLButtonElement>('[data-catalog-refresh]');
+
+        if (refresh) {
+            refresh.disabled = this.state.offline || this.state.catalogStatus === 'loading';
+            refresh.textContent = this.state.catalogStatus === 'loading' ? 'Searching…' : 'Search all';
+        }
+
+        this.root.querySelectorAll<HTMLButtonElement>('[data-catalog-brand]').forEach((button) => {
+            const brand = button.dataset.catalogBrand ?? '';
+            const pressed = brand === 'Laptops'
+                ? this.state.catalogRemoteType === 'laptop' && this.state.intakeCatalogQuery.trim() === ''
+                : this.state.catalogRemoteType === null && this.state.intakeCatalogQuery.trim().toLowerCase() === brand.toLowerCase();
+            button.setAttribute('aria-pressed', String(pressed));
+            button.disabled = this.state.offline || this.state.catalogStatus === 'loading';
+        });
+        const page = this.root.querySelector<HTMLElement>('[data-catalog-page]');
+        if (page) page.innerHTML = catalogPageHtml(this.state);
+
         const results = this.root.querySelector<HTMLElement>('[data-catalog-results]');
 
         if (results) {
@@ -510,9 +609,11 @@ export class CounterController {
 
         if (selected) {
             selected.innerHTML = selectedCatalogHtml(
-                this.state.catalog.find((entry) => entry.id === this.state.intakeCatalogId) ?? null,
+                this.state.intakeCatalogEntry ?? this.state.catalog.find((entry) => entry.id === this.state.intakeCatalogId) ?? null,
             );
         }
+        const options = this.root.querySelector<HTMLElement>('[data-model-code-options]');
+        if (options) options.innerHTML = modelCodeOptions(this.state.intakeCatalogEntry ?? this.state.catalog.find(entry => entry.id === this.state.intakeCatalogId) ?? null);
     }
 
     private selectCatalogEntry(id: string): void {
@@ -534,11 +635,16 @@ export class CounterController {
         setValue('device_type', entry.device_type);
         setValue('device_brand', entry.make);
         setValue('device_model', entry.model);
+        const codes = catalogModelCodes(entry);
+        const query = this.state.intakeCatalogQuery.trim().toLowerCase();
+        const exactCode = codes.find(code => code.toLowerCase() === query || `${entry.make} ${code}`.toLowerCase() === query);
+        setValue('device_model_code', exactCode ?? (codes.length === 1 ? codes[0] : ''));
         setValue('catalog_device_id', entry.id);
 
         this.state = {
             ...this.state,
             intakeCatalogId: entry.id,
+            intakeCatalogEntry: entry,
             intakeCatalogQuery: [entry.make, entry.model, entry.variant].filter(Boolean).join(' '),
         };
 
@@ -549,6 +655,11 @@ export class CounterController {
         }
 
         this.renderCatalogResults();
+        const newDevice = form.querySelector<HTMLInputElement>('[data-device-mode][value="new"]');
+        if (newDevice) newDevice.checked = true;
+        this.toggleIntakeModes();
+        this.scheduleDraftSave(form);
+        closeCatalog(form);
     }
 
     private clearCatalogSelection(): void {
@@ -559,11 +670,13 @@ export class CounterController {
             hidden.value = '';
         }
 
-        this.state = { ...this.state, intakeCatalogId: null };
+        this.state = { ...this.state, intakeCatalogId: null, intakeCatalogEntry: null };
         this.renderCatalogResults();
+        if (form) this.scheduleDraftSave(form);
     }
 
     public async prepareForUpdate(): Promise<void> {
+        if (this.hasTransientUnlock()) throw new Error('Save or clear the unlock details before updating the app.');
         this.cancelDraftSave();
 
         const form = this.root.querySelector<HTMLFormElement>('[data-intake-form]');
@@ -596,6 +709,7 @@ export class CounterController {
     }
 
     public isBusyForUpdate(): { busy: boolean; busyReason: string | null } {
+        if (this.hasTransientUnlock()) return { busy: true, busyReason: 'unlock details are being entered' };
         // An anonymous tab has no scoped storage, draft, or queued work yet.
         if (! this.state.scope) {
             return { busy: false, busyReason: null };
@@ -645,6 +759,8 @@ export class CounterController {
             return;
         }
 
+        const syncScopeVersion = this.scopeVersion;
+        const currentScope = (): boolean => this.scopeVersion === syncScopeVersion && this.state.scope === scope;
         this.syncInFlight = true;
 
         try {
@@ -665,15 +781,20 @@ export class CounterController {
             });
             const result = await runner.run();
 
+            if (!currentScope()) return;
+
             if (result.status === 'auth_expired') {
                 this.pauseForReauth();
 
                 return;
             }
 
-            if (result.accepted > 0) {
+            const wasOffline = this.state.offline;
+            const onlineRecovered = result.status === 'completed' && (result.accepted > 0 || result.pages > 0);
+            if (result.accepted > 0 || (wasOffline && onlineRecovered)) {
                 this.state = { ...this.state, offline: false, lease: 'valid' };
                 await this.refreshBootstrap(scope);
+                if (!currentScope()) return;
 
                 if (this.state.screen === 'detail' && this.state.detail) {
                     await this.loadDetail(scope, this.state.detail.id, false);
@@ -681,17 +802,51 @@ export class CounterController {
             }
 
             await this.refreshIssues();
+            if (!currentScope()) return;
+
+            let detailConflictFound = false;
+            if (this.state.screen === 'detail' && this.state.detail && !this.state.conflict) {
+                const detailConflict = this.state.issues.find(
+                    (issue) => issue.repairId === this.state.detail?.id && issue.state === 'conflict',
+                );
+                const details = detailConflict?.error?.details ?? {};
+                if (detailConflict && typeof details.current_version === 'number' && typeof details.current_status === 'string') {
+                    detailConflictFound = true;
+                    this.state = {
+                        ...this.state,
+                        conflict: {
+                            current_version: details.current_version,
+                            current_status: details.current_status,
+                            attempted_version: detailConflict.payload.type === 'set_status'
+                                ? detailConflict.payload.expected_version
+                                : this.state.detail.version,
+                        },
+                        pendingStatus: detailConflict.payload.type === 'set_status'
+                            ? detailConflict.payload.data.status
+                            : this.state.pendingStatus,
+                    };
+                }
+            }
 
             if (manual || result.accepted > 0 || result.conflicts > 0 || result.rejected > 0 || result.reset || result.status === 'retrying' || result.status === 'lease_lost') {
-                this.state = { ...this.state, notice: this.syncMessage(result) };
+                const message = this.syncMessage(result);
+                if (!manual && ['intake', 'visit', 'technician'].includes(this.state.screen)) {
+                    this.showNotice(message);
+                } else {
+                    this.state = { ...this.state, notice: message };
+                    this.render();
+                }
+            } else if ((wasOffline && !this.state.offline) || detailConflictFound) {
                 this.render();
+                if (!this.state.offline) this.refreshFinance();
             }
         } catch {
-            if (manual) {
+            if (manual && currentScope()) {
                 this.showNotice('Queued work could not be synced. It remains on this device.');
             }
         } finally {
             this.syncInFlight = false;
+            if (!currentScope()) void this.syncNow(false);
         }
     }
 
@@ -767,7 +922,13 @@ export class CounterController {
 
         this.syncListenersAttached = true;
         window.addEventListener('online', this.boundOnlineSync);
+        window.addEventListener('online', this.boundCatalogConnectivity);
+        window.addEventListener('offline', this.boundCatalogConnectivity);
         window.addEventListener('focus', this.boundFocusSync);
+        if (this.api.finance) {
+            document.addEventListener('visibilitychange', this.refreshFinance);
+            this.financeTimer = window.setInterval(this.refreshFinance, 15_000);
+        }
     }
 
     private detachSyncTriggers(): void {
@@ -776,48 +937,69 @@ export class CounterController {
         }
 
         window.removeEventListener('online', this.boundOnlineSync);
+        window.removeEventListener('online', this.boundCatalogConnectivity);
+        window.removeEventListener('offline', this.boundCatalogConnectivity);
         window.removeEventListener('focus', this.boundFocusSync);
+        document.removeEventListener('visibilitychange', this.refreshFinance);
+        window.clearInterval(this.financeTimer);
         this.syncListenersAttached = false;
     }
 
     public async signOut(): Promise<void> {
+        if (this.hasTransientUnlock() && typeof window !== 'undefined' && typeof window.confirm === 'function'
+            && !window.confirm('Entered unlock details will be cleared on sign-out. Continue?')) {
+            return;
+        }
+        const button = this.root.querySelector<HTMLButtonElement>('[data-counter-signout]');
+        if (button?.disabled) return;
+        if (button) button.disabled = true;
+        const draft = this.root.querySelector<HTMLFormElement>('[data-intake-form]');
         this.cancelDraftSave();
-        this.detachSyncTriggers();
+        if (draft) await this.saveDraft(draft);
+
         const userId = this.state.user?.id;
         const csrfToken = this.state.csrfToken;
-
         try {
             if (csrfToken) {
-                await this.api.logout(csrfToken);
-            }
-        } catch {
-            // Clear the local scope even if the server session already expired.
-        } finally {
-            this.scopeVersion++;
-
-            try {
-                await this.store.clearLastSession();
-
-                if (userId !== undefined) {
-                    await this.store.clearLastScope(userId);
+                try {
+                    await this.api.logout(csrfToken);
+                } catch (error) {
+                    if (!(error instanceof CounterApiError) || error.status !== 419) throw error;
+                    const session = await this.api.session();
+                    await this.api.logout(session.csrf_token);
                 }
-            } catch {
-                // Sign-out must still clear the in-memory counter state.
             }
-
-            try {
-                await this.store.closeScope();
-            } catch {
-                // Sign-out must still clear the in-memory counter state.
+        } catch (error) {
+            if (!(error instanceof CounterApiError) || error.status !== 401) {
+                if (button) button.disabled = false;
+                const feedback = this.root.querySelector<HTMLElement>('[data-signout-feedback]');
+                if (feedback) {
+                    feedback.hidden = false;
+                    feedback.textContent = 'Sign-out could not be confirmed. Reconnect and try Sign out again.';
+                }
+                return;
             }
-
-            if (userId !== undefined) {
-                this.storage.clear(userId);
-            }
-
-            this.state = { ...createInitialState(), status: 'unauthenticated', canShare: this.canShare };
-            this.render();
         }
+
+        this.detachSyncTriggers();
+        this.scopeVersion++;
+        this.catalogRequestVersion++;
+        try {
+            await this.store.clearLastSession();
+            if (userId !== undefined) await this.store.clearLastScope(userId);
+        } catch {
+            // The server session has already been closed.
+        }
+
+        try {
+            await this.store.closeScope();
+        } catch {
+            // Still remove the active workspace from memory.
+        }
+
+        if (userId !== undefined) this.storage.clear(userId);
+        this.state = { ...createInitialState(), status: 'unauthenticated', canShare: this.canShare };
+        this.render();
     }
 
     private async setScope(scope: ActiveScope): Promise<void> {
@@ -831,8 +1013,9 @@ export class CounterController {
             error: null,
             queueSearch: '',
             queueStatus: 'all',
+            queueView: 'active',
             notice: null,
-            screen: 'queue',
+            screen: scope.shop.role === 'technician' || this.state.screen === 'technician' ? 'technician' : 'queue',
             intakeSubmitting: false,
             detail: null,
             detailLoading: false,
@@ -1004,6 +1187,9 @@ export class CounterController {
                 storageMessage,
             };
             this.render();
+            if (this.state.screen === 'technician') {
+                this.root.querySelector<HTMLElement>('[data-visit-search]')?.focus();
+            }
             this.attachSyncTriggers();
             void this.refreshIssues();
             void this.syncNow(false);
@@ -1101,11 +1287,55 @@ export class CounterController {
     }
 
     private render(): void {
+        const existing = this.root.querySelector<HTMLFormElement>('[data-intake-form]');
+        const scopeStamp = `${this.state.user?.id}|${this.state.scope?.shop.id}|${this.state.scope?.branch.id}`;
+        const preserve = this.state.screen === 'intake' && existing?.dataset.scopeStamp === scopeStamp;
+        const unlockState = preserve && existing ? snapshotUnlockEditor(existing) : undefined;
+        if (preserve && existing) this.state = { ...this.state, intakePrefill: readIntakeDraft(existing) };
+        const priorFinance = this.root.querySelector<HTMLElement>('[data-finance-key]');
+        const priorDetail = this.root.querySelector<HTMLElement>('[data-detail-id]');
+        const detailView = priorDetail?.dataset.detailId === this.state.detail?.id ? priorDetail?.dataset.jobView : undefined;
+        const quoteSummary = priorDetail?.querySelector('[data-job-quote-summary]')?.textContent;
+        const quoteState = priorDetail?.querySelector<HTMLElement>('.job-quote-summary')?.dataset.feedbackState;
+        const detailScroll = detailView ? this.root.querySelector('.workspace-main')?.scrollTop : undefined;
+        const activeElement = document.activeElement;
+        const focusedQueueSelector = this.state.screen === 'queue' && activeElement instanceof HTMLElement && this.root.contains(activeElement)
+            ? activeElement.matches('[data-counter-search]') ? '[data-counter-search]'
+                : activeElement.matches('[data-counter-filter]') ? '[data-counter-filter]' : null
+            : null;
+        const searchSelection = focusedQueueSelector === '[data-counter-search]' && activeElement instanceof HTMLInputElement
+            ? { start: activeElement.selectionStart, end: activeElement.selectionEnd }
+            : null;
+        document.body.dataset.counterScreen = this.state.screen;
         this.root.innerHTML = renderApp(this.state);
+        if (!this.menuListenersAttached && typeof document !== 'undefined') {
+            this.menuListenersAttached = true;
+            document.addEventListener('pointerdown', this.boundMenuOutsideClose);
+            document.addEventListener('focusin', this.boundMenuOutsideClose);
+        }
+        const newFinance = this.root.querySelector<HTMLElement>('[data-repair-finance], [data-branch-finance]');
+        const financeId = newFinance?.hasAttribute('data-repair-finance') ? this.state.detail?.id : '';
+        const financeKey = `${this.state.user?.id}/${this.state.scope?.shop.slug}/${this.state.scope?.branch.id}/${financeId}/${this.state.offline || this.state.authPaused}`;
+        if (newFinance && priorFinance?.dataset.financeKey === financeKey) newFinance.replaceWith(priorFinance);
         this.root.dataset.state = this.state.status;
 
         this.root.querySelector<HTMLButtonElement>('[data-counter-signout]')
             ?.addEventListener('click', () => void this.signOut());
+
+        this.root.querySelector<HTMLDetailsElement>('[data-workspace-menu]')
+            ?.addEventListener('keydown', (event) => {
+                if (event.key !== 'Escape') return;
+                const menu = event.currentTarget as HTMLDetailsElement;
+                menu.open = false;
+                menu.querySelector<HTMLElement>('summary')?.focus();
+            });
+        this.root.querySelector<HTMLDetailsElement>('[data-workspace-menu]')
+            ?.addEventListener('toggle', (event) => {
+                const menu = event.currentTarget as HTMLDetailsElement;
+                if (!menu.open || !menu.isConnected) return;
+                const form = this.root.querySelector<HTMLFormElement>('[data-intake-form]');
+                if (form) { this.cancelDraftSave(); void this.saveDraft(form); }
+            });
 
         this.root.querySelector<HTMLButtonElement>('[data-counter-retry]')
             ?.addEventListener('click', () => void this.retry());
@@ -1136,8 +1366,13 @@ export class CounterController {
 
         this.root.querySelector<HTMLButtonElement>('[data-counter-clear-filters]')
             ?.addEventListener('click', () => {
-                this.state = { ...this.state, queueSearch: '', queueStatus: 'all' };
-                this.render();
+                this.state = { ...this.state, queueSearch: '', queueStatus: 'all', queueView: 'active' };
+                const search = this.root.querySelector<HTMLInputElement>('[data-counter-search]');
+                const filter = this.root.querySelector<HTMLSelectElement>('[data-counter-filter]');
+                if (search) search.value = '';
+                if (filter) filter.value = 'all';
+                this.applyQueueFilter();
+                search?.focus();
             });
 
         this.root.querySelectorAll<HTMLElement>('[data-counter-new-intake]')
@@ -1146,7 +1381,40 @@ export class CounterController {
         this.root.querySelector<HTMLButtonElement>('[data-intake-back]')
             ?.addEventListener('click', () => this.backToQueue());
 
-        this.bindIntakeForm();
+        this.bindIntakeForm(unlockState);
+        this.applyIntakePrefill();
+        bindRepairHandoff(this.root);
+        this.root.querySelectorAll<HTMLElement>('[data-counter-technician]').forEach(button => button.addEventListener('click', () => this.openTechnicianDesk()));
+        const detailScope = this.state.scope;
+        const detailId = this.state.detail?.id;
+        if (detailScope && detailId && this.state.csrfToken) bindRepairUnlock(this.root, {
+            request: (operation, data) => {
+                if (this.state.offline || this.state.authPaused) {
+                    return Promise.reject(new Error('Reconnect and sign in to view or update unlock details.'));
+                }
+                if (!this.api.unlock) return Promise.reject(new Error('Reconnect to manage unlock details.'));
+                return this.api.unlock(detailScope.shop.slug, detailScope.branch.id, detailId, this.state.csrfToken!, operation, data);
+            },
+            isCurrent: () => this.state.scope === detailScope && this.state.screen === 'detail' && this.state.detail?.id === detailId,
+            changed: () => this.reloadDetail(),
+        });
+        this.root.querySelectorAll<HTMLButtonElement>('[data-queue-view]').forEach((tab) => tab.addEventListener('click', () => {
+            this.state = { ...this.state, queueView: tab.dataset.queueView as QueueView };
+            this.applyQueueFilter();
+        }));
+
+        this.root.querySelectorAll<HTMLElement>('[data-counter-check-repair]').forEach((button) => button.addEventListener('click', () => this.openRepairVisit()));
+        const visitScope = this.state.scope;
+        const visitRoot = this.root.querySelector<HTMLElement>('[data-visit-lookup]');
+        if (visitScope && visitRoot) bindRepairVisit(visitRoot, {
+            lookup: async (term) => this.api.lookupRepairs
+                ? { customers: [], repairs: await this.api.lookupRepairs(visitScope.shop.slug, visitScope.branch.id, term) }
+                : this.api.lookup(visitScope.shop.slug, visitScope.branch.id, term),
+            open: (id) => { void this.openDetail(id); },
+            isCurrent: () => this.state.scope === visitScope && ['visit', 'technician'].includes(this.state.screen) && visitRoot.isConnected,
+            offline: () => this.state.offline || this.state.authPaused,
+            statusLabel: key => this.statusLabel(key),
+        });
 
         this.root.querySelectorAll<HTMLAnchorElement>('[data-counter-job]')
             .forEach((link) => link.addEventListener('click', (event) => {
@@ -1154,6 +1422,7 @@ export class CounterController {
 
                 if (link.dataset.pending === '1') {
                     this.showNotice('This repair is saved on this device. Its detail and tracking link appear after it syncs.');
+                    this.root.querySelector<HTMLElement>('[data-counter-notice]')?.scrollIntoView?.({ block: 'nearest' });
 
                     return;
                 }
@@ -1162,7 +1431,9 @@ export class CounterController {
             }));
 
         this.root.querySelector<HTMLButtonElement>('[data-detail-back]')
-            ?.addEventListener('click', () => this.backToQueue());
+            ?.addEventListener('click', () => (this.state.scope?.shop.role === 'technician' && this.returnScreen !== 'queue')
+                ? this.openTechnicianDesk()
+                : this.backToQueue());
 
         this.root.querySelector<HTMLButtonElement>('[data-detail-retry]')
             ?.addEventListener('click', () => void this.retryDetail());
@@ -1197,6 +1468,61 @@ export class CounterController {
         this.root.querySelector<HTMLButtonElement>('[data-counter-sync]')
             ?.addEventListener('click', () => void this.syncNow(true));
 
+        this.bindTrackingPanel();
+        this.bindFinancePanel();
+        this.bindJobSections(detailView);
+        if (detailView && newFinance && priorFinance?.isConnected && quoteSummary) this.setJobQuoteSummary(quoteSummary, quoteState);
+        const workspace = this.root.querySelector('.workspace-main');
+        if (workspace && detailScroll !== undefined) workspace.scrollTop = detailScroll;
+
+        if (this.state.notice) {
+            this.showNotice(this.state.notice);
+        }
+
+        this.applyQueueFilter();
+        if (focusedQueueSelector) {
+            const restored = this.root.querySelector<HTMLElement>(focusedQueueSelector);
+            restored?.focus({ preventScroll: true });
+            if (searchSelection && restored instanceof HTMLInputElement && searchSelection.start !== null && searchSelection.end !== null) {
+                restored.setSelectionRange(searchSelection.start, searchSelection.end);
+            }
+        }
+    }
+
+    private bindJobSections(previous?: string): void {
+        const detail = this.root.querySelector<HTMLElement>('[data-detail-id]');
+        if (!detail) return;
+        const selectors = detail.querySelectorAll<HTMLButtonElement>('[data-job-section]');
+        const display = (view: string): void => {
+            detail.dataset.jobView = view;
+            const section = view === 'quote' || view === 'payment' ? 'finance' : view;
+            detail.querySelectorAll<HTMLElement>('[data-job-content]').forEach(content => {
+                content.hidden = content.dataset.jobContent !== section;
+            });
+            selectors.forEach(button => {
+                if (button.hasAttribute('aria-pressed')) button.setAttribute('aria-pressed', String(button.dataset.jobSection === view));
+            });
+        };
+        if (previous && [...selectors].some(button => button.dataset.jobSection === previous)) display(previous);
+        selectors.forEach(button => button.addEventListener('click', () => {
+            const view = button.dataset.jobSection;
+            if (!view || view === detail.dataset.jobView) return;
+            display(view);
+            this.root.querySelector('.workspace-main')?.scrollTo({ top: 0 });
+            [...selectors].find(control => control.dataset.jobSection === view && control.hasAttribute('aria-pressed'))?.focus({ preventScroll: true });
+            if (view === 'quote' || view === 'payment') this.refreshFinance();
+        }));
+    }
+
+    private setJobQuoteSummary(label: string, state?: string): void {
+        const summary = this.root.querySelector<HTMLElement>('[data-job-quote-summary]');
+        if (!summary) return;
+        summary.textContent = label;
+        const button = summary.closest<HTMLButtonElement>('button');
+        if (button) button.dataset.feedbackState = state ?? '';
+    }
+
+    private bindTrackingPanel(): void {
         this.root.querySelector<HTMLButtonElement>('[data-detail-get-link]')
             ?.addEventListener('click', () => void this.getTrackingLink());
 
@@ -1209,11 +1535,51 @@ export class CounterController {
         this.root.querySelector<HTMLInputElement>('[data-detail-share-url]')
             ?.addEventListener('focus', (event) => (event.currentTarget as HTMLInputElement).select());
 
-        if (this.state.notice) {
-            this.showNotice(this.state.notice);
-        }
+    }
 
-        this.applyQueueFilter();
+    private refreshTrackingPanel(): void {
+        const panel = this.root.querySelector<HTMLElement>('[data-detail-share]');
+        if (!panel) return;
+        const focused = panel.contains(document.activeElement);
+        const viewport = this.root.querySelector<HTMLElement>('.workspace-main');
+        const before = viewport?.scrollTop;
+        const oldHeight = panel.getBoundingClientRect().height;
+        // Keep the panel tall enough to hold the current viewport while loading.
+        const template = document.createElement('template');
+        template.innerHTML = renderTrackingPanel(this.state).trim();
+        const replacement = template.content.firstElementChild as HTMLElement;
+        if (this.state.shareLoading) replacement.style.minHeight = `${oldHeight}px`;
+        panel.replaceWith(replacement);
+        this.bindTrackingPanel();
+        if (before !== undefined && viewport) viewport.scrollTop = before;
+        if (focused) {
+            const control = replacement.querySelector<HTMLElement>('[data-detail-copy], [data-detail-get-link]')
+                ?? replacement.querySelector<HTMLElement>('[data-detail-share-heading]');
+            control?.focus({ preventScroll: true });
+        }
+    }
+
+    private bindFinancePanel(): void {
+        const mount = this.root.querySelector<HTMLElement>('[data-repair-finance], [data-branch-finance]');
+        const { scope, detail, csrfToken, offline, authPaused } = this.state;
+        if (!mount || !scope || scope.shop.role === 'technician' || !this.api.finance) return;
+        const repairId = mount.hasAttribute('data-repair-finance') ? detail?.id : undefined;
+        if (mount.hasAttribute('data-repair-finance') && !repairId) return;
+        const key = `${this.state.user?.id}/${scope.shop.slug}/${scope.branch.id}/${repairId ?? ''}/${offline || authPaused}`;
+        if (mount.dataset.financeKey === key) return;
+        mount.dataset.financeKey = key;
+        attachFinancePanel(mount, {
+            repairId,
+            offline: offline || authPaused,
+            onQuoteState: (label, state) => this.setJobQuoteSummary(label, state),
+            onOpenRepair: (id) => { void this.openDetail(id); },
+            request: (body) => this.api.finance!(scope.shop.slug, scope.branch.id, repairId, body, csrfToken ?? ''),
+            onPublished: () => {
+                if (this.state.detail?.id !== repairId) return;
+                this.state = { ...this.state, shareUrl: null, shareFeedback: null };
+                this.refreshTrackingPanel();
+            },
+        });
     }
 
     public async getTrackingLink(): Promise<void> {
@@ -1224,17 +1590,20 @@ export class CounterController {
             return;
         }
 
+        const isCurrent = () => this.state.detail === detail && this.state.scope === scope;
         this.state = { ...this.state, shareLoading: true, shareFeedback: null };
-        this.render();
+        this.refreshTrackingPanel();
 
         try {
             const link = await this.api.trackingLink(scope.shop.slug, scope.branch.id, detail.id);
 
+            if (!isCurrent()) return;
             this.state = { ...this.state, shareLoading: false, shareUrl: link.url };
-            this.render();
+            this.refreshTrackingPanel();
 
             await this.copyTrackingLink();
         } catch (error) {
+            if (!isCurrent()) return;
             if (error instanceof CounterApiError && (error.status === 401 || error.status === 419)) {
                 this.handleError(error);
 
@@ -1249,7 +1618,7 @@ export class CounterController {
                     ? 'The tracking link is not available in the current branch scope.'
                     : 'The tracking link could not be prepared. Check the connection and try again.',
             };
-            this.render();
+            this.refreshTrackingPanel();
         }
     }
 
@@ -1266,19 +1635,21 @@ export class CounterController {
             }
 
             await navigator.clipboard.writeText(url);
+            if (this.state.shareUrl !== url) return;
 
             this.state = {
                 ...this.state,
                 shareFeedback: 'Tracking link copied. It is shown only on this screen.',
             };
         } catch {
+            if (this.state.shareUrl !== url) return;
             this.state = {
                 ...this.state,
                 shareFeedback: 'Clipboard permission was declined. Select the link below and copy it manually.',
             };
         }
 
-        this.render();
+        this.refreshTrackingPanel();
     }
 
     public async shareTrackingLink(): Promise<void> {
@@ -1300,9 +1671,10 @@ export class CounterController {
                 url,
             });
 
+            if (this.state.shareUrl !== url) return;
             this.state = { ...this.state, shareFeedback: 'Tracking link shared.' };
         } catch (error) {
-            if (error instanceof DOMException && error.name === 'AbortError') {
+            if (this.state.shareUrl !== url || (error instanceof DOMException && error.name === 'AbortError')) {
                 return;
             }
 
@@ -1312,7 +1684,7 @@ export class CounterController {
             };
         }
 
-        this.render();
+        this.refreshTrackingPanel();
     }
 
     private async mergePendingSummaries(bootstrap: CounterBootstrap): Promise<CounterBootstrap> {
@@ -1365,6 +1737,8 @@ export class CounterController {
                 detail: response.repair,
                 detailLoading: false,
                 detailError: null,
+                conflict: null,
+                pendingStatus: null,
             };
             this.render();
         } catch (error) {
@@ -1395,6 +1769,11 @@ export class CounterController {
         const detail = this.state.detail;
 
         if (!scope || !csrfToken || !detail || this.state.detailSubmitting) {
+            return;
+        }
+
+        if (status === 'collected' && typeof window !== 'undefined' && typeof window.confirm === 'function'
+            && !window.confirm('Mark this repair as collected? Quote changes will close and saved unlock details will be hidden.')) {
             return;
         }
 
@@ -1499,6 +1878,7 @@ export class CounterController {
                     ...this.state,
                     detailSubmitting: false,
                     pendingStatus: null,
+                    queueView: status === 'collected' ? 'collected' : this.state.queueView,
                     notice: `Repair ${detail.reference}: ${label} queued on this device. It will sync when connected.`,
                 };
                 this.render();
@@ -1563,11 +1943,17 @@ export class CounterController {
 
             const label = this.statusLabel(command.payload.type === 'set_status' ? command.payload.data.status : detail.status_key);
 
+            const collectedNow = command.payload.type === 'set_status' && command.payload.data.status === 'collected';
+
             this.state = {
                 ...this.state,
                 detailSubmitting: false,
                 pendingStatus: null,
-                notice: this.state.notice ?? `Repair ${receipt.reference} is now ${label}.`,
+                // A collected device moves to the Collected tab instead of vanishing.
+                queueView: collectedNow ? 'collected' : this.state.queueView,
+                notice: this.state.notice ?? (collectedNow
+                    ? `Repair ${receipt.reference} is collected. It stays under Collected in the queue as a record.`
+                    : `Repair ${receipt.reference} is now ${label}.`),
             };
 
             await this.loadDetail(scope, detail.id, false);
@@ -1592,7 +1978,12 @@ export class CounterController {
                 this.state = {
                     ...this.state,
                     detailSubmitting: false,
-                    conflict: conflict ? { ...conflict, attempted_version: detail.version } : null,
+                    conflict: conflict ? {
+                        ...conflict,
+                        attempted_version: command.payload.type === 'set_status'
+                            ? command.payload.expected_version
+                            : detail.version,
+                    } : null,
                     detailError: null,
                 };
                 this.render();
@@ -1711,7 +2102,10 @@ export class CounterController {
                 ...this.state,
                 detailSubmitting: false,
                 pendingStatus: null,
-                notice: `Repair ${receipt.reference} is now ${label}.`,
+                queueView: status === 'collected' ? 'collected' : this.state.queueView,
+                notice: status === 'collected'
+                    ? `Repair ${receipt.reference} is collected. It stays under Collected in the queue as a record.`
+                    : `Repair ${receipt.reference} is now ${label}.`,
             };
 
             await this.loadDetail(scope, detail.id, false);
@@ -1730,7 +2124,7 @@ export class CounterController {
 
                 this.state = {
                     ...this.state,
-                    conflict: conflict ? { ...conflict, attempted_version: detail.version } : null,
+                    conflict: conflict ? { ...conflict, attempted_version: payload.expected_version } : null,
                     detailError: null,
                 };
                 this.render();
@@ -1786,6 +2180,7 @@ export class CounterController {
     }
 
     private scheduleDraftSave(form: HTMLFormElement): void {
+        form.dataset.dirty = 'true';
         if (!this.state.scope || !this.state.user || this.state.storageStatus !== 'ready') {
             return;
         }
@@ -1826,10 +2221,29 @@ export class CounterController {
         }
     }
 
+    private async restoreIntakeDraft(form: HTMLFormElement): Promise<void> {
+        const scope = this.state.scope;
+        if (this.state.storageStatus !== 'ready' || !this.store.getDraft) return;
+        try {
+            const draft = await this.store.getDraft('intake');
+            if (!draft || this.state.scope !== scope || this.state.screen !== 'intake' || !form.isConnected || form.dataset.dirty === 'true') return;
+            this.state = { ...this.state, intakePrefill: draft.payload };
+            this.applyIntakePrefill();
+            this.setDraftStatus('saved');
+            const label = form.querySelector<HTMLElement>('[data-draft-status]');
+            if (label) label.textContent = 'Saved intake restored.';
+        } catch { /* The live form remains usable when draft storage cannot be read. */ }
+    }
+
     private setDraftStatus(status: CounterState['draftStatus']): void {
         this.state = { ...this.state, draftStatus: status };
 
         const label = this.root.querySelector<HTMLElement>('[data-draft-status]');
+        const discard = this.root.querySelector<HTMLButtonElement>('[data-intake-discard]');
+
+        if (discard) {
+            discard.hidden = status !== 'saved' && this.root.querySelector<HTMLFormElement>('[data-intake-form]')?.dataset.dirty !== 'true';
+        }
 
         if (label) {
             label.textContent = status === 'saved'
@@ -1842,6 +2256,23 @@ export class CounterController {
         }
     }
 
+    private async discardIntakeDraft(): Promise<void> {
+        this.cancelDraftSave();
+        if (this.state.storageStatus === 'ready') {
+            await this.store.deleteDraft('intake').catch(() => {});
+        }
+        this.state = {
+            ...this.state,
+            draftStatus: 'idle',
+            intakePrefill: null,
+            intakeCatalogQuery: '',
+            intakeCatalogId: null,
+            intakeCatalogEntry: null,
+        };
+        this.render();
+        this.root.querySelector<HTMLElement>('[data-intake-step-panel="0"] h2')?.focus();
+    }
+
     private updateStorageErrorDom(message: string): void {
         const error = this.root.querySelector<HTMLElement>('[data-storage-error]');
 
@@ -1851,22 +2282,57 @@ export class CounterController {
         }
     }
 
-    private bindIntakeForm(): void {
+    private bindIntakeForm(unlockState?: ReturnType<typeof snapshotUnlockEditor>): void {
         const form = this.root.querySelector<HTMLFormElement>('[data-intake-form]');
 
         if (!form) {
             return;
         }
 
+        form.dataset.scopeStamp = `${this.state.user?.id}|${this.state.scope?.shop.id}|${this.state.scope?.branch.id}`;
+        bindUnlockEditor(form, unlockState);
+        bindIntakeWizard(form, () => this.scheduleDraftSave(form));
+
         form.addEventListener('submit', (event) => {
             event.preventDefault();
             void this.submitIntake(form);
+        });
+
+        const lookupScope = this.state.scope;
+        if (lookupScope) bindCustomerLookup(form, {
+            lookup: (term) => this.api.lookup(lookupScope.shop.slug, lookupScope.branch.id, term),
+            isCurrent: () => this.state.scope === lookupScope && this.state.screen === 'intake' && form.isConnected,
+            selected: () => { this.toggleIntakeModes(); this.scheduleDraftSave(form); },
+            offline: () => this.state.offline || this.state.authPaused,
         });
 
         const schedule = (): void => this.scheduleDraftSave(form);
 
         form.addEventListener('input', schedule);
         form.addEventListener('change', schedule);
+
+        form.querySelector<HTMLButtonElement>('[data-intake-discard]')
+            ?.addEventListener('click', () => { void this.discardIntakeDraft(); });
+
+        form.querySelector<HTMLButtonElement>('[data-catalog-open]')?.addEventListener('click', () => {
+            const query = form.querySelector<HTMLInputElement>('[data-device-search]')?.value.trim().slice(0, 80) ?? '';
+            this.state = { ...this.state, intakeCatalogQuery: query };
+            const search = form.querySelector<HTMLInputElement>('[data-catalog-search]');
+            if (search) search.value = query;
+            if (!query && this.state.catalogRemoteQuery === '' && this.state.catalogRemoteType === null && this.state.catalogStatus === 'ready') {
+                this.renderCatalogResults();
+            } else if (this.state.offline) {
+                this.renderCatalogResults();
+            } else {
+                void this.loadCatalog(Boolean(query || this.state.catalogRemoteQuery || this.state.catalogRemoteType), query ? { q: query } : {});
+            }
+        });
+        form.querySelector<HTMLInputElement>('[data-device-search]')?.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && !event.isComposing) {
+                event.preventDefault();
+                form.querySelector<HTMLButtonElement>('[data-catalog-open]')?.click();
+            }
+        });
 
         this.root.querySelectorAll<HTMLInputElement>('[data-customer-mode], [data-device-mode]')
             .forEach((input) => input.addEventListener('change', () => this.toggleIntakeModes()));
@@ -1880,6 +2346,17 @@ export class CounterController {
                 this.renderCatalogResults();
             });
 
+        form.querySelector<HTMLButtonElement>('[data-catalog-refresh]')
+            ?.addEventListener('click', () => { void this.loadCatalog(true, { q: this.state.intakeCatalogQuery.trim().slice(0, 80) }); });
+
+        form.querySelector<HTMLInputElement>('[data-catalog-search]')
+            ?.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' && !event.isComposing) {
+                    event.preventDefault();
+                    void this.loadCatalog(true, { q: this.state.intakeCatalogQuery.trim().slice(0, 80) });
+                }
+            });
+
         form.querySelector<HTMLElement>('[data-catalog-results]')
             ?.addEventListener('click', (event) => {
                 const button = (event.target as Element).closest<HTMLButtonElement>('[data-catalog-select]');
@@ -1890,6 +2367,29 @@ export class CounterController {
             });
 
         form.addEventListener('click', (event) => {
+            const brand = (event.target as Element).closest<HTMLButtonElement>('[data-catalog-brand]')?.dataset.catalogBrand;
+            if (brand) {
+                const query = brand === 'Laptops' ? '' : brand;
+                this.state = {
+                    ...this.state,
+                    intakeCatalogQuery: query,
+                    catalogRemoteType: brand === 'Laptops' ? 'laptop' : null,
+                };
+                const search = form.querySelector<HTMLInputElement>('[data-catalog-search]');
+                if (search) search.value = query;
+                void this.loadCatalog(true, brand === 'Laptops' ? { type: 'laptop' } : { q: query });
+            }
+
+            const next = (event.target as Element).closest('[data-catalog-next]');
+            const previous = (event.target as Element).closest('[data-catalog-prev]');
+            if (next || previous) {
+                void this.loadCatalog(true, {
+                    q: this.state.catalogRemoteQuery,
+                    ...(this.state.catalogRemoteType ? { type: this.state.catalogRemoteType } : {}),
+                    offset: Math.max(0, this.state.catalogOffset + (next ? 50 : -50)),
+                });
+            }
+
             if ((event.target as Element).closest('[data-catalog-clear]')) {
                 this.clearCatalogSelection();
             }
@@ -1945,6 +2445,7 @@ export class CounterController {
         const deviceType = value('device_type');
         const deviceBrand = value('device_brand');
         const deviceModel = value('device_model');
+        const deviceModelCode = value('device_model_code');
         const deviceId = value('device_id');
         const catalogDeviceId = value('catalog_device_id');
         const complaint = value('complaint');
@@ -1972,6 +2473,7 @@ export class CounterController {
             if (deviceType.length > 40) errors.device_type = ['Device types are limited to 40 characters.'];
             if (deviceBrand.length > 40) errors.device_brand = ['Device brands are limited to 40 characters.'];
             if (deviceModel.length > 40) errors.device_model = ['Device models are limited to 40 characters.'];
+            if (deviceModelCode.length > 64) errors.device_model_code = ['Model codes are limited to 64 characters.'];
         } else if (deviceId === '') {
             errors.device_id = ['Enter the authorized device ID.'];
         }
@@ -1983,6 +2485,14 @@ export class CounterController {
         if (Object.keys(errors).length > 0) {
             this.showIntakeErrors(errors);
 
+            return;
+        }
+
+        let unlock: ReturnType<typeof readUnlockEditor>;
+        try { unlock = readUnlockEditor(form); } catch (error) {
+            showIntakeStep(form, 3);
+            const target = form.querySelector<HTMLElement>('[data-unlock-error]');
+            if (target) { target.hidden = false; target.textContent = (error as Error).message; }
             return;
         }
 
@@ -2001,6 +2511,7 @@ export class CounterController {
                         type: deviceType,
                         brand: deviceBrand,
                         model: deviceModel,
+                        ...(deviceModelCode === '' ? {} : { model_code: deviceModelCode }),
                         lock_state: String(data.get('device_lock_state') ?? 'unknown'),
                         ...(catalogDeviceId === '' ? {} : { catalog_device_id: catalogDeviceId }),
                     },
@@ -2070,9 +2581,16 @@ export class CounterController {
                 }
             }
 
+            let unlockNotice = '';
+            if (unlock) {
+                try {
+                    if (!this.api.unlock) throw new Error('Unavailable');
+                    await this.api.unlock(scope.shop.slug, scope.branch.id, receipt.repair_id, csrfToken, 'save', unlock);
+                } catch { unlockNotice = ' Unlock details could not be confirmed. Check or add them from this repair when connected.'; }
+            }
             await this.openDetail(
                 receipt.repair_id,
-                `Repair ${receipt.reference} saved. Share the tracking link when needed.`,
+                `Repair ${receipt.reference} saved. Share the tracking link when needed.${unlockNotice}`,
             );
             await this.refreshBootstrap(scope);
         } catch (error) {
@@ -2179,7 +2697,7 @@ export class CounterController {
                 intakeSubmitting: false,
                 screen: 'queue',
                 offline: true,
-                notice: `Repair ${localReference} saved on this device. It will sync when connected.`,
+                notice: `Repair ${localReference} saved on this device. It will sync when connected.${form.querySelector<HTMLSelectElement>('[data-unlock-kind]')?.value && form.querySelector<HTMLSelectElement>('[data-unlock-kind]')?.value !== 'none' ? ' Unlock details were not stored offline; add them after sync.' : ''}`,
                 bootstrap: {
                     ...this.state.bootstrap,
                     recent: [pendingSummary, ...this.state.bootstrap.recent.filter((item) => item.repair_id !== summary.repairId)],
@@ -2228,12 +2746,14 @@ export class CounterController {
             'device.device_type': 'device_type',
             'device.make': 'device_brand',
             'device.model': 'device_model',
+            'device.model_code': 'device_model_code',
             'data.customer.name': 'customer_name',
             'data.customer.phone': 'customer_phone',
             'data.customer.id': 'customer_id',
             'data.device.type': 'device_type',
             'data.device.brand': 'device_brand',
             'data.device.model': 'device_model',
+            'data.device.model_code': 'device_model_code',
             'data.device.id': 'device_id',
             complaint: 'complaint',
             condition_note: 'condition_note',
@@ -2282,7 +2802,21 @@ export class CounterController {
             }
         }
 
-        first?.focus();
+        if (first) {
+            const panel = first.closest<HTMLElement>('[data-intake-step-panel]');
+            const form = first.closest<HTMLFormElement>('[data-intake-form]');
+            if (panel && form) showIntakeStep(form, Number(panel.dataset.intakeStepPanel), false);
+            if (first.getAttribute('type') === 'hidden') {
+                const target = first.getAttribute('name') === 'device_id'
+                    ? this.root.querySelector<HTMLElement>('[data-device-mode][value="new"]')
+                    : this.root.querySelector<HTMLElement>('[data-customer-search]');
+                target?.focus();
+            } else if (first.closest('[hidden]')) {
+                panel?.querySelector<HTMLElement>('h2')?.focus();
+            } else {
+                first.focus();
+            }
+        }
     }
 
     private clearIntakeErrors(): void {
@@ -2311,14 +2845,22 @@ export class CounterController {
 
     private applyQueueFilter(): void {
         const rows = Array.from(this.root.querySelectorAll<HTMLElement>('[data-queue-row]'));
+        const view = this.state.queueView;
+        const query = this.state.queueSearch.trim().toLowerCase();
+        const status = view === 'collected' ? 'all' : this.state.queueStatus;
         let visible = 0;
+        let inView = 0;
+        let collected = 0;
 
         for (const row of rows) {
-            const query = this.state.queueSearch.trim().toLowerCase();
-            const statusMatches = this.state.queueStatus === 'all' || row.dataset.status === this.state.queueStatus;
+            const isCollected = row.dataset.status === 'collected';
+            if (isCollected) collected++;
+            const viewMatches = matchesView(row.dataset.status ?? '', view);
+            const statusMatches = status === 'all' || row.dataset.status === status;
             const searchMatches = query === '' || (row.dataset.search ?? '').includes(query);
-            const show = statusMatches && searchMatches;
+            const show = viewMatches && statusMatches && searchMatches;
 
+            if (viewMatches) inView++;
             row.hidden = !show;
 
             if (show) {
@@ -2326,15 +2868,27 @@ export class CounterController {
             }
         }
 
-        const count = this.root.querySelector<HTMLElement>('[data-queue-visible-count]');
+        const setText = (selector: string, value: string): void => {
+            const element = this.root.querySelector<HTMLElement>(selector);
+            if (element) element.textContent = value;
+        };
+        setText('[data-queue-visible-count]', String(visible));
+        setText('[data-queue-view-total]', String(inView));
+        setText('[data-queue-view-total-badge]', String(inView));
+        setText('[data-queue-view-noun]', view === 'collected' ? 'collected' : view === 'all' ? 'repairs' : 'active jobs');
 
-        if (count) {
-            count.textContent = String(visible);
-        }
+        this.root.querySelectorAll<HTMLElement>('[data-queue-view]').forEach((tab) => {
+            tab.setAttribute('aria-pressed', tab.dataset.queueView === view ? 'true' : 'false');
+        });
+        const statusField = this.root.querySelector<HTMLElement>('[data-queue-status-field]');
+        if (statusField) statusField.hidden = view === 'collected';
 
         const emptyFilter = this.root.querySelector<HTMLElement>('[data-empty-filter]');
 
         if (emptyFilter) {
+            const copy = emptyFilterCopy(view, query !== '' || status !== 'all', collected);
+            setText('[data-empty-title]', copy.title);
+            setText('[data-empty-text]', copy.text);
             emptyFilter.hidden = rows.length === 0 || visible > 0;
         }
     }
@@ -2342,7 +2896,7 @@ export class CounterController {
     private showNotice(message: string): void {
         this.state = { ...this.state, notice: message };
 
-        const notice = this.root.querySelector<HTMLElement>('[data-counter-notice]');
+        const notice = this.root.querySelector<HTMLElement>('[data-counter-notice], [data-detail-notice]');
 
         if (notice) {
             notice.textContent = message;
@@ -2357,6 +2911,7 @@ function readIntakeDraft(form: HTMLFormElement): IntakeDraftPayload {
     const value = (name: string): string => String(data.get(name) ?? '').trim();
 
     return {
+        wizardStep: Number(form.dataset.intakeStep ?? 0),
         customerMode: String(data.get('customer_mode') ?? 'new') === 'existing' ? 'existing' : 'new',
         customerName: value('customer_name'),
         customerPhone: value('customer_phone'),
@@ -2365,6 +2920,7 @@ function readIntakeDraft(form: HTMLFormElement): IntakeDraftPayload {
         deviceType: value('device_type'),
         deviceBrand: value('device_brand'),
         deviceModel: value('device_model'),
+        deviceModelCode: value('device_model_code'),
         deviceLockState: value('device_lock_state') || 'unknown',
         deviceId: value('device_id'),
         deviceCatalogId: value('catalog_device_id'),

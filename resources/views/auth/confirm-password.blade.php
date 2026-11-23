@@ -9,7 +9,7 @@
     </p>
 
     @if ($errors->any())
-        <div class="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+        <div id="confirm-password-errors" role="alert" class="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
             <ul class="space-y-1">
                 @foreach ($errors->all() as $error)
                     <li>{{ $error }}</li>
@@ -30,6 +30,7 @@
                 autocomplete="current-password"
                 required
                 autofocus
+                @if ($errors->any()) aria-invalid="true" aria-describedby="confirm-password-errors" @endif
                 class="mt-1 block min-h-11 w-full rounded-md border border-stone-300 bg-white px-3 text-base text-stone-900 shadow-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/30"
             >
         </div>

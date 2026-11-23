@@ -13,7 +13,7 @@ This document defines the fictional shops, branches, users, memberships, custome
 - Use only fictional people, shops, brands, devices, complaints, and contact details.
 - Email addresses use the reserved `.test` domain. Do not use real inboxes.
 - Phone numbers use format-valid synthetic values in the `+2332000000xx` range. They are never dialed, used for delivery, or treated as real recipients. Local SMS uses a fake provider; staging SMS uses an approved test handset from [External inputs](external-inputs.md).
-- Never store device passcodes, IMEIs, serial numbers, addresses, payment data, photos, or real customer identifiers.
+- Never use real device passcodes, IMEIs, serial numbers, addresses, payment data, photos, or real customer identifiers. The isolated unlock privacy tests introduced in ADR-098 use synthetic PIN/pattern/password values only; do not add unlock credentials to the shared demo seed or catalog.
 - Never use real customer data in local development, CI, or fixture screenshots.
 - Fixture passwords are generated locally or supplied by a secret store. Do not commit a deterministic password, invitation token, tracking token, CSRF token, or provider credential.
 - Local fixture secrets belong in `/home/ubuntu/.config/repair-smart/` with mode `600` or in the test process environment. Staging and production credentials belong in the approved secret store.
@@ -159,3 +159,8 @@ Use this pattern:
 ## Next steps
 
 F00-06 freezes how these fixtures, test commands, approvals, and reporting artifacts are maintained. F02-06 implements the reusable fixture factories and the disabled-membership, disabled-branch, and cross-scope tests.
+## Technician handoff fixture extension — 2026-11-17
+
+The guarded E2E seed adds `technician@example.test` with Technician membership and Alpha Main grant only, using the existing synthetic fixture password. A single source-derived Camon 17 catalog reference with CG6/CG6j supports real-backend code-search/persistence tests; it has no copied third-party image/prose. Existing synthetic catalog/paging fixtures remain isolated in repair_smart_test. Handoff tests create dedicated repairs instead of relying on mutation order from other tests.
+
+The separate owner preview has `alpha.technician@example.test` with Alpha Main only and the existing private preview password. The private access file is mode 0600 and is not tracked. Do not reset repair_smart_preview, rotate existing preview passwords or use its data as production records. Only the reviewed Camon 17 identifier metadata was merged into its 1,103 published catalog entries. See docs/preview-testing.md.

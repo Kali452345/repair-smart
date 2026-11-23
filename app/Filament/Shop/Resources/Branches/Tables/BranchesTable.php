@@ -9,6 +9,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Validation\ValidationException;
 
@@ -20,13 +21,21 @@ class BranchesTable
             ->columns([
                 TextColumn::make('name')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->wrap(),
                 IconColumn::make('active')
                     ->boolean()
                     ->label('Active'),
                 TextColumn::make('created_at')
                     ->dateTime()
-                    ->sortable(),
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+            ])
+            ->filters([
+                TernaryFilter::make('active')
+                    ->label('Status')
+                    ->trueLabel('Active branches')
+                    ->falseLabel('Inactive branches'),
             ])
             ->recordActions([
                 Action::make('rename')
@@ -50,6 +59,7 @@ class BranchesTable
                     ->label('Deactivate')
                     ->color('danger')
                     ->requiresConfirmation()
+                    ->modalDescription('Deactivating a branch stops staff from selecting it at the counter. Existing repair history remains preserved.')
                     ->visible(fn (Branch $record): bool => $record->active)
                     ->action(function (Branch $record, Action $action): void {
                         try {
@@ -75,6 +85,9 @@ class BranchesTable
                     })
                     ->successNotificationTitle('Branch reactivated'),
             ])
+            ->emptyStateHeading('No branches yet')
+            ->emptyStateDescription('Create your first shop branch so staff can check in repairs.')
+            ->stackedOnMobile()
             ->defaultSort('name');
     }
 

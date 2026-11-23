@@ -4263,3 +4263,416 @@ The catalog is optional, so it cannot break existing intake or queued v1 command
 - Shop-private KB or parts inventory is approved.
 - Image storage/takedown ownership is assigned.
 - The catalog API/offline picker is ready for bandwidth/accessibility testing.
+
+## ADR-091 - Simplify existing counter workflows before adding features
+
+### Decision
+Use the existing branch-authorized customer/repair lookup for returning-customer intake. Search is explicit, requires a connection, and keeps result records only in the active form. A previous repair selects both its customer and device; selecting a customer alone starts a new device. Retain known-ID entry for compatibility and offline drafts. Improve navigation and connection feedback without replacing the sync/storage or tenant boundaries.
+
+### Context
+The owner requested a whole-system improvement and unfinished-feature audit on 2026-11-14. Intake exposed raw IDs and promised a future lookup despite the server endpoint already existing. The account landing omitted the primary counter entry. Queue feedback incorrectly claimed connectivity offline and duplicated an offline warning. The November 8 original specification is referenced by PROJECT_BRIEF.md but is absent from this checkout; the brief remains the governing baseline.
+
+### Alternatives considered
+- Search after every keystroke: more requests and stale-result handling on unreliable connections.
+- Persist customer lookup results offline: expands local personal-data storage and lease complexity.
+- Replace the frontend/framework: invasive and risks proven offline and compatibility behavior.
+
+### Why this was selected
+Explicit bounded search completes the existing workflow with the existing authorization and no schema/dependency changes. Request generations and form/scope checks ignore stale responses. Dynamic labels use DOM textContent (MDN: https://developer.mozilla.org/en-US/docs/Web/API/Node/textContent).
+
+### Revisit when
+Pilot evidence shows a need for a dedicated device list, broader repair search, or consented offline customer search.
+
+## ADR-092 - Private executable readiness and recovery controls
+
+### Decision
+Add private CLI `ops:preflight`, `ops:heartbeat`, and `ops:health` with bounded JSON and failure exit codes. Keep `/up` as liveness. Use the existing shared database cache/queue for scheduler timestamps and unique, expiring queued worker probes. Read SMS aggregate counts under one explicit tenant transaction per shop; emit only counts, ages and fixed action messages. Check runtime-role safety/forced RLS, pending migrations, production settings and provider configuration without sending messages or exposing secrets.
+
+Add `SMS_DELIVERY_ENABLED=false` as a recovery pause. Sweep, SMS job (before claim), reconciler and Hubtel boundary honor the pause; intents/attempts remain intact. Configuration changes require supervised worker stop/cache rebuild/restart. This is not an instantaneous cancellation of an already-started provider request.
+
+Add a strictly local synthetic restore rehearsal and provider-independent monitoring/backup runbooks. Use the database operator for a complete RLS-protected backup/restore, and verify restored data with the restricted runtime role and original encryption key. Prefer managed automated backups/PITR for production; the local logical dump is rehearsal evidence, not the production backup policy.
+
+### Context
+The owner explicitly requested production-grade readiness on 2026-11-14. Existing local regression did not demonstrate worker/scheduler continuity, recoverability, or configuration correctness. Preflight exposed a real unapplied catalog-image migration in the development database. Live staging/provider/device/backup ownership inputs are still pending.
+
+### Alternatives considered
+- Public detailed health endpoint: leaks operational state and adds an expensive public path; private CLI fits the current deploy hooks.
+- Install a monitoring/backup SaaS package: adds provider cost, data export and dependencies before a host/operator is approved.
+- A scheduler timestamp alone: cannot prove a worker consumed a job. Fresh completion of an old queued probe also cannot prove acceptable queue latency.
+- Disable SMS by deleting credentials or suppressing every row: loses intent or changes attempts and risks accidental retries. Explicit pause preserves state and blocks provider I/O.
+- Dump using the application runtime role with row security enabled: may silently produce incomplete tenant data; require operator backup privileges and verify isolation after restore.
+
+### Why this was selected
+Uses the pinned stack with no new dependencies, schema changes, public payload changes or automated external notifications. Laravel documents `/up` as application boot liveness and unique jobs as cache-lock backed; PostgreSQL documents that RLS-protected dumps need bypass privileges for complete data and recommends production backup approaches beyond simple logical dumps. Sources: https://laravel.com/framework/docs/13.x/deployment#the-health-route, https://laravel.com/framework/docs/13.x/queues#unique-jobs, https://www.postgresql.org/docs/18/app-pgdump.html, https://www.postgresql.org/docs/18/backup.html.
+
+### Revisit when
+A host/operator is approved, queue/cache drivers change, aggregate monitoring becomes expensive, production retention/RPO is signed off, or real alert/restore evidence exists. A green automated check never replaces launch sign-off.
+
+## ADR-093 - Configured origin for security links and exact production hosts
+
+### Decision
+Generate password-reset and tracking links from one validated APP_URL origin. Reject embedded credentials, query, fragment or path in that origin. Configure Laravel's production trusted-host middleware for the exact hostname with no implicit subdomains. Proxy allowlists remain a chosen-host configuration task; do not trust arbitrary forwarded headers.
+
+### Context
+A controlled URL-generator request reproduced a reset notification using attacker.example.test despite a separately configured trusted origin. Default request-derived URL generation is unsafe when the ingress accepts arbitrary Host values. This was not covered by the original tracking-only host-spoof tests.
+
+### Alternatives considered
+- Ingress restrictions alone: necessary but not sufficient when a host configuration is omitted.
+- Globally force all URL generation to APP_URL: broader effects on existing panel/counter routes and reverse-proxy behavior.
+- Permit all subdomains: unnecessary additional trust for the current single-origin release.
+
+### Why this was selected
+The framework provides reset-link customization and trusted hosts. Apply each at the relevant boundary while preserving valid local HTTP development. References: https://laravel.com/framework/docs/13.x/passwords, https://laravel.com/framework/docs/13.x/requests#configuring-trusted-hosts.
+
+### Revisit when
+Approved custom shop domains or multiple application origins are introduced. Add explicit validated hosts and tests before widening trust.
+
+## ADR-094 - Guard test resets before execution and cleanup
+
+### Decision
+Both reset entry points source a shared guard before credentials, database commands or EXIT traps. Require loopback PostgreSQL, exact repair_smart_test (matching Tests/TestCase.php), no database URLs and no alternate migrator target. Test the guard without invoking database tools; include it in composer test.
+
+### Context
+The old setup accepted any syntactically valid DB_TEST_DATABASE. E2E seeding rejected non-test names only after setup had already run migrate:fresh; its EXIT cleanup could repeat the destructive target even when setup failed.
+
+### Alternatives considered
+- Rely on the seeder suffix check: too late.
+- Accept any name ending in _test: inconsistent with PHP's exact database pin and does not constrain URL/migrator overrides.
+
+### Why this was selected
+Constrain the existing local/CI test machinery rather than add a bypass flag that could erase real data. It leaves normal runtime/deployment database configuration unchanged.
+
+### Revisit when
+Parallel isolated test databases or remote CI PostgreSQL are explicitly designed; change TestCase and guards together with side-effect tests.
+
+Deployment follow-up (2026-11-14, ADR-092): `publish-release.sh` now invokes `cache-runtime-release.sh`, which unsets inherited DB_MIGRATION_* credentials/connection overrides before compiling config/views. Merely keeping credentials out of shared .env was insufficient when the deploy shell exported them. A process-boundary shell test verifies stripping for both commands without exposing values. The preflight also rejects migration secrets explicitly present in runtime configuration.
+
+## ADR-095 - Precision workshop visual system
+
+### Decision
+Redesign the existing product surfaces with a shared local CSS token system: forest green navigation, warm ivory surfaces, lime actions, restrained typography, custom inline SVG icons and CSS device artwork. Add a responsive desktop rail, real cached-working-set summaries, structured repair rows, numbered intake sections, redesigned public/auth/tracking screens, and an isolated Filament theme for owner/platform screens. Preserve native inputs, stable workflow hooks, access control, offline persistence and tenant branding. Metrics describe the bounded working set, never fabricated business totals.
+
+### Context
+The owner requested a major visual redesign on 2026-11-14 after functional/production hardening. The prior UI was practical but visually generic; the product needs a coherent identity across staff/customer/management while retaining its 360px and low-bandwidth constraints.
+
+### Alternatives considered
+- A separate UI framework/component library: unnecessary runtime/bundle cost and risks replacing tested interactions.
+- Raster hero photography or remote fonts: adds asset/network costs to a text-oriented repair workflow.
+- Decorative charts or sample business metrics: no supporting product data; would mislead real users.
+
+### Why this was selected
+Native rendering/CSS/SVG keeps the product lightweight and directly connected to real server/scoped state. Desktop navigation collapses away at small widths, input semantics and keyboard order remain usable, and Filament remains outside counter caches. Filament theme/font/logo configuration verified against https://filamentphp.com/docs/5.x/styling/overview and the pinned installed sources.
+
+### Revisit when
+Pilot usability evidence identifies density/contrast needs, a licensed local typeface is approved, or new workflows require more navigation.
+
+Visual-review follow-ups (ADR-095): both panel dashboards now provide actual navigation to existing authorized workflows rather than an empty welcome screen. Avatars render XML-escaped initials in an inline data URI instead of sending staff/shop initials to ui-avatars.com; the browser capture checks all visited paths for external network requests. A branch-switch race observed during visual review is fenced by the active scope/version so old sync errors/auth results cannot repaint the new branch; stale runners remain subject to the existing storage/lease fences. The real working-set overview and delayed-result cases have targeted tests.
+
+## ADR-096 - Sourced text catalogs independently of optional photos
+
+### Decision
+Allow a catalog entry to publish with a factual source and verification date, without requiring a photo. Enforce that provenance rule in model saves and expose it in platform forms; the explicit table publish confirmation records the review date. Keep the existing per-image license, sanitization, public-product/private-board and takedown rules. Imports remain draft-only. Add a versioned, representative OEM-verified starter of 12 phones and 8 laptops; load reviewed records only into the isolated preview during owner testing. Production import/publication stays an explicit curation step.
+
+Return aliases in the staff catalog response, match query words independently in the existing local picker, and offer an explicit cache refresh without clearing intake or IndexedDB. Retain the existing 50-entry cap; do not describe this as an all-device catalog.
+
+### Context
+On 2026-11-16 the owner asked for a usable catalog, chose phones and laptops, and suggested spec-site scraping. The table publish action incorrectly coupled useful text facts to a photo, while direct form status changes bypassed even its source check. Previously cached empty lists could hide newly curated records for 24 hours. Broad feeds are a separate acquisition/coverage problem, not a reason to keep a small sourced catalog empty.
+
+### Alternatives considered
+- Continue waiting for photos: needlessly blocks factual identification; photos have an independent review lifecycle.
+- Bulk-copy publisher pages/photos immediately: no suitable permissioned source established for DeviceSpecifications/Notebookcheck; an official GSMArena bulk API/license was not verified. Do not generalize this into a claim that every extraction of a fact is prohibited.
+- Connect Open Icecat immediately: documented bulk JSON/XML/CSV is a good candidate, but account eligibility, free product coverage, required attribution and asset entitlements need confirmation. No credentials/account exist here. See docs/catalog-sources.md for checked primary references.
+- Download everything during staff intake: breaks latency, bandwidth and offline constraints. Keep acquisition outside the counter and use the existing draft import boundary.
+- Automatically seed/update every environment: risks confusing real reference data with trial fixtures and overwriting curated state. Preserve published/retired entries and historical repair snapshots.
+
+### Why this was selected
+The existing schema/API/importer already support text-only records; no migration, dependency, live scraper or command-digest change is needed. Every starter entry has a specific OEM source and review date. Family-level specs avoid pretending laptop configuration or radio/storage variants are fixed. Generic inline icons remain application artwork rather than unlicensed product photos. This supersedes ADR-090's image dependency while retaining its optional-reference, privacy and media boundaries.
+
+### Revisit when
+An eligible Icecat account or another permissioned feed is available, a pilot device list identifies coverage gaps, product photos are cleared, or more than 50 published entries require remote query/pagination and a deliberate offline subset.
+
+## ADR-097 - Broad phone identification and bounded online catalog search
+
+### Decision
+Expand the reviewed local bundle using the official public Google Play device CSV for recognizable Samsung/Infinix/TECNO/itel phone families and Apple's iPhone identification page. Preserve the existing starter specifications; enrich known model codes/aliases with their additional source recorded. Store factual model names/codes and source/retrieval hashes; do not infer display/RAM/battery/parts compatibility or ingest photos/descriptions. A local, deterministic Python standard-library converter has no network/database access; normal imports remain drafts and skip published/retired entries. Explicit review/publication and reviewed identifier enrichment of the nine existing phone records are separate.
+
+Add server-side word search (including model-code facts), bounded pages of 50, exact totals and stable ordering. Default unfiltered pages distribute models across makes using a PostgreSQL row number; no popularity is invented. The staff UI uses explicit Search all models, brand shortcuts, previous/next pages, and retains the currently selected entry/form while browsing. Cache only the last bounded page for offline search, retaining free-text intake; no bulk dataset or images enters bootstrap, queued commands or the PWA precache.
+
+Browser online/offline events update a catalog hint only; they do not authorize writes or prove server reachability. Keep an explicit retry available when the browser merely appears offline and retain saved models after a failed request. MDN warns against disabling features solely on `navigator.onLine`: https://developer.mozilla.org/en-US/docs/Web/API/Navigator/onLine. PostgreSQL stable ordering/window behavior was checked against https://www.postgresql.org/docs/18/tutorial-window.html and https://www.postgresql.org/docs/18/queries-limit.html.
+
+### Context
+The owner specifically prioritized Samsung, Infinix, TECNO, itel and iPhone on 2026-11-16 and requested all models if possible. The public Google registry contains many more names/codes than current manufacturer retail pages, but also tablets/TVs/blank/internal names. Recognized phone-family allowlists and known non-phone exclusions are a classification inference, not a claim of complete historical coverage. Google's own help says missing devices may be new or unsupported. Apple's checked identification list provides iPhone family/generation/model codes. Sources: https://support.google.com/googleplay/answer/1727131?hl=en, https://storage.googleapis.com/play_public/supported_devices.html, https://support.apple.com/en-us/108044.
+
+### Alternatives considered
+- Promise every historical phone/variant from a limited source: unverifiable and misleading. Publish exact observed coverage/counts and exclusions instead.
+- Scrape publisher specs/photos: not required for identification and no suitable reuse agreement established.
+- Cache all 1,000+ entries on every intake: avoidable network/storage cost; online search plus a bounded saved page fits the low-bandwidth brief.
+- Search on every keystroke: unnecessary requests on unreliable connections; explicit actions retain predictable local filtering and keyboard behavior.
+- Cursor pagination or new search service: a static catalog of this size fits stable bounded offset pagination in existing PostgreSQL. Revisit at much larger scale or with frequently changing feeds.
+- Merge LTE/5G, Pro/Plus, year or SE-generation variants: unsafe. Normalize casing/spacing and Plus/+ spellings only; keep variant-bearing names separate and preserve actual model-code lists. Skip ambiguous/non-phone/overlong names rather than invent an intake identity.
+
+### Why this was selected
+Uses publicly offered factual identifier lists and the existing review boundary without source accounts or live scraping dependencies. Raw input stays temporary; the versioned local bundle/provenance and deterministic converter make changes reviewable. Search can reach entries beyond the initial 50 while offline behavior and existing snapshots remain intact. Publication verifies identifier facts against the source, not specifications absent from that source.
+
+### Revisit when
+Pilot devices reveal missing/misclassified families, regional/feature-phone coverage is needed, source schemas/terms change, full specifications/photos are licensed, or catalog volume/update frequency makes offset pagination expensive.
+
+## ADR-098 - Guided intake, separate repair visits and optional staff unlock details
+
+### Decision
+Replace the long intake page with five steps (Customer, Device, Fault, Unlock, Review) in one viewport workspace. Keep all normal draft fields/legacy queued commands intact; use bounded internal result/content scrolling only when small screens, keyboards, zoom or long results need it. Keep Previous/Next visible. Move catalog selection into its own device subview. Separate a returning customer bringing a device for a new repair from a customer checking an existing job; the latter opens authorized repair status/history and never creates a repair.
+
+The owner explicitly requested PIN/pattern capture on 2026-11-16, superseding the brief's original exclusion of passcodes for this narrow optional repair workflow. Capture PIN/password or a 3×3 pattern with pointer and keyboard support and explicit customer agreement. Store only after an accepted repair, through a dedicated online endpoint in a separate encrypted/hidden tenant table. Never include unlock values in intake commands, offline drafts/queues/cache, public timelines, SMS, audit payloads or error logs. Reveal only on explicit branch-authorized staff action with safe audit, private/no-store and CSRF protection. Clear on collection or staff deletion; expire at 30 days and purge daily. New repairs never inherit old unlock credentials. Unexpected connectivity loss preserves the repair and clearly reports that optional unlock details need to be added online.
+
+The owner clarified that tracking means repair status/history only; no IMEI/serial/geolocation collection is added. Preserve secure guest tracking, source-derived status snapshots and post-commit SMS behavior. Real SMS delivery remains an independent launch gate.
+
+### Context
+The owner reported excess scrolling on intake/sign-in/main pages and ambiguity when a returning customer only checks a device. Inspection found all intake sections rendered together, returning lookup emphasizing device reuse rather than an existing job, decorative auth minimum content, and a full-height counter root plus external status/footer blocks. The current code records only lock state, not unlock credentials. This is a deliberate owner-authorized scope change, not an assumed relaxation of the old brief.
+
+### Alternatives considered
+- Hide overflow globally: clips errors, keyboard access and zoom content. Fit the ordinary workflow and allow bounded internal fallback scrolling instead.
+- Make every visit another intake: creates duplicate repairs and loses the current job context.
+- Store unlock details on the long-lived device or in offline drafts/commands: risks reuse across repairs, local credential exposure and frozen-command compatibility.
+- Implement offline public-key encryption/key rotation just for unlock details: larger key-lifecycle/protocol burden before production key custody is proven. Keep the optional credential online and separate; offline repair intake still works.
+- Hash unlock credentials: cannot support authorized repair work that needs the actual customer-supplied value. Use framework authenticated encryption and limited retention/reveal instead.
+
+### Why this was selected
+Uses existing authorized lookup/detail/tracking/sync boundaries, native controls, DOM-preserved steps and framework encryption without new dependencies. The separate table/endpoint keeps sensitive values out of the proven offline command/storage contract. Encryption guidance checked against https://laravel.com/framework/docs/13.x/encryption, pointer behavior against https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events, viewport units against https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/length. Scoped pointer capture/touch handling applies only to the pattern pad. Small-screen/keyboard/zoom access takes precedence over a literal ban on every possible scroll.
+
+### Revisit when
+Pilot evidence requires offline unlock capture, a separate technician role, a different retention period, source audit/backup deletion policies, or physical-device keyboard behavior requires additional viewport handling.
+
+ADR-098 verification refinement: normal intake, including the pattern editor, fits without internal/page scrolling at 360×800 and 1366×768; pattern targets are 52px cells. The form explicitly resets the old grid's cross-axis alignment so progress/footer stretch fully. Allow vertical document overflow as a magnification fallback instead of clipping enlarged content. A stronger 200% CSS-zoom interaction check exposed the clipped-footer risk; percentage-height and fixed-body experiments still crowded navigation. The selected overflow fallback retains normal viewport fitting and lets enlarged content be reached. MDN confirms CSS zoom affects layout; do not disable browser zoom: https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/zoom. Physical keyboards/handsets still require pilot verification.
+
+## ADR-099 - Keep public counter/PWA resources outside session middleware
+
+### Decision
+Register only the data-free GET/HEAD counter shell, manifest, release descriptor and worker script in `routes/counter-public.php` with request IDs and normal global host/security middleware. Do not run cookies, session initialization, CSRF or user-session checks on these static public responses. All authenticated `/api/counter/v1` routes retain the existing web/session/CSRF/Origin/auth/throttle boundary. Public counter resources must emit no Set-Cookie, and unsupported mutations remain 405.
+
+### Context
+The new WebKit draft-reload check reproduced sign-in loss with the installed service worker; a no-worker control passed. Safe diagnostic inspection confirmed the public manifest response created an anonymous session cookie while authenticated API requests used the staff session. Later requests carried a replacement anonymous session and returned 401. The browser's exact request/response timing is variable, but the public manifest's cookie side effect is confirmed. It came from registering static PWA files in the web/session route group, even though they are explicitly data-free. The old WebKit recovery check was offline/read-only and did not exercise a connected post-reload mutation.
+
+### Alternatives considered
+- Disable offline caching or require sign-in after reload: breaks the intended workflow and leaves the cause.
+- Change only worker prefetches to `credentials: omit`: tested, two of three repeated WebKit checks still failed. Manifest discovery is a browser load, not just worker fetch. Reverted this experiment.
+- Force credentials on the manifest link: unnecessary access to the staff cookie for a public asset, and other data-free endpoints would retain session side effects.
+- Strip cached response cookie headers: MDN documents that Cache responses already filter Set-Cookie; the observed anonymous cookie was a network manifest response. Do not add a speculative cache rewrite.
+- Selectively remove a long list of web middleware per route: fragile when framework/session middleware changes. A small explicit GET-only public route file gives the boundary a clear purpose.
+
+### Why this was selected
+Eliminates the confirmed session creation/cookie mutation at its source, keeps public shell metadata independent of the database/session and leaves authenticated mutation protections intact. Existing route names/URLs, PWA release/cache protocol and pending commands do not change. A server regression checks cookies and methods on all four routes; the connected WebKit pattern-reload/save flow guards the end-to-end behavior.
+
+Primary references checked: [MDN manifest cross-origin/credentials behavior](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/link#crossorigin), [MDN Cache and Set-Cookie filtering](https://developer.mozilla.org/en-US/docs/Web/API/Cache), [Fetch credentials](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch). Local Laravel 13 middleware and route resolution were inspected rather than assuming previous-version CSRF/session names.
+
+### Revisit when
+A proposed shell/manifest customization needs authenticated data (keep such data in an authorized API instead), supported browser cookie behavior changes, or public resource routes gain dynamic mutations.
+
+## ADR-100 - Technician handoff labels, focused branch access and model-code intake
+
+### Decision
+Use the existing server-issued branch repair reference (for example RS-000123), shop and branch as the physical handoff identifier. Add an authenticated minimal label page with 58mm/80mm thermal, 50×30mm label and A4 cut-and-tape layouts, native user-triggered browser printing and copy/manual code fallback. Without a printer, write the same reference and branch on a tag/tape; technicians enter it in a focused repair lookup. A reference identifies a job and never grants access. Do not put customer contacts, complaints, unlock credentials or guest bearer links on device labels. Do not claim that opening/closing a print dialog proves physical printing.
+
+Add an owner-invited Technician membership with enabled branch grants and a focused lookup/status workbench. Default capability is repair lookup/status updates and explicit reveal of already agreed device access; no new intake, customer-directory/contact access, unlock editing, tracking-link sharing, owner/platform management or cross-branch access. Owners/front desk retain their current workflows. Derive all capabilities on the server and preserve the existing offline status/receipt fences. Owner may steer the technician capability choice through the pending optional question; least privilege is the default.
+
+Put explicit catalog search directly on the Device step, matching marketing names and manufacturer model codes, and display codes prominently. Add a nullable manufacturer model-code snapshot on devices, kept in ordinary drafts/commands only when supplied. Never insert a null/empty optional key into old normalized command envelopes: frozen v1 digests/replays must remain unchanged. Keep free-text intake valid and avoid guessing regional variants. Auto-fill a code only when a single verified code exists or the user searched an exact known code; otherwise offer the catalog codes for explicit selection. Catalog reference updates do not rewrite repair/device snapshots.
+
+### Context
+The owner requested a printed device label that a repairer can use to open details, visible device search, actual manufacturer codes and mobile usability. They use small label/thermal printers and asked for a no-printer path. The current app has branch references and authorized lookup but no label/technician role. The catalog already contains model-code facts, hidden among general specs; Camon 17 currently has CG6j. Carlcare's official service list also identifies CG6/CG6j; CJ6 was not verified and must not be added as an invented alias. Preserve the 1,103-entry dataset, existing snapshots and preview trial data.
+
+### Alternatives considered
+- A new global short token/QR/claim-code protocol: unnecessary for authenticated typed staff lookup. Existing reference plus branch fits the workflow without creating another bearer credential or dependency. Customer printed claims and technician assignment/notes remain separate future scope.
+- Full front-desk privileges for every technician: broader customer/intake access than needed. Add a constrained membership and normal owner invitations instead.
+- Direct printer drivers, WebUSB or paid print services: hardware permissions, browser gaps and maintenance exceed this need. Native printing plus handwritten codes works without them; physical printer checks remain necessary.
+- Copy catalog model codes into the model name: mixes marketing identity and hardware identifiers and strains the existing 40-character field. Keep an additive optional snapshot instead.
+- Per-keystroke online search or a bulk offline catalog: unnecessary bandwidth. Explicit Search/Enter plus the existing bounded saved-page filtering remains.
+
+### Why this was selected
+Extends the existing session, branch authorization, repair graph and lookup rather than introducing a parallel repair system. Print CSS/HTML and small local browser handlers keep device credentials out of print spools and customer tracking. Nullable additive fields preserve old clients/commands; clear model-code UI helps technicians identify variants. Verify at 360px, desktop and print media; do not infer physical printer or handset success from emulation.
+
+Primary references: https://developer.mozilla.org/en-US/docs/Web/API/Window/print, https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@page/size, https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Media_queries/Printing, https://service.carlcare.com/carlcare_h5/ke-repair-2025/build/ and the existing Google Play source registry. Local Laravel migration/validation/routing implementation is inspected before extension.
+
+Verification refinement: live preview latency exposed the existing `catalogStatus === loading` early return dropping an explicit search while the initial default page was in flight. Explicit requests may now supersede that request; a monotonically increasing request version fences every cache/API/error completion so only the latest intent updates results or the saved page. Startup/sign-out invalidate earlier versions. This avoids waiting behind a slow default request and needs no API/AbortController contract change. It can transfer two bounded pages when a user searches during loading; serialization would add latency, and cancellation would add lifecycle behavior to the API/mock contract. Requests remain explicit and rate-limited. A controlled late real backend response and a deferred unit test verify result/cache ordering.
+
+The picker uses a flex-sized, internally scrolling results list so its controls and the wizard navigation fit ordinary 360×800 / 1366×768 viewports in Chrome and WebKit. Do not hide whole-page overflow to mask keyboard/zoom errors. Small paper retains the full branch/model code and refuses overflow; A4 grows vertically instead of truncating that content. PDFs verify page geometry/content, not physical printer delivery.
+
+### Revisit when
+The owner needs multi-branch universal identifiers, scanning, technician assignments/private notes, a customer printed claim journey or a specific printer requires a different supported label size.
+## ADR-101 - Keep installed navigation together and make mobile screens fit the task
+
+### Decision
+Expand the installed app's manifest navigation scope to the same-origin root `/`, retaining its existing manifest URL, id `/counter`, start URL `/counter` and standalone display. Keep the service worker registered and caching only under `/counter`, with the existing shell/asset allowlist and network-only auth/admin/API/guest pages. Serve the data-free manifest with revalidation and share install/theme/viewport metadata on counter, sign-in/account and home surfaces. Scope is navigation, not a data-access or offline-cache permission.
+
+Counter sign-in links explicitly return to `/counter` after authentication through a server allowlist for that exact constant. Ordinary direct sign-in and existing invitation/admin intended redirects retain their behavior; never trust arbitrary redirect input. Avoid an account-page detour for a staff user resuming the counter.
+
+Replace mobile authentication auto margins with a compact, top-aligned brand/form group; support tablet and short landscape sizes, 16px form inputs, comfortable targets and safe-area padding. Keep natural scrolling for errors, long content, magnification and keyboard-sized windows. Fit ordinary intake with its existing Next/Previous workflow and allow short-window scroll access instead of clipping it. No new framework, viewport polling or global link interception.
+
+### Context
+The owner reports a large gap below the sign-in logo and a browser/in-app-browser bar when choosing Sign in from the installed Android Chrome app. Measured 390×844 sign-in places the logo bottom at 61px and heading at 235px; automatic block margins vertically center the form independently of the logo. The manifest currently scopes only `/counter`, but sign-in/account/password/admin URLs are outside that path. Official browser documentation describes the reported extra browser UI for out-of-scope navigation. The counter's narrow worker scope is intentional and must remain separate from the installed navigation boundary.
+
+### Alternatives considered
+- Duplicate all auth/account/admin routes below `/counter`: larger routing/security/redirect surface and breaks established invitation/reset URLs. Use the existing same-origin routes inside a root navigation scope.
+- Broaden service worker scope/cache to the root: unnecessary for standalone navigation and increases private/offline exposure. Retain the narrow worker and explicit cache policy.
+- Capture every link or hide browser chrome with JavaScript/fullscreen APIs: fragile, interferes with normal navigation and cannot override installed browser scope. Fix manifest metadata.
+- Change manifest URL/id to force another installation: can create a separate app and delays existing-app updates. Preserve identity and let Chrome update its definition.
+- Fix overflow by hiding the page, shrinking controls or disabling zoom: harms keyboards, validation and accessibility. Use deliberate spacing, safe areas and content scrolling.
+- A global visual-viewport/keyboard polyfill: adds event/lifecycle complexity without physical-device evidence requiring it. Prefer native viewport behavior and test reduced-height access first.
+
+### Why this was selected
+Matches the existing server-backed Laravel product and Android Chrome's documented standalone behavior, with minimal state/security changes. It preserves tenant/branch authorization, offline drafts/queued writes, API v1, IndexedDB and the user's accepted-update protocol. Existing Android installations may retain the previous WebAPK manifest until Chrome refreshes it; changing cache headers alone cannot force an immediate OS-level update. Do not clear site data or discard pending writes as an update workaround.
+
+Primary references: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest/Reference/scope , https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest/Reference/id , https://web.dev/learn/pwa/windows , https://web.dev/articles/manifest-updates and https://webkit.org/blog/7929/designing-websites-for-iphone-x/ . The owner confirmed Android Chrome. Browser-emulated layout/auth/cache checks are distinct from physical Android WebAPK update/keyboard verification.
+
+### Revisit when
+The app moves to another origin, shares its origin with an unrelated application, physical keyboard/safe-area evidence requires targeted viewport handling, or an approved native shell replaces the PWA.
+
+## ADR-102 - Plan quotes, payments, collection and message assistance
+
+### Decision
+
+Record the owner's 2026-11-21 planning request and two confirmed preferences: collection includes physical pickup and unpaid balances, and the first payment approach records cash/Mobile Money manually. Save [a detailed proposed plan](quotes-payments-and-collection-plan.md) with proposed F18-01 through F18-07. This ADR approves neither implementation nor a new launch prerequisite; all runtime finance/AI behavior remains unchanged.
+
+The recommendation for later implementation is separate repair, quote approval, billing/payment and physical handover records; immutable published quote revisions; an append-only money ledger; server-enforced collection; protected financial access separate from public status tracking; and optional staff-reviewed AI wording with server-rendered facts. Start with fixed templates and manually confirmed payments. Scope final financial handover to online validation initially, while preserving the existing offline counter and durable provisional money records.
+
+### Context
+
+The current app supports versioned `collected` status and removes unlock data, but has no quote approval, payment ledger, bill, handover record or financial reporting. Generic technician/old-client status changes would bypass a screen-only payment gate. Collected jobs leave the active working set, so unpaid totals need a separate full-ledger query. The current SMS outbox is durable, but only intake/first-Ready templates exist and real delivery gates remain open. The owner asks for planning and pros/cons, not code or provider activation.
+
+### Alternatives considered
+
+- One editable price/paid/collected field: simple initially but loses approval history, partial payments, corrections and custody distinctions. Reject for financial records.
+- Online payment integration first: stronger provider confirmation, but introduces account/fee/webhook/refund dependencies beyond the selected manual-payment scope. Defer.
+- Add amounts and approval to the existing public status link: convenient, but expands a status-only privacy boundary. Recommend a separate protected financial journey with a no-phone staff fallback.
+- Fully offline financial release: better continuity, but needs explicit provisional custody/conflict/reconciliation design. Defer automated final release; document the first-version online limit and manual process.
+- AI-generated quotes or automatic sending: adds unapproved factual changes and privacy/cost risk. Recommend optional paraphrasing of selected customer-facing explanations only, with fixed facts, preview, explicit send and template fallback.
+
+### Why this was selected
+
+Fits the confirmed shop workflow and keeps money facts auditable without a new paid dependency. It also identifies compatibility and operational costs before implementation: v1 replay preservation, guarded legacy collection, branch/RLS scope, provisional offline records, price-revision consent and independent production gates. Integer minor units and current server state define balances; generated text has no financial authority. GHS/timezone/fee/receipt/retention policies are provisional until implementation review.
+
+Current primary references for the planning tradeoffs are linked in the full plan: OpenAI structured outputs/data controls, SMS encoding, Hubtel checkout and Paystack verification/webhooks. Provider/model pricing and eligibility have not been selected or assumed. No external customer message, account provisioning, payment or application change occurred.
+
+### Revisit when
+
+The owner requests implementation, pilot evidence changes the offline handover requirement, merchant verification supports online payments, or actual costs/retention/legal policies require a different record or messaging boundary. Revalidate current provider documentation at that time.
+
+## ADR-103 - Put staff app installation in the header and share an accessible guide
+
+### Decision
+
+The owner's 2026-11-21 request moves Install app to the top of the homepage, staff sign-in and counter, and redesigns the install guidance. Use compact header controls, one shared installer module/CSS and a native modal dialog with device-specific instructions. The browser's deferred install prompt remains explicit-click-only; otherwise show Android Chrome, iPhone/iPad Safari or desktop Chrome/Edge guidance. Hide installation actions in standalone mode and after accepted installation. Do not add staff-app installation to guest tracking.
+
+Keep the manifest identity/navigation scope, counter-only worker/cache allowlist, accepted-update protocol and all pending storage unchanged. Shared build dependencies must be included by the existing recursive release descriptor. This is an install-discovery/presentation change, not customer-account, finance or real-SMS implementation.
+
+### Context
+
+The reachable isolated HTTPS preview puts the install control at approximately y=795 on a 390×844 counter and offers none on home/sign-in. A previous fixed bottom card intercepted operational controls (2026-11-14 error log). The owner asks to test the current product and make installation visible at the top. Current customer tracking exists, but accounts/quote/payments remain planned and preview SMS is disabled.
+
+### Alternatives considered
+
+- Another fixed banner: risks the previous overlap and reduces usable mobile space. Use the existing headers.
+- A separate top utility bar: duplicates branding and consumes height. Integrate the action into each header instead.
+- Duplicate platform scripts or a new UI dependency: unnecessary. Share the small module and browser dialog.
+- Automatically prompt or force a new install identity: intrusive and risks existing installations/pending data. Preserve identity and require a click.
+
+### Why this was selected
+
+Header placement meets the request without covering the counter. Native dialog provides focus isolation, Escape and top-layer behavior; delegated controls survive counter header rerenders without observing the whole DOM. Platform detection only chooses instructional copy, not authority or feature availability. The browser decides whether a real installation prompt exists. No private data or new backend dependency is needed.
+
+Primary references checked: [BeforeInstallPromptEvent](https://developer.mozilla.org/en-US/docs/Web/API/BeforeInstallPromptEvent), [native modal dialog](https://developer.mozilla.org/en-US/docs/Web/API/HTMLDialogElement/showModal), and [installation prompts](https://web.dev/learn/pwa/installation-prompt/). Verify actual handset installation separately from simulated prompt and browser-layout tests.
+
+### Revisit when
+
+Physical browser evidence requires different install instructions, a new supported platform changes installation behavior, or the application gains a distinct customer app. Preserve the existing staff install identity unless a deliberate migration is designed.
+
+## ADR-104 - Customer quote and payment preview
+
+### Decision
+
+The owner requested implementation of the customer quote and payment flow after testing the earlier tracking page. The customer page now shows the device make and model as well as status and history. Publishing a quote creates a separate customer link with the quote, approval controls and payment summary. The counter's Get tracking link action returns that link when an active quote link exists. Earlier status links retain limited access to device and progress.
+
+The quote view shows the latest proposal. Outstanding payments use the latest accepted quote and confirmed receipts. Use GHS minor units and selected-branch totals across all recorded jobs. A new proposal requires its own approval. Cash and Mobile Money are recorded manually. The owner can reverse mistaken entries with a compensating record.
+
+The explicit SMS action uses the durable outbox. Disabled delivery records a suppressed test action. Once configured, an opted-in recipient and staff confirmation of quote consent are required for a live send. Old suppressed records are eligible for an explicit requeue if current eligibility allows it. Background delivery rechecks the current revision, consent, recipient and link.
+
+### Context
+
+The earlier preview exposed status only and rebuilt the full detail DOM on link actions, resetting the scroll container. Feedback established a priority on a working customer page, publishing and sending a quote, recording payment and viewing totals on the counter.
+
+### Alternatives considered
+
+- Put finance on every previously issued bearer link. Separate customer quote links give staff control over sharing financial information.
+- Require a real SMS gateway for testing. The provider-disabled outbox allows the UI and business flow to be tested now.
+- Rebuild the full counter after link actions. Replace the link panel in place and preserve the viewport and focus.
+
+### Why this was selected
+
+An additive migration and online endpoints let the existing offline protocol retain its scope. Quote links share the tracking token's revocation lifecycle. Device make/model, public statuses, approved amounts and explicit customer-facing quote text form the customer projection. Contact details, unlock values, internal notes and merchant references stay private.
+
+### Revisit when
+
+Introduce separate finalized billing, refunds and collection authorization, or add a dedicated expiry and renewal policy for finance links. Before real SMS, verify the provider, DLR, quote consent, log redaction and pilot procedures. The current quote and payment features form a preview slice of ADR-102.
+
+## ADR-105 - Compact job detail, quote response feedback and account routing
+
+### Decision
+
+Show the current job's device, status actions, quote state and tracking controls together. Put quotes, payments, device notes and history in separate sections. Remember the selected section while the current repair refreshes.
+
+Allow short optional customer notes on accept or decline. The selected branch queue shows recent decisions and links to their repair. The open detail displays the decision, its source, time and note. Finance refreshes every 15 seconds while the counter is visible and again on focus or reconnect. Preserve an edited finance entry during a background refresh and show when a newer snapshot is available.
+
+Check platform and tenant ownership when redirecting immediately after sign-in. If a different account signs in after an intended admin URL was saved, send it to its own account page. Direct access to a restricted admin page still returns 403 with workspace navigation.
+
+### Context
+
+The vertically stacked job page put common actions below a long series of sections. The counter displayed a stale quote unless reopened or manually refreshed. A stale platform redirect made a valid shop-owner login appear to fail.
+
+### Alternatives considered
+
+- One long page with anchor links. Sections avoid keeping unrelated tools in the scrolling path.
+- Push infrastructure for quote decisions. Foreground refresh and the existing authorized finance endpoint meet the current preview need without another service.
+- Silently discard the admin destination on every login. Authorized panel destinations remain useful for staff who can access them.
+
+### Why this was selected
+
+The layout fits normal mobile use and keeps notes and unlock controls available on demand. Branch access and existing roles govern financial data. The quote response and note are recorded together with the exact revision. Sign-in routing can recover from an invalid destination without granting new access.
+
+### Revisit when
+
+Consider an unread response inbox or push notification if branch feedback volume grows beyond recent responses, or quote decisions need to arrive when the counter is closed.
+
+## ADR-106 - Keep collected repairs visible as a read-only record
+
+### Decision
+Marking a repair Collected no longer emits a branch-feed `removal` and no longer hides it from the counter. The change is an ordinary `upsert`; bootstrap returns all non-collected repairs (cap 100) plus the 30 most recently collected for the branch. The queue has Active (default) / Collected / All tabs, collecting from detail switches the queue to Collected, and a collected job shows a handed-over note. Phones show the repair list before payment totals.
+
+### Context
+Staff reported that a device set to Collected "is gone and there is no record". The server filtered `status_key = collected` from the snapshot and the feed deleted the row from IndexedDB, so the queue had no trace; only "Check existing repair" could find it, which was not discoverable. Collected remains terminal (no transitions, unlock details removed, quote changes closed).
+
+### Alternatives considered
+- Status filter option only (rejected: still hidden by default, not discoverable).
+- Keep all collected rows forever in the working set (rejected: unbounded offline cache and bootstrap size).
+- Reopen/undo collected (not done; needs an owner decision, see handoff).
+
+### Why this was selected
+Smallest change that gives an obvious, bounded record without changing the status graph or the offline command model. Cached summaries carry no customer contact data.
+
+### Revisit when
+Shops need a full searchable handover history (add a dedicated paginated history/report), or an undo for mistaken collection is approved.
+
+## ADR-107 - Integrate BMS Africa (mNotify API v2.0) as the default SMS provider
+
+### Decision
+Implement `App\Sms\BmsSmsProvider` against the official BMS Africa OpenAPI v2.0 specification (`https://developer.bms.africa/openapi15.yaml`) and make BMS Africa (`services.sms_provider = bms`, `services.bms.sms`) the default container binding for `App\Sms\SmsProvider` when `BMS_SMS_API_KEY` and `BMS_SMS_SENDER_ID` are configured, while retaining `HubtelSmsProvider` and `UnconfiguredSmsProvider` as fallbacks. Also clear `TenantContext::$shopId` inside the transaction callback's inner `finally` block before `COMMIT` so `afterCommit()` jobs (such as `ProcessSmsOutboxMessage` dispatched by `QuoteMessages::request()`) open a fresh tenant transaction with `app.shop_id` set.
+
+### Context
+The project owner subscribed to BMS Africa (`https://bms.africa/pricing`) for SMS delivery. BMS Africa's v2.0 REST API dispatches transactional messages via `POST https://api.mnotify.com/api/sms/quick?key=YOUR_API_KEY` (returning `status: "success"`, `code: "2000"`, and campaign identifier `summary._id`) and retrieves delivery reports via `GET https://api.mnotify.com/api/campaign/{id}?key=YOUR_API_KEY`.
+
+### Alternatives considered
+- Replace `HubtelSmsProvider` outright (rejected: keeping `HubtelSmsProvider` behind `SMS_PROVIDER=hubtel` preserves existing provider tests and fallback compatibility).
+- Pass `sms_type: "otp"` on quick SMS (rejected: the official BMS OpenAPI specification warns that `sms_type: "otp"` incurs a separate 0.035 per-campaign main-wallet charge and requires an OTP-registered sender ID URL).
+
+### Why this was selected
+Matches the official BMS Africa v2.0 OpenAPI contract, preserves the existing `SmsProvider` / outbox / lease / reconciliation architecture, scrubs `?key=` query parameters in `SensitiveDataRedactor`, and fixes `afterCommit()` dispatch inside direct `TenantContext::run` calls.
+
+### Revisit when
+Live BMS Africa webhooks or international template endpoints (`/api/international/sms`) are needed for non-local recipients.

@@ -48,7 +48,7 @@ class CounterDetailLookupConfigTest extends TestCase
             array_keys($response->json()),
         );
         $this->assertSame(
-            ['id', 'reference', 'branch_id', 'version', 'status_key', 'status_label', 'device_summary', 'device', 'customer', 'complaint', 'condition_note', 'sms_opt_in', 'allowed_transitions', 'latest_event', 'updated_at'],
+            ['id', 'reference', 'branch_id', 'version', 'status_key', 'status_label', 'device_summary', 'device', 'customer', 'complaint', 'condition_note', 'sms_opt_in', 'allowed_transitions', 'latest_event', 'history', 'unlock', 'updated_at'],
             array_keys($response->json('repair')),
         );
     }
@@ -137,7 +137,7 @@ class CounterDetailLookupConfigTest extends TestCase
             ->assertJsonPath('results.0.customer.name', 'Main Lookup');
 
         $this->assertSame(
-            ['branch_id', 'customer', 'customer_id', 'device_id', 'display_number', 'id', 'reference', 'status_key', 'updated_at', 'version'],
+            ['branch_id', 'customer', 'customer_id', 'device_id', 'device_summary', 'display_number', 'id', 'reference', 'status_key', 'updated_at', 'version'],
             collect(array_keys($repairResponse->json('results.0')))->sort()->values()->all(),
         );
 

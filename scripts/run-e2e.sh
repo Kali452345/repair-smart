@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=guard-test-database.sh
+source "$SCRIPT_DIR/guard-test-database.sh"
+
 : "${DB_TEST_DATABASE:?Set DB_TEST_DATABASE before running the E2E suite.}"
 : "${DB_MIGRATION_USERNAME:?Set DB_MIGRATION_USERNAME before running the E2E suite.}"
 : "${DB_MIGRATION_PASSWORD:?Set DB_MIGRATION_PASSWORD before running the E2E suite.}"
 : "${DB_USERNAME:?Set DB_USERNAME before running the E2E suite.}"
 : "${DB_PASSWORD:?Set DB_PASSWORD before running the E2E suite.}"
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 
 cleanup() {

@@ -109,6 +109,7 @@ class CounterCatalogCommandTest extends TestCase
             'model' => 'Catalog Demo',
             'status' => $status,
             'source' => 'Test fixture',
+            'verified_at' => now(),
         ]);
     }
 

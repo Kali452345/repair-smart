@@ -1,0 +1,371 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "slug": "apple-iphone-11",
+      "device_type": "phone",
+      "make": "Apple",
+      "model": "iPhone 11",
+      "variant": null,
+      "aliases": [
+        "iPhone11"
+      ],
+      "key_specs": {
+        "display": "6.1 in LCD / IPS",
+        "processor": "A13 Bionic",
+        "configuration": "Check storage and regional model on device"
+      },
+      "source": "https://support.apple.com/en-us/111865",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "apple-iphone-12",
+      "device_type": "phone",
+      "make": "Apple",
+      "model": "iPhone 12",
+      "variant": null,
+      "aliases": [
+        "iPhone12"
+      ],
+      "key_specs": {
+        "display": "6.1 in OLED",
+        "processor": "A14 Bionic",
+        "configuration": "Check storage and regional model on device"
+      },
+      "source": "https://support.apple.com/en-us/111876",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "apple-iphone-13",
+      "device_type": "phone",
+      "make": "Apple",
+      "model": "iPhone 13",
+      "variant": null,
+      "aliases": [
+        "iPhone13"
+      ],
+      "key_specs": {
+        "display": "6.1 in OLED",
+        "processor": "A15 Bionic",
+        "configuration": "Check storage and regional model on device"
+      },
+      "source": "https://support.apple.com/en-us/111872",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "apple-iphone-14",
+      "device_type": "phone",
+      "make": "Apple",
+      "model": "iPhone 14",
+      "variant": null,
+      "aliases": [
+        "iPhone14"
+      ],
+      "key_specs": {
+        "display": "6.1 in OLED",
+        "processor": "A15 Bionic",
+        "configuration": "Check storage and regional model on device"
+      },
+      "source": "https://support.apple.com/en-us/111850",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "apple-iphone-15",
+      "device_type": "phone",
+      "make": "Apple",
+      "model": "iPhone 15",
+      "variant": null,
+      "aliases": [
+        "iPhone15"
+      ],
+      "key_specs": {
+        "display": "6.1 in OLED",
+        "processor": "A16 Bionic",
+        "configuration": "Check storage and regional model on device"
+      },
+      "source": "https://support.apple.com/en-us/111831",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "samsung-galaxy-a12",
+      "device_type": "phone",
+      "make": "Samsung",
+      "model": "Galaxy A12",
+      "variant": null,
+      "aliases": [
+        "Samsung A12",
+        "GalaxyA12"
+      ],
+      "key_specs": {
+        "display": "6.5 in HD+",
+        "battery": "5000 mAh typical",
+        "configuration": "Regional hardware varies; check model on device"
+      },
+      "source": "https://image-us.samsung.com/SamsungUS/samsungbusiness/pdfs/datasheet/Galaxy_A12_Series_Datasheet_US_Cellular.pdf",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "samsung-galaxy-a14-lte",
+      "device_type": "phone",
+      "make": "Samsung",
+      "model": "Galaxy A14 LTE",
+      "variant": "LTE / SM-A145",
+      "aliases": [
+        "Samsung A14",
+        "SM-A145",
+        "SM-A145F"
+      ],
+      "key_specs": {
+        "display": "6.6 in LCD",
+        "network": "LTE model family",
+        "configuration": "Separate from Galaxy A14 5G"
+      },
+      "source": "https://www.samsung.com/global/sustainability/policy-file/AYVhR1k6BicAIx95/LCA%20Results%20for%20Smartphones.pdf",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "samsung-galaxy-a15-lte",
+      "device_type": "phone",
+      "make": "Samsung",
+      "model": "Galaxy A15 LTE",
+      "variant": "LTE / SM-A155",
+      "aliases": [
+        "Samsung A15",
+        "SM-A155"
+      ],
+      "key_specs": {
+        "display": "6.5 in Super AMOLED",
+        "refresh rate": "90 Hz",
+        "configuration": "Separate from Galaxy A15 5G"
+      },
+      "source": "https://images.samsung.com/is/content/samsung/assets/za/samsung-experience-store/about/ZAS23106709_Showcase_BTS_Jan_DGT.PDF",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "samsung-galaxy-a54-5g",
+      "device_type": "phone",
+      "make": "Samsung",
+      "model": "Galaxy A54 5G",
+      "variant": null,
+      "aliases": [
+        "Samsung A54",
+        "SM-A546"
+      ],
+      "key_specs": {
+        "display": "6.4 in FHD+",
+        "refresh rate": "Up to 120 Hz",
+        "network": "5G model family"
+      },
+      "source": "https://www.samsung.com/uk/business/smartphones/galaxy-a/galaxy-a54-5g-green-128gb-sm-a546blgceub/",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "google-pixel-6a",
+      "device_type": "phone",
+      "make": "Google",
+      "model": "Pixel 6a",
+      "variant": null,
+      "aliases": [
+        "Pixel6a"
+      ],
+      "key_specs": {
+        "display": "6.1 in OLED",
+        "processor": "Google Tensor",
+        "configuration": "Check regional model and storage on device"
+      },
+      "source": "https://support.google.com/pixelphone/answer/7158570?hl=en",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "google-pixel-7",
+      "device_type": "phone",
+      "make": "Google",
+      "model": "Pixel 7",
+      "variant": null,
+      "aliases": [
+        "Pixel7"
+      ],
+      "key_specs": {
+        "display": "6.3 in OLED",
+        "processor": "Google Tensor G2",
+        "configuration": "Check regional model and storage on device"
+      },
+      "source": "https://support.google.com/pixelphone/answer/7158570?hl=en",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "google-pixel-8",
+      "device_type": "phone",
+      "make": "Google",
+      "model": "Pixel 8",
+      "variant": null,
+      "aliases": [
+        "Pixel8"
+      ],
+      "key_specs": {
+        "display": "6.2 in OLED",
+        "processor": "Google Tensor G3",
+        "configuration": "Check regional model and storage on device"
+      },
+      "source": "https://support.google.com/pixelphone/answer/7158570?hl=en",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "apple-macbook-air-m1-2020",
+      "device_type": "laptop",
+      "make": "Apple",
+      "model": "MacBook Air M1 (2020)",
+      "variant": null,
+      "aliases": [
+        "MacBook M1",
+        "Macbook Air M1 (2020)"
+      ],
+      "key_specs": {
+        "display": "13.3 in IPS",
+        "processor": "Apple M1",
+        "configuration": "RAM and SSD vary; check this device"
+      },
+      "source": "https://support.apple.com/en-us/111883",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "apple-macbook-air-m2-2022",
+      "device_type": "laptop",
+      "make": "Apple",
+      "model": "MacBook Air M2 (2022)",
+      "variant": null,
+      "aliases": [
+        "MacBook M2",
+        "Macbook Air M2 (2022)"
+      ],
+      "key_specs": {
+        "display": "13.6 in IPS",
+        "processor": "Apple M2",
+        "configuration": "RAM and SSD vary; check this device"
+      },
+      "source": "https://support.apple.com/en-us/111867",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "apple-macbook-pro-13-m1-2020",
+      "device_type": "laptop",
+      "make": "Apple",
+      "model": "MacBook Pro 13-inch M1 (2020)",
+      "variant": null,
+      "aliases": [
+        "MacBook M1",
+        "Macbook Pro 13-inch M1 (2020)"
+      ],
+      "key_specs": {
+        "display": "13-inch class",
+        "processor": "Apple M1",
+        "configuration": "RAM and SSD vary; check this device"
+      },
+      "source": "https://support.apple.com/en-us/111893",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "hp-elitebook-840-g5",
+      "device_type": "laptop",
+      "make": "HP",
+      "model": "EliteBook 840 G5",
+      "variant": null,
+      "aliases": [
+        "840G5",
+        "Elitebook840G5"
+      ],
+      "key_specs": {
+        "display": "14 in",
+        "configuration": "CPU, panel, RAM and SSD vary by SKU"
+      },
+      "source": "https://support.hp.com/us-en/product/product-specs/hp-elitebook-840-g5-notebook-pc/model/18491275?sku=3YH14UC",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "hp-elitebook-840-g6",
+      "device_type": "laptop",
+      "make": "HP",
+      "model": "EliteBook 840 G6",
+      "variant": null,
+      "aliases": [
+        "840G6",
+        "Elitebook840G6"
+      ],
+      "key_specs": {
+        "display": "14 in",
+        "configuration": "CPU, panel, RAM and SSD vary by SKU"
+      },
+      "source": "https://kaas.hpcloud.hp.com/pdf-public/pdf_12664225_en-US-1.pdf",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "dell-latitude-5400",
+      "device_type": "laptop",
+      "make": "Dell",
+      "model": "Latitude 5400",
+      "variant": null,
+      "aliases": [
+        "Latitude5400"
+      ],
+      "key_specs": {
+        "display": "14 in",
+        "configuration": "Verify service tag, panel, CPU, RAM and SSD"
+      },
+      "source": "https://www.dell.com/support/manuals/en-rs/latitude-14-5400-laptop/latitude_5400_setupspecs/display?guid=guid-ed5b467e-21cb-41eb-8fed-e1bee4cddadf&lang=en-us",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "dell-latitude-5420",
+      "device_type": "laptop",
+      "make": "Dell",
+      "model": "Latitude 5420",
+      "variant": null,
+      "aliases": [
+        "Latitude5420"
+      ],
+      "key_specs": {
+        "display": "14 in",
+        "configuration": "Standard laptop; separate from E5420 and 5420 Rugged"
+      },
+      "source": "https://www.dell.com/support/manuals/en-bs/latitude-5420-laptop/5420_sp14_setupspecs/display?guid=guid-9db9ddbd-4edb-471d-b67e-d876a5f7e1cf&lang=en-us",
+      "verified_at": "2026-11-16",
+      "images": []
+    },
+    {
+      "slug": "lenovo-thinkpad-t480",
+      "device_type": "laptop",
+      "make": "Lenovo",
+      "model": "ThinkPad T480",
+      "variant": null,
+      "aliases": [
+        "T480",
+        "ThinkpadT480"
+      ],
+      "key_specs": {
+        "display": "14 in",
+        "configuration": "CPU, graphics, panel, RAM and storage vary"
+      },
+      "source": "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T480/ThinkPad_T480_Spec.PDF",
+      "verified_at": "2026-11-16",
+      "images": []
+    }
+  ]
+}

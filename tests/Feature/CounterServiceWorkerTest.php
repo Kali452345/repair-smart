@@ -29,4 +29,13 @@ class CounterServiceWorkerTest extends TestCase
         $this->assertDirectoryDoesNotExist(public_path('counter'));
         $this->get('/counter')->assertOk();
     }
+
+    public function test_public_pwa_files_never_issue_session_or_csrf_cookies(): void
+    {
+        foreach (['/counter', '/counter/sw.js', '/counter/release.json', '/counter/manifest.webmanifest'] as $path) {
+            $response = $this->get($path)->assertOk()->assertHeader('X-Request-Id');
+            $this->assertSame([], $response->headers->getCookies(), $path.' must stay stateless');
+            $this->post($path)->assertMethodNotAllowed();
+        }
+    }
 }

@@ -35,6 +35,7 @@ final class RepairLookup
         return $this->tenantContext->run($shop->id, function () use ($actor, $shop, $branch, $term): array {
             $branch = $this->branch($shop, $branch);
             $access = $this->access($actor, $shop, $branch);
+            abort_if($access->isTechnician(), 403, 'Customer search is unavailable for your role.');
 
             $query = Customer::query()
                 ->where('shop_id', $shop->id);
@@ -64,16 +65,22 @@ final class RepairLookup
 
         return $this->tenantContext->run($shop->id, function () use ($actor, $shop, $branch, $term): array {
             $branch = $this->branch($shop, $branch);
-            $this->access($actor, $shop, $branch);
+            $access = $this->access($actor, $shop, $branch);
+            $isTechnician = $access->isTechnician();
+            if ($isTechnician && ! preg_match('/^(?:RS-)?0*\d+$/i', $term)) {
+                throw ValidationException::withMessages(['q' => 'Enter the repair reference from the device label.']);
+            }
 
             $query = Repair::query()
                 ->where('shop_id', $shop->id)
                 ->where('branch_id', $branch->id);
 
-            $query->where(function ($repairs) use ($term): void {
-                $repairs->whereHas('customer', function ($customers) use ($term): void {
-                    $this->applyCustomerSearch($customers, $term);
-                });
+            $query->where(function ($repairs) use ($term, $isTechnician): void {
+                if (! $isTechnician) {
+                    $repairs->whereHas('customer', function ($customers) use ($term): void {
+                        $this->applyCustomerSearch($customers, $term);
+                    });
+                }
 
                 if (preg_match('/^(?:RS-)?0*(\d+)$/i', $term, $matches)) {
                     $repairs->orWhere('display_number', (int) $matches[1]);
@@ -81,7 +88,7 @@ final class RepairLookup
             });
 
             return $query
-                ->with(['customer:id,name,phone'])
+                ->with($isTechnician ? ['device:id,device_type,make,model,model_code'] : ['customer:id,name,phone', 'device:id,device_type,make,model,model_code'])
                 ->orderByDesc('updated_at')
                 ->limit(self::LIMIT)
                 ->get([
@@ -94,9 +101,17 @@ final class RepairLookup
                     'version',
                     'updated_at',
                 ])
-                ->map(function (Repair $repair): array {
+                ->map(function (Repair $repair) use ($isTechnician): array {
                     $result = $repair->toArray();
+                    unset($result['device']);
                     $result['reference'] = $repair->reference;
+                    $result['device_summary'] = trim(($repair->device?->make ?? '').' '.($repair->device?->model ?? ''));
+                    if ($repair->device?->model_code) {
+                        $result['device_summary'] .= ' · '.$repair->device->model_code;
+                    }
+                    if ($isTechnician) {
+                        unset($result['customer_id'], $result['device_id'], $result['customer']);
+                    }
 
                     return $result;
                 })

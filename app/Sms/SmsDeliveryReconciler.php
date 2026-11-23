@@ -25,6 +25,10 @@ final class SmsDeliveryReconciler
 
     public function reconcile(int $limitPerShop = self::LIMIT_PER_SHOP): int
     {
+        if (! config('services.sms_delivery_enabled', true)) {
+            return 0;
+        }
+
         $checked = 0;
 
         Shop::query()

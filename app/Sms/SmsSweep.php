@@ -21,6 +21,10 @@ final class SmsSweep
 
     public function dispatchDue(int $limitPerShop = self::LIMIT_PER_SHOP): int
     {
+        if (! config('services.sms_delivery_enabled', true)) {
+            return 0;
+        }
+
         $dispatched = 0;
 
         Shop::query()

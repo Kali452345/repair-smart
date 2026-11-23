@@ -41,6 +41,17 @@ final class StaffManager
         );
     }
 
+    public function inviteTechnician(Shop $shop, string $email, array $branchIds, ?User $actor = null): IssuedInvitation
+    {
+        return $this->invitationIssuer->issue(
+            shop: $shop,
+            role: MembershipRole::Technician,
+            email: $email,
+            creator: $actor,
+            branchIds: $branchIds,
+        );
+    }
+
     /**
      * @param  array<int, string>  $branchIds
      */
@@ -49,9 +60,9 @@ final class StaffManager
         array $branchIds,
         ?User $actor = null,
     ): ShopMembership {
-        if ($membership->role !== MembershipRole::FrontDesk) {
+        if (! $membership->role->usesBranchGrants()) {
             throw ValidationException::withMessages([
-                'membership' => 'Only front-desk memberships use branch grants.',
+                'membership' => 'Only branch staff memberships use branch grants.',
             ]);
         }
 
@@ -112,7 +123,7 @@ final class StaffManager
                 targetType: 'membership',
                 targetId: $membership->id,
                 changedFields: ['branch_grants'],
-                summary: 'Updated front-desk branch grants.',
+                summary: 'Updated staff branch grants.',
             );
 
             return $membership;

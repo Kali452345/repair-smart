@@ -45,7 +45,7 @@ final class OperationReceipts
             $commandType,
             $command,
         ): ?CounterOperation {
-            $activeBranch = $this->authorize($actor, $shop, $branch);
+            $activeBranch = $this->authorize($actor, $shop, $branch, $commandType);
             $digest = CommandDigest::make($shop->id, $activeBranch->id, $actor->id, $commandType, $command);
 
             $receipt = CounterOperation::query()
@@ -97,7 +97,7 @@ final class OperationReceipts
             $result,
             $repairId,
         ): CounterOperation {
-            $activeBranch = $this->authorize($actor, $shop, $branch);
+            $activeBranch = $this->authorize($actor, $shop, $branch, $commandType);
             $digest = CommandDigest::make($shop->id, $activeBranch->id, $actor->id, $commandType, $command);
 
             $existing = CounterOperation::query()
@@ -144,7 +144,7 @@ final class OperationReceipts
         });
     }
 
-    private function authorize(User $actor, Shop $shop, Branch $branch): Branch
+    private function authorize(User $actor, Shop $shop, Branch $branch, string $commandType): Branch
     {
         if (! $actor->enabled || ! $shop->enabled || $branch->shop_id !== $shop->id) {
             throw new AuthorizationException('You do not have access to this branch.');
@@ -160,6 +160,10 @@ final class OperationReceipts
 
         if (! $activeBranch || ! $access || ! $access->canAccessBranch($activeBranch)) {
             throw new AuthorizationException('You do not have access to this branch.');
+        }
+
+        if ($commandType === 'intake' && ! $access->canCreateRepairs()) {
+            throw new AuthorizationException('Your role cannot create repairs.');
         }
 
         return $activeBranch;

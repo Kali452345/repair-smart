@@ -53,9 +53,9 @@ final class InvitationIssuer
             ]);
         }
 
-        if ($role === MembershipRole::FrontDesk && $branchIds === []) {
+        if ($role->usesBranchGrants() && $branchIds === []) {
             throw ValidationException::withMessages([
-                'branch_ids' => 'Select at least one active branch for front-desk access.',
+                'branch_ids' => 'Select at least one active branch for staff access.',
             ]);
         }
 
@@ -111,7 +111,7 @@ final class InvitationIssuer
                 changedFields: $changedFields,
                 summary: $role === MembershipRole::Owner
                     ? 'Issued a shop owner invitation.'
-                    : 'Issued a front-desk invitation.',
+                    : 'Issued a branch staff invitation.',
             );
 
             return $invitation;

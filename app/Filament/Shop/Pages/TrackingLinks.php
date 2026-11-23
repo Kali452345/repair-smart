@@ -35,11 +35,147 @@ class TrackingLinks extends Page
 
     public ?string $newTrackingUrl = null;
 
+    public ?string $newTrackingReference = null;
+
     public ?string $message = null;
+
+    public string $search = '';
+
+    public string $filter = 'all';
+
+    public ?string $confirmAction = null;
+
+    public ?string $confirmTargetId = null;
+
+    public ?string $confirmTitle = null;
+
+    public ?string $confirmBody = null;
+
+    public ?string $confirmButtonLabel = null;
+
+    public string $confirmColor = 'warning';
 
     public function mount(): void
     {
         $this->loadRepairs();
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    public function visibleRepairs(): array
+    {
+        $term = mb_strtolower(trim($this->search));
+
+        return array_values(array_filter($this->repairs, function (array $repair) use ($term): bool {
+            $matchesFilter = match ($this->filter) {
+                'active_link' => (bool) ($repair['has_current'] ?? false),
+                'sms_issue' => ($repair['sms_issue'] ?? null) !== null,
+                'sms_on' => (bool) ($repair['sms_enabled'] ?? false),
+                default => true,
+            };
+
+            if (! $matchesFilter) {
+                return false;
+            }
+
+            if ($term === '') {
+                return true;
+            }
+
+            $haystack = mb_strtolower(implode(' ', [
+                (string) ($repair['reference'] ?? ''),
+                (string) ($repair['branch_name'] ?? ''),
+                (string) ($repair['device_summary'] ?? ''),
+                (string) ($repair['status'] ?? ''),
+            ]));
+
+            return str_contains($haystack, $term);
+        }));
+    }
+
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->filter = 'all';
+    }
+
+    public function requestConfirm(string $action, string $targetId, string $reference = ''): void
+    {
+        $config = match ($action) {
+            'rotate' => [
+                'title' => $reference !== '' ? "Rotate link for {$reference}?" : 'Rotate tracking link?',
+                'body' => 'The existing public tracking link will stop working immediately and a new one-time link will be created.',
+                'label' => 'Rotate link',
+                'color' => 'warning',
+            ],
+            'revoke' => [
+                'title' => $reference !== '' ? "Revoke link for {$reference}?" : 'Revoke tracking link?',
+                'body' => 'Customers will no longer be able to open the current tracking link until you rotate a replacement.',
+                'label' => 'Revoke link',
+                'color' => 'danger',
+            ],
+            'retrySms' => [
+                'title' => $reference !== '' ? "Retry SMS for {$reference}?" : 'Approve SMS retry?',
+                'body' => 'Approve one more send attempt for this ambiguous SMS delivery.',
+                'label' => 'Approve retry',
+                'color' => 'warning',
+            ],
+            'markSmsFailed' => [
+                'title' => $reference !== '' ? "Mark SMS failed for {$reference}?" : 'Close SMS as failed?',
+                'body' => 'Close this ambiguous SMS as failed after review so no further automatic send attempts run.',
+                'label' => 'Mark failed',
+                'color' => 'danger',
+            ],
+            'disableSms' => [
+                'title' => $reference !== '' ? "Turn off SMS for {$reference}?" : 'Turn off repair SMS?',
+                'body' => 'Future SMS notifications for this repair will be turned off and any unsent queued messages will be suppressed.',
+                'label' => 'Turn off SMS',
+                'color' => 'danger',
+            ],
+            default => null,
+        };
+
+        if ($config === null) {
+            return;
+        }
+
+        $this->confirmAction = $action;
+        $this->confirmTargetId = $targetId;
+        $this->confirmTitle = $config['title'];
+        $this->confirmBody = $config['body'];
+        $this->confirmButtonLabel = $config['label'];
+        $this->confirmColor = $config['color'];
+    }
+
+    public function cancelConfirm(): void
+    {
+        $this->confirmAction = null;
+        $this->confirmTargetId = null;
+        $this->confirmTitle = null;
+        $this->confirmBody = null;
+        $this->confirmButtonLabel = null;
+        $this->confirmColor = 'warning';
+    }
+
+    public function executeConfirm(): void
+    {
+        $action = $this->confirmAction;
+        $targetId = $this->confirmTargetId;
+        $this->cancelConfirm();
+
+        if (! is_string($action) || ! is_string($targetId) || $targetId === '') {
+            return;
+        }
+
+        match ($action) {
+            'rotate' => $this->rotate($targetId),
+            'revoke' => $this->revoke($targetId),
+            'retrySms' => $this->retrySms($targetId),
+            'markSmsFailed' => $this->markSmsFailed($targetId),
+            'disableSms' => $this->disableSms($targetId),
+            default => null,
+        };
     }
 
     public function rotate(string $repairId): void
@@ -56,7 +192,8 @@ class TrackingLinks extends Page
         }
 
         $this->newTrackingUrl = app(TrackingLinkBuilder::class)->url($tenant, $issued->token);
-        $this->message = 'The old link no longer works. Share the new link now; it is shown once.';
+        $this->newTrackingReference = $repair->reference;
+        $this->message = "The old link for {$repair->reference} no longer works. Share the new link now; it is shown once.";
         $this->loadRepairs();
 
         Notification::make()->success()->title('Tracking link rotated')->send();
@@ -135,8 +272,9 @@ class TrackingLinks extends Page
         }
 
         $this->newTrackingUrl = null;
+        $this->newTrackingReference = null;
         $this->message = $revoked
-            ? 'The public tracking link no longer works.'
+            ? "The public tracking link for {$repair->reference} no longer works."
             : 'This repair has no active tracking link.';
         $this->loadRepairs();
 
@@ -154,7 +292,7 @@ class TrackingLinks extends Page
 
             $repairs = Repair::query()
                 ->where('shop_id', $tenant->id)
-                ->with('device')
+                ->with(['device', 'branch'])
                 ->orderByDesc('updated_at')
                 ->orderByDesc('id')
                 ->limit(50)
@@ -198,6 +336,7 @@ class TrackingLinks extends Page
             return $repairs->map(fn (Repair $repair): array => [
                 'id' => $repair->id,
                 'reference' => $repair->reference,
+                'branch_name' => $repair->branch?->name ?? 'Branch',
                 'device_summary' => trim(($repair->device?->make ?? '').' '.($repair->device?->model ?? '')) ?: 'Device',
                 'status' => $statusLabels[$repair->status_key] ?? $repair->status_key,
                 'version' => $repair->version,

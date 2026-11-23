@@ -188,7 +188,7 @@ final class CounterCommandValidator
      */
     private function device(array $device): array
     {
-        $allowed = ['id', 'type', 'brand', 'model', 'lock_state', 'catalog_device_id'];
+        $allowed = ['id', 'type', 'brand', 'model', 'model_code', 'lock_state', 'catalog_device_id'];
 
         if (array_diff(array_keys($device), $allowed) !== []) {
             throw ValidationException::withMessages([
@@ -212,6 +212,7 @@ final class CounterCommandValidator
             'type' => ['required', 'string', 'max:40'],
             'brand' => ['required', 'string', 'max:40'],
             'model' => ['required', 'string', 'max:40'],
+            'model_code' => ['sometimes', 'nullable', 'string', 'max:64'],
             'lock_state' => ['sometimes', 'nullable', 'in:unknown,locked,unlocked'],
             'catalog_device_id' => ['sometimes', 'nullable', 'uuid'],
         ])->validate();
@@ -227,6 +228,10 @@ final class CounterCommandValidator
         // This keeps frozen v1 command digests unchanged.
         if (array_key_exists('catalog_device_id', $device) && $device['catalog_device_id'] !== null) {
             $normalized['catalog_device_id'] = $device['catalog_device_id'];
+        }
+
+        if (filled($device['model_code'] ?? null)) {
+            $normalized['model_code'] = trim($device['model_code']);
         }
 
         return $normalized;

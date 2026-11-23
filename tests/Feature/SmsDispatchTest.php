@@ -219,6 +219,30 @@ class SmsDispatchTest extends TestCase
         });
     }
 
+    public function test_recovery_pause_preserves_pending_intents_and_attempts_then_resumes(): void
+    {
+        $fixtures = TenantFixtures::create();
+        $message = $this->createRepairAndMessage($fixtures);
+        $fake = new FakeSmsProvider;
+        $this->app->instance(SmsProvider::class, $fake);
+        config()->set('services.sms_delivery_enabled', false);
+        $this->assertSame(0, app(SmsSweep::class)->dispatchDue());
+        $this->runJob($fixtures, $message, $fake);
+        app(TenantContext::class)->run($message->shop_id, function () use ($message): void {
+            $row = SmsOutboxMessage::query()->findOrFail($message->id);
+            $this->assertSame(SmsDeliveryState::Pending, $row->state);
+            $this->assertSame(0, $row->attempts);
+            $this->assertNull($row->send_lease_owner);
+        });
+        config()->set('services.sms_delivery_enabled', true);
+        $this->runJob($fixtures, $message, $fake);
+        app(TenantContext::class)->run($message->shop_id, function () use ($message): void {
+            $row = SmsOutboxMessage::query()->findOrFail($message->id);
+            $this->assertSame(SmsDeliveryState::Accepted, $row->state);
+            $this->assertSame(1, $row->attempts);
+        });
+    }
+
     private function createRepairAndMessage(TenantFixtureSet $fixtures, string $customerName = 'Dispatch Customer'): SmsOutboxMessage
     {
         $result = $this->createRepair($fixtures, $customerName);

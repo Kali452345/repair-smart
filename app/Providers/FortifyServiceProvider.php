@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Http\Responses\LoginResponse;
 use App\Models\User;
+use App\Support\ApplicationOrigin;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -29,7 +31,17 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Fortify::loginView('auth.login');
+        ResetPassword::createUrlUsing(fn ($user, string $token): string => ApplicationOrigin::get().route(
+            'password.reset', ['token' => $token, 'email' => $user->getEmailForPasswordReset()], absolute: false,
+        ));
+
+        Fortify::loginView(function (Request $request) {
+            if ($request->query('return_to') === '/counter') {
+                $request->session()->put('url.intended', '/counter');
+            }
+
+            return view('auth.login');
+        });
         Fortify::requestPasswordResetLinkView('auth.forgot-password');
         Fortify::resetPasswordView('auth.reset-password');
         Fortify::confirmPasswordView('auth.confirm-password');

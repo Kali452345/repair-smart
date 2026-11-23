@@ -11,12 +11,12 @@ Companion [Phased implementation plan](phased-implementation-plan.md)
 | Customer outcome | Follow one repair on a branded page by opening an SMS or staff-shared tracking link. The link works on a borrowed browser. |
 | Staff outcome | Create a customer and device intake and advance a repair at the counter, including when the internet drops after initial setup. |
 | Shop outcome | Platform staff provision independent shops. Owners configure branding, staff, branches and status labels in their own shop. |
-| Pilot | Working default: one live ProFix Tech branch with a front-desk account and an owner account, pending owner confirmation of the branch and participants. Two shops and two branches are mandatory in staging. Introduce technician-specific access only after the counter workflow proves the need. |
+| Pilot | Working default: one live ProFix Tech branch with front-desk/owner accounts, pending owner confirmation of the branch and participants. Two shops and two branches are mandatory in staging. ADR-100 authorizes optional limited technician accounts and staff device labels; real printer/staff checks remain. |
 | Public tracking | Public status label and public status timeline only. Opening the link online fetches the latest accepted change. Update on explicit refresh and when the page returns to focus, with a short cooldown. |
 | SMS | Queue an intake confirmation and, by default, the first ready-for-collection message when the shop enables collection messaging and the customer opts in. Capture SMS preference at intake. SMS is an MVP launch gate. |
 | Initial language and timezone | English UI, Africa/Accra display timezone and Ghana phone number defaults. Persist timestamps as UTC and send ISO 8601 UTC. |
 | Mobile | Every launch workflow usable at 360 px. Use installable counter PWA for staff and lightweight public HTML for guests. |
-| Later | WhatsApp, printed slips and customer sign-in, broader technician features, quotes, payment, inventory, booking, warranty, reporting and SaaS billing. See [Future Optimization](future-optimization.md). |
+| Later | WhatsApp, printed customer claim slips and customer sign-in, technician assignments/notes, quotes, payment, inventory, booking, warranty, reporting and SaaS billing. See [Future Optimization](future-optimization.md). |
 
 This design expands the [brief](../PROJECT_BRIEF.md) and [decisions](decisions.md). The consolidated launch boundary and owner-input list is in [Launch boundaries](launch-boundaries.md). Treat the numerical limits below as pilot engineering defaults. Change a limit with a documented reason and an acceptance test. The deployment domain, SMS credentials and approved sender IDs, transactional email credentials, and actual pilot accounts are external inputs. Fixture values support development and staging.
 
@@ -54,17 +54,23 @@ F02-05 provides these with Fortify session authentication: sign-in and logout, f
 | `/counter/` | Generic cacheable shell, independent of staff identity and shop. Open a branch after online bootstrap. |
 | `/counter/sw.js` and `/counter/release.json` | Same-origin worker and lightweight release metadata. Never include staff data. |
 | `/api/counter/v1/*` | Same-origin session cookies, CSRF on writes, live authorization, and private JSON. Described in section 7. |
+| `GET /counter/shops/{shopSlug}/branches/{branchId}/repairs/{repairId}/label` | Session-authenticated, current branch authorization, bounded format selection, minimal private/no-store HTML. Native printing; never part of the public shell precache. |
 | `GET /up` | Minimal liveness check. Use separate internal readiness checks for database and worker health. |
 
-| Action | Platform admin | Shop owner | Front desk |
-|---|---|---|---|
-| Provision or suspend a shop | Yes, audited | No | No |
-| Edit shop branding, branches or workflow labels | No by default | Own shop | No |
-| Invite or revoke staff and grant branch access | Initial owner invite only | Own shop | No |
-| See operational repairs and customer data | No through platform role alone | Own shop and its branches | Assigned branches only |
-| Register intake and update status | Only with separate valid shop membership | Own shop | Assigned branches only |
-| Review SMS status | Sanitized operational metrics only | Own shop | Relevant jobs in assigned branches |
-| Resolve sync conflicts | Only with separate valid shop membership | Own shop | Assigned branches only |
+| Action | Platform admin | Shop owner | Front desk | Technician |
+|---|---|---|---|---|
+| Provision or suspend a shop | Yes, audited | No | No | No |
+| Edit shop branding, branches or workflow labels | No by default | Own shop | No | No |
+| Invite or revoke staff and grant branch access | Initial owner invite only | Own shop | No | No |
+| Read repair work/status/history | No through platform role alone | Own shop and branches | Assigned branches | Assigned branches, reference lookup |
+| Read customer contacts / search customers | No through platform role alone | Own shop | Assigned branches | No |
+| Register intake | Separate valid shop membership required | Own shop | Assigned branches | No |
+| Update status / resolve status sync conflicts | Separate valid shop membership required | Own shop | Assigned branches | Assigned branches |
+| Print minimal device label | Separate valid shop membership required | Own shop | Assigned branches | Assigned branches |
+| Share customer tracking link | Separate valid shop membership required | Own shop | Assigned branches | No |
+| Reveal agreed repair unlock | Separate valid shop membership required | Own shop | Assigned branches | Assigned branches, explicit reveal only |
+| Save or delete unlock details | Separate valid shop membership required | Own shop | Assigned branches | No |
+| Review SMS status | Sanitized operational metrics only | Own shop | Relevant jobs in assigned branches | No |
 
 Do not infer access from a selected shop or branch in the UI. Every panel route, action, resource lookup, session change, queue job, and media path resolves its own scope. An authenticated user can have memberships in more than one shop. Shop switching is explicit. Platform admin is a separate privilege and conveys no tenant data access.
 
@@ -75,7 +81,7 @@ Do not infer access from a selected shop or branch in the UI. Every panel route,
 3. Apply `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` to tenant-owned relations. Use shop equality in both `USING` and `WITH CHECK` and treat a missing or empty setting as null. The runtime role is neither table owner nor superuser and lacks `BYPASSRLS`. Bootstrap identity and public shop resolution deliberately use the narrow directory tables with explicit predicates. They expose no customer, repair or credential payload.
 4. Queue jobs carry only trusted shop and work identifiers from an internal producer. Job execution establishes tenant context anew. Worker work discovery sees shop and outbox IDs and operational timing only. HTTP requests never use an elevated migration or queue-maintenance connection.
 5. Use shop-matching composite foreign keys to block a repair referencing another tenant's customer, device, branch or status. Constrain the device to the selected customer as well. Resolve membership grants from the directory and active branch state inside tenant context. Include the branch in repair-scoped child relations and indexes where it supports safe lookup. RLS is the shop boundary. Laravel policy and scoped queries enforce branch and role access.
-6. Suppress tracking tokens, customer phones, names, complaints, invitation codes, CSRF tokens, and provider secrets in infrastructure access logs, error reports and analytics. Configure route-template logging at the ingress. Use HTTPS, secure HTTP-only session cookies, CSRF and rate-limited sign-in. Store no device passcodes.
+6. Suppress tracking tokens, customer phones, names, complaints, invitation codes, CSRF tokens, unlock details and provider secrets in infrastructure access logs, error reports and analytics. Configure route-template logging at the ingress. Use HTTPS, secure HTTP-only session cookies, CSRF and rate-limited sign-in. The owner's ADR-098 amendment permits optional agreed unlock credentials only in the separate encrypted, repair-specific server store; never ordinary intake commands or offline storage.
 7. Revoke staff by disabling the membership or branch grant. A revoked user fails online authorization immediately. A device already offline can retain permitted data until its lease expires or it reconnects. Document device lock, browser profile and lost-device procedures. Test on two staff identities and two tenants before pilot.
 8. Launch intake is text-only. A public logo upload is limited to JPEG, PNG or WebP, checked by image decoding, and capped at 2 MiB source and 2,048 px per dimension. Re-encode a derivative at up to 256 px per dimension and 32 KiB, strip metadata and reject failure. Use the new digest only after storage succeeds. Retire orphaned files separately. Keep original uploads off public paths.
 
@@ -97,14 +103,14 @@ Use application-generated UUIDs for shop and business records and client-generat
 |---|---|
 | `users` | Laravel identity, normalized unique email, password hash, platform role flag and enabled state. Owner and staff are membership roles. |
 | `shops` | ID, immutable unique lowercase slug matching `[a-z0-9]+(-[a-z0-9]+)*` up to 40 characters, display name up to 80, enabled state. Narrow public and auth directory. |
-| `shop_memberships` | Unique shop and user, enum role `owner` or `front_desk`, enabled state and timestamps. Narrow authorization directory. Block removing the last active owner through ordinary admin actions. |
-| `membership_branch_grants` | Unique membership and branch, shop-matching references. Front desk needs an active grant. Owners get all active branches in their shop. |
+| `shop_memberships` | Unique shop and user, enum role `owner`, `front_desk` or `technician`, enabled state and timestamps. Narrow authorization directory. Block removing the last active owner and prevent staff invitations from demoting an existing owner. |
+| `membership_branch_grants` | Unique membership and branch, shop-matching references. Front desk and technicians need active grants. Owners get all active branches in their shop. |
 | `shop_invitations` | Shop, role, target normalized email, authorized grant list, digest of a random token, expiry, used or revoked time, creator. One-time redeem transaction. Existing user must authenticate as that email. Default expiry 48 hours. No token in logs. |
 | `shop_settings` | One row per shop. Brand display fields, approved color, logo digest and path, default collection SMS flag, monotonic revision. Store approved sender configuration server-side. |
 | `branches` | ID, shop, name, active flag, next display number and branch change cursor. Unique active identifier within a shop. Deactivate to retain history. |
 | `repair_statuses` | Unique shop and stable key, staff label, public label, order, active flag. Use fixed launch transitions. Preserve keys and historical public labels. |
 | `customers` | ID, shop, customer name, optional normalized phone, timestamps. Names up to 80 characters. Phone is a contact field and can be shared. |
-| `devices` | ID, shop, customer ID, device type, make, model and optional lock state. Device history attaches to this record when a verified existing device is chosen. |
+| `devices` | ID, shop, customer ID, device type, make, model, optional manufacturer `model_code` (64 characters) and optional lock state. Device history attaches to this record when a verified existing device is chosen. Catalog updates do not rewrite snapshots. |
 | `repairs` | Client UUID, shop, branch, customer, device, branch display reference, complaint, optional condition note, status key, version, SMS preference and recipient snapshot, created and updated timestamps. Unique branch and display number. Version starts at 1. |
 | `repair_status_events` | ID, shop, branch, repair, repair version, from and to status, public label snapshot, actor, server time. Unique repair and version. Intake creates the first event. |
 | `tracking_access` | One active token per repair. Keep SHA-256 token digest for public lookup and encrypted token for authorized sharing and SMS. Include shop, branch, rotation and revocation timestamps. |
@@ -238,13 +244,14 @@ All counter JSON routes use Laravel's web session and CSRF middleware, explicit 
 | Endpoint relative to `/api/counter/v1` | Request and response |
 |---|---|
 | `GET /session` | Verify session, return own user identity, CSRF token for the current session, and authorized shops and branch choices. Regenerate the token after login. Keep the token in memory. `F05-02` sorts shops and branches by name then ID for a deterministic default. |
-| `GET /catalog?q={term}&type={type}&limit={n}` | Return published global device-catalog entries for authorized staff, bounded to 50. Include key specs and a first active product image URL; never include board media, customer data, or unlicensed images. Keep it out of bootstrap and public tracking. |
+| `GET /catalog?q={term}&type={type}&limit={n}&offset={n}` | Return published global device-catalog entries for authorized staff, bounded to 50. Include key specs and a first active product image URL; never include board media, customer data, or unlicensed images. Keep it out of bootstrap and public tracking. |
 | `GET /shops/{slug}/branches/{branchId}/bootstrap` | Return user, shop and branch IDs, branch name, settings revision and public brand projection, status dictionary, allowed transitions, latest branch cursor, recent working set, server time and offline lease expiry. |
 | `GET /shops/{slug}/branches/{branchId}/changes?after={cursor}` | Authorize and return up to 50 ordered items, next cursor, whether more remain, current settings revision and lease renewal for an authenticated session. Return an empty page when there is no delta. |
 | `GET /shops/{slug}/branches/{branchId}/config` | Return current status labels and branding when the client observes a settings revision change. |
 | `GET /shops/{slug}/branches/{branchId}/lookup?q={term}` | Search authorized customers or repairs by explicit lookup mode. Limit to 20 results, use bounded inputs, throttle requests and redact query strings. Use local search while offline. |
 | `GET /shops/{slug}/branches/{branchId}/repairs/{repairId}` | Return authorized job details and version. Use this route to inspect an uncached repair or show the server version of a conflicting job. |
 | `GET /shops/{slug}/branches/{branchId}/repairs/{repairId}/tracking-link` | Return the current public URL to an authorized online staff member for copy/share. Treat the response as sensitive and keep it out of client persistent storage. |
+| `PUT`, `POST`, `DELETE /shops/{slug}/branches/{branchId}/repairs/{repairId}/unlock` | Optional online save, explicit reveal, or clear. All require JSON (including `{}` for reveal/clear), CSRF and live branch authorization. Save requires kind, value and customer agreement. Never enter the offline command protocol. |
 | `POST /shops/{slug}/branches/{branchId}/commands` | Accept one bounded command. Enforce CSRF and scope. Return the same minimal success receipt for an exact authorized replay. |
 
 ### Command envelope
@@ -342,6 +349,8 @@ F11-07 verifies deployment compatibility with a frozen v1 command envelope and a
 
 Use a stable, identity-free `/counter/` shell route and a worker scoped to `/counter/`. Do not put private content in the shell or precache HTML returned after auth. Scope worker routing to the shell, manifest resources and allowlisted immutable counter assets. Let API, login, Filament, public token and other requests use normal network behavior. A fresh online session can retrieve and cache the core asset set on its first successful setup.
 
+ADR-101 separates installed **navigation** from worker control: manifest scope is now `/`, retaining id/start `/counter` and the same manifest URL. Sign-in, password recovery, account and management stay within the same-origin installed experience. Worker registration, cache allowlist and offline lease/command rules remain counter-only. Shared public install/viewport metadata contains no identity; the manifest stays stateless and revalidates. Only the exact server-allowed `/counter` return hint affects counter sign-in; ordinary account/admin/invitation redirects remain intact. The native mobile navigation disclosure exposes existing authorized links, flushes the ordinary draft when opened, and ignores events from a detached view. Existing transient-unlock unload protection remains.
+
 | Resource | Cache behavior |
 |---|---|
 | Generic shell and content-hashed core assets | Cache-first for the pinned release. Use an explicit asset allowlist. Serve the shell offline for counter navigation. |
@@ -358,6 +367,8 @@ Use a stable, identity-free `/counter/` shell route and a worker scoped to `/cou
 6. Use first-visit and warm-run measurements on a production build. Targets are at most 200 KB encoded bodies for the initial core shell assets, zero unchanged static asset bytes on a cache-intact warm open, and at most 10 KB encoded request plus response bodies for one typical text operation. Report HTTP headers, TLS, initial data, logo downloads and updates separately. Establish fixtures and device/network settings in the test report.
 
 F10-01 adds the counter manifest and install metadata. `/counter/manifest.webmanifest` declares `/counter` as id/start/scope, standalone display, brand colors, and 192/512 normal/maskable icons; the shell links it plus a 180 Apple touch icon. Static PWA files live under `/pwa/` so a `public/counter/` directory cannot shadow the app route. `install.ts` defers `beforeinstallprompt` until an explicit click and opens Android/iOS instructions when no prompt exists; accepted installs hide the control. No service worker/cache is added yet (F10-02/F10-03). Evidence: `reports/browser/2026-11-11-635393f-counter-manifest.md`.
+
+The later ADR-101 amendment widens installed navigation scope to `/` while preserving the `/counter` identity/start and counter-only worker. ADR-103 moves installation into home/auth/counter headers and shares the small data-free module and native device-specific modal guide. Delegated events survive counter header replacement; accepted/standalone installation hides the action. The release descriptor follows the shared install chunk recursively; public/auth bundles and private responses remain outside the worker allowlist. Guest tracking does not show a staff-app install action. See [install header evidence](../reports/browser/2026-11-21-install-header-and-guide.md).
 
 F10-02 generates `public/build/counter-release.json` after `vite build`. The Node script collects the counter JS/CSS, static/dynamic imports, entry CSS, and emitted images/fonts; validates same-origin `/build/assets/...` paths; rejects missing files, non-counter imports, Filament/admin assets, and unsupported API/shell values; and computes encoded bytes, SHA-256 digests, a deterministic release ID, and total bytes. The descriptor is gitignored and consumed by F10-03; F10-05 will serve/check it at `/counter/release.json`. Evidence: `reports/browser/2026-11-11-1f9569d-release-descriptor.md`.
 
@@ -407,6 +418,8 @@ F09-07 adds polling-only delivery reconciliation. `sms:reconcile-delivery` check
 - Before real customer data, confirm contact consent, retention, incident escalation, shop activation process, sender and mail readiness, physical device practices, and recovery ownership. Keep manual intake available as a shop continuity procedure while proving the pilot.
 - Launch acceptance requires two-tenant isolation, one real handset SMS, an offline intake across app restart, a lost-response replay, a stale-write conflict, a user-approved upgrade with pending work, and a verified staging restore.
 
+Local production-hardening (2026-11-14): private `ops:preflight` checks configuration/migrations/runtime RLS, and `ops:health` reads scheduler/worker probes, queue/SMS aggregate timing, storage and reported off-host backup age. `SMS_DELIVERY_ENABLED=false` preserves delivery intents during isolated recovery. See [Operations](operations-runbook.md), [Backup/restore](backup-restore-runbook.md) and [Readiness decision](production-readiness.md). Reset/tracking security links use validated APP_URL, and production Host trust is exact. These local controls do not close live launch gates.
+
 ## Primary implementation references
 
 - [Laravel 13 release notes](https://laravel.com/framework/docs/13.x/releases)
@@ -418,3 +431,29 @@ F09-07 adds polling-only delivery reconciliation. `sms:reconcile-delivery` check
 - [MDN IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API)
 - [MDN Background Sync](https://developer.mozilla.org/en-US/docs/Web/API/Background_Synchronization_API)
 - [Hubtel developer documentation](https://code.hubtel.com/docs)
+
+F17 phone-focus expansion (2026-11-16, ADR-097): catalog reads accept bounded word queries and offset pages (50 maximum, exact total/has_more, stable ID-tied ordering). Queries match model-code facts as well as aliases. Default pages distribute makes; the staff UI uses explicit Search all models/Enter, brand shortcuts and previous/next. Only the latest page is cached, selected entry state is retained separately while browsing, and catalog selection chooses New device and autosaves. Browser connectivity is a hint; failed requests retain saved models. Identifier-only data is separate from a full specification/photo dataset. No bootstrap, tenant scope, IndexedDB version or queued-command digest changes.
+
+## Owner workflow amendment — 2026-11-16 (ADR-098)
+
+The counter intake now keeps five panels mounted (Customer → Device → Fault → Unlock → Review), reveals one at a time and validates before Next. Previous retains values. The normal draft whitelist now includes the step; reopening intake restores the scoped draft, unless staff already edited the fresh form. Catalog selection is a device subview. The outer counter fits the dynamic viewport with the existing scope/status strips accounted for; long results, zoom, short screens and on-screen keyboards retain internal scrolling and visible navigation.
+
+ADR-100 adds a focused technician screen, private device-label route and explicit Device-step name/code search. The optional `device.model_code` is normalized only when nonempty and persists as a device snapshot; legacy command digests stay stable. The catalog's request version allows explicit searches during an initial load and discards older completions before updating results/cache. Open picker state sizes only the results list, keeping the wizard controls visible. See [Technician handoff](technician-handoff.md) for the full permission and printing contract.
+
+Returning-customer intake still creates a new repair with an explicitly selected customer/device. The separate Check existing repair action searches authorized repair reference/name/full phone, opens existing detail/history and sends no intake command. Staff detail includes the last 50 status events; public tracking continues to project public labels/times only. Tracking scope excludes new IMEI/serial/location capture.
+
+Optional unlock details use migration 000037 and `RepairUnlocks`: encrypted, hidden, shop-RLS-protected, repair-specific records with actor-recorded agreement and a 30-day expiry. Save is a separate online request after the original atomic intake receipt, so frozen v1 commands and offline queues remain compatible. Failure of the optional request does not turn an accepted intake into a failed repair. Save/reveal/clear lock branch then repair and reauthorize every time. Collection deletes access details transactionally; daily purge removes expired rows. The client editor uses Pointer Events plus keyboard-operable dots and standard masked inputs without form names. Values stay out of the draft whitelist and queued payloads; transient values defer PWA activation and prompt before page unload. See security.md and ADR-098 for the bounded retention/recovery rules.
+
+ADR-099 moves only the data-free counter shell/manifest/worker/release GET/HEAD resources to `routes/counter-public.php`, registered with request IDs outside the web/session group. Browser manifest discovery had created anonymous cookies that could overwrite staff sessions in WebKit; static PWA responses now issue none and need no session/database. Counter API authorization/CSRF/Origin/session routes, worker cache protocol, release IDs and command replay remain intact.
+
+## Customer quote and payment preview
+
+ADR-104 adds online branch totals and repair finance endpoints under the existing authenticated counter boundary. Owners and front-desk staff with current branch access can publish revisions, record quote answers and record cash or Mobile Money. Owner reversal appends a compensating entry. Quote and payment tables have forced shop RLS and shop-matching repair keys. Writes lock the repair row. Payment and quote operation IDs fence retried form submissions. Totals include collected jobs and use the latest accepted quote per repair.
+
+The legacy tracking view includes device make and model. A separate /q capability, stored by digest with an encrypted recovery value, exposes quote review and the payment summary. It is tied to the underlying tracking token's rotation and revocation. Customer quote decisions use an explicit CSRF-protected POST and require the current revision. No customer identity, merchant reference, internal notes or unlock values enter the public projection. A quote revision's text is written for the customer.
+
+The quote SMS action previews a template and records a durable outbox intent. Disabled delivery creates a suppressed record that can be tested without a provider. Delivery requires current contact eligibility and the recorded staff confirmation, and stale revisions are suppressed before provider I/O. Finance is online. The existing offline intake and status flows retain their separate behavior. Final billing, custody controls, refunds and AI remain outside this preview slice.
+
+ADR-105 separates job detail into Overview, Quote, Payments, Device & notes and History. The counter refreshes finance on foreground events and a 15-second visible-tab interval. A repair-scoped response generation prevents an earlier GET from overwriting an explicit save. Refresh preserves edited entries and displays stale-state feedback. The queue joins recent quote decisions to its selected branch, with a bounded eight-entry list. A response note is optional and belongs to the exact quote revision.
+
+The post-login redirect checks access to intended platform or shop routes using the same identity and tenant rules as the admin panels. If a remembered page is unavailable to the account that just signed in, the account page presents permitted workspaces. Direct restricted visits still return 403 with recovery links.

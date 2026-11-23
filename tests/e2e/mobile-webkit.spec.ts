@@ -48,7 +48,7 @@ test('WebKit iPhone reopens the counter offline in installed-like mode', async (
         return { display: data.display, scope: data.scope, startUrl: data.start_url };
     });
 
-    expect(manifest).toEqual({ display: 'standalone', scope: '/counter', startUrl: '/counter' });
+    expect(manifest).toEqual({ display: 'standalone', scope: '/', startUrl: '/counter' });
 
     const beforeClose = await page.evaluate(async () => {
         const registration = await navigator.serviceWorker.ready;

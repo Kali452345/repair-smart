@@ -7,6 +7,7 @@ use App\Invitations\InvitationIssuer;
 use App\Models\Shop;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Schema;
 
@@ -26,6 +27,10 @@ class InviteOwner extends Page
     public ?array $data = [];
 
     public ?string $invitationUrl = null;
+
+    public ?string $lastInvitedEmail = null;
+
+    public ?string $lastInvitedShop = null;
 
     public function mount(): void
     {
@@ -66,6 +71,13 @@ class InviteOwner extends Page
         );
 
         $this->invitationUrl = $issued->url();
+        $this->lastInvitedEmail = (string) $data['email'];
+        $this->lastInvitedShop = $shop->name;
         $this->form->fill();
+
+        Notification::make()
+            ->success()
+            ->title('Owner invitation created')
+            ->send();
     }
 }

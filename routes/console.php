@@ -10,3 +10,7 @@ Artisan::command('inspire', function () {
 
 Schedule::command('sms:dispatch-due')->everyMinute()->withoutOverlapping();
 Schedule::command('sms:reconcile-delivery')->everyMinute()->withoutOverlapping();
+
+Schedule::command('ops:heartbeat')->everyMinute()->withoutOverlapping();
+
+Schedule::command('repairs:purge-unlocks')->daily()->withoutOverlapping();

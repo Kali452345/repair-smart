@@ -188,6 +188,7 @@ class SyncStore {
 }
 
 class SyncApi implements CounterApiPort {
+    public async lookup() { return { customers: [], repairs: [] }; }
     public calls: Array<{ payload: CounterCommandPayload; opId: string }> = [];
     public impl: (payload: CounterCommandPayload) => Promise<CommandReceipt> = async (payload) => ({
         op_id: payload.op_id,

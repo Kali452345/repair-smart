@@ -161,13 +161,24 @@ async function setCommandNextAttempt(page: Page, opId: string, nextAttemptAt: st
     }), { opId, nextAttemptAt });
 }
 
+async function intakeStep(page: Page, step: number): Promise<void> {
+    const form = page.locator('[data-intake-form]');
+    let current = Number(await form.getAttribute('data-intake-step'));
+    while (current > step) { await page.locator('[data-intake-prev]').click(); current--; }
+    while (current < step) { await page.locator('[data-intake-next]').click(); current++; }
+    await expect(form).toHaveAttribute('data-intake-step', String(step));
+}
+
 async function fillIntakeForUpdate(page: Page, customerName: string): Promise<void> {
     await page.fill('[name="customer_name"]', customerName);
     await page.fill('[name="customer_phone"]', '');
+    await intakeStep(page, 1);
     await page.fill('[name="device_type"]', 'phone');
     await page.fill('[name="device_brand"]', 'Example');
     await page.fill('[name="device_model"]', 'Update Demo');
+    await intakeStep(page, 2);
     await page.fill('[name="complaint"]', 'No power');
+    await intakeStep(page, 4);
 }
 
 async function triggerReleaseCheck(page: Page): Promise<void> {
@@ -244,7 +255,7 @@ test('anonymous counter shell asks for sign-in at 360 px', async ({ page }) => {
     await expect(page.getByText('Repair Smart Counter').first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Sign in to the counter' })).toBeVisible();
     await expect(page.locator('#counter-root')).toHaveAttribute('data-state', 'unauthenticated');
-    await expect(page.getByRole('link', { name: 'Staff sign-in' })).toHaveAttribute('href', '/login');
+    await expect(page.getByRole('link', { name: 'Staff sign-in' })).toHaveAttribute('href', '/login?return_to=/counter');
     await expect(page.locator('body')).not.toContainText('customer');
 
     const manifestResponse = await page.request.get('/counter/manifest.webmanifest');
@@ -254,7 +265,7 @@ test('anonymous counter shell asks for sign-in at 360 px', async ({ page }) => {
     const manifest = await manifestResponse.json();
 
     expect(manifest.start_url).toBe('/counter');
-    expect(manifest.scope).toBe('/counter');
+    expect(manifest.scope).toBe('/');
     expect(manifest.display).toBe('standalone');
     expect(manifest.icons.length).toBeGreaterThanOrEqual(4);
 
@@ -759,7 +770,7 @@ test('mobile emulation reopens the counter offline from the installed-like shell
         return { display: data.display, scope: data.scope };
     });
 
-    expect(manifest).toEqual({ display: 'standalone', scope: '/counter' });
+    expect(manifest).toEqual({ display: 'standalone', scope: '/' });
 
     await page.close();
     await context.setOffline(true);
@@ -851,10 +862,13 @@ test('owner completes intake, status update, tracking link and logout', async ({
 
     await page.fill('[name="customer_name"]', 'Browser Flow Customer');
     await page.fill('[name="customer_phone"]', '');
+    await intakeStep(page, 1);
     await page.fill('[name="device_type"]', 'phone');
     await page.fill('[name="device_brand"]', 'Example');
     await page.fill('[name="device_model"]', 'Browser Demo');
+    await intakeStep(page, 2);
     await page.fill('[name="complaint"]', 'Will not charge');
+    await intakeStep(page, 4);
     await page.locator('[data-intake-submit]').focus();
     await page.keyboard.press('Enter');
 
@@ -864,6 +878,9 @@ test('owner completes intake, status update, tracking link and logout', async ({
 
     // Keyboard order: Back to queue -> first status action.
     await page.locator('[data-detail-back]').focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Overview', exact: true })).toBeFocused();
+    await page.getByRole('button', { name: 'History', exact: true }).focus();
     await page.keyboard.press('Tab');
     await expect(page.locator('[data-counter-transition="diagnosing"]')).toBeFocused();
     await page.keyboard.press('Enter');
@@ -885,7 +902,7 @@ test('owner completes intake, status update, tracking link and logout', async ({
     const guest = await browser.newContext({ viewport: { width: 360, height: 800 } });
     const guestPage = await guest.newPage();
     await guestPage.goto(trackingUrl);
-    await expect(guestPage.locator('h1')).toHaveText('Under Diagnosis');
+    await expect(guestPage.locator('[data-public-repair-status]')).toHaveText('Under Diagnosis');
     await expect(guestPage.locator('body')).toContainText('Alpha Repairs');
     await expect(guestPage.locator('body')).not.toContainText('Browser Flow Customer');
     await guest.close();
@@ -898,7 +915,7 @@ test('owner completes intake, status update, tracking link and logout', async ({
     await page.locator('[data-counter-signout]').click();
     await expect(page.locator('#counter-root')).toHaveAttribute('data-state', 'unauthenticated');
     await expect(page.getByRole('heading', { name: 'Sign in to the counter' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Staff sign-in' })).toHaveAttribute('href', '/login');
+    await expect(page.getByRole('link', { name: 'Staff sign-in' })).toHaveAttribute('href', '/login?return_to=/counter');
 });
 
 test('catalog picker searches and prefills a device at 360 px', async ({ page }) => {
@@ -909,6 +926,9 @@ test('catalog picker searches and prefills a device at 360 px', async ({ page })
 
     await page.click('[data-counter-new-intake]');
     await expect(page.locator('[data-intake-form]')).toBeVisible();
+    await page.fill('[name="customer_name"]', 'Catalog browser draft');
+    await intakeStep(page, 1);
+    await page.locator('[data-catalog-open]').click();
     await page.fill('[data-catalog-search]', 'Seeded Catalog');
     await expect(page.locator('[data-catalog-select]')).toContainText('Seeded Catalog Phone', { timeout: 20_000 });
     await expect(page.locator('[data-catalog-select] img')).toBeVisible();
@@ -920,6 +940,33 @@ test('catalog picker searches and prefills a device at 360 px', async ({ page })
     await expect(page.locator('[name="device_model"]')).toHaveValue('Seeded Catalog Phone');
     await expect(page.locator('[name="catalog_device_id"]')).toHaveValue(/^[0-9a-f-]{36}$/);
     await expect(page.locator('[data-catalog-selected]')).toContainText('Selected catalog device');
+    await expectNoHorizontalOverflow(page);
+});
+
+test('catalog online search and paging reach beyond 50 models without changing the selected intake', async ({ page }) => {
+    await signIn(page, fixtures.owner);
+    await page.goto('/counter');
+    await waitForCounter(page);
+    await selectAlphaMain(page);
+    await page.click('[data-counter-new-intake]');
+    await page.fill('[name="customer_name"]', 'Keep this draft');
+    await expect(page.locator('[data-catalog-refresh]')).toBeEnabled();
+    await intakeStep(page, 1);
+    await page.locator('[data-catalog-open]').click();
+    await page.locator('[data-catalog-brand="Infinix"]').click();
+    await expect(page.locator('[data-catalog-page]')).toContainText('1–50 of 55');
+    await page.locator('[data-catalog-next]').click();
+    await expect(page.locator('[data-catalog-page]')).toContainText('51–55 of 55');
+    await page.getByRole('button', { name: /Infinix E2E Review 055/ }).click();
+    await expect(page.locator('[name="device_model"]')).toHaveValue('E2E Review 055');
+    await page.locator('[data-catalog-open]').click();
+    await page.locator('[data-catalog-search]').fill('TESTCODE1');
+    await page.locator('[data-catalog-search]').press('Enter');
+    await expect(page.locator('[data-catalog-page]')).toContainText('11 models');
+    await expect(page.locator('[data-catalog-selected]')).toContainText('E2E Review 055');
+    await expect(page.locator('[name="device_model"]')).toHaveValue('E2E Review 055');
+    await expect(page.locator('[name="customer_name"]')).toHaveValue('Keep this draft');
+    await page.setViewportSize({ width: 1440, height: 1000 });
     await expectNoHorizontalOverflow(page);
 });
 
@@ -1015,9 +1062,9 @@ test('accessibility smoke: roles, focus, contrast and non-color status text', as
     await page.keyboard.press('Enter');
     await expect(page.locator('[data-intake-form]')).toBeVisible();
 
-    await page.locator('[data-intake-submit]').click();
+    await page.locator('[data-intake-next]').click();
     await expect(page.locator('[name="customer_name"]')).toBeFocused();
-    await expect(page.locator('[data-intake-form]')).toContainText(/required/i);
+    await expect(page.locator('[data-error-for="customer_name"]')).toHaveText('Enter the customer name.');
 });
 
 test('200% zoom keeps the counter usable at 360 px', async ({ page }) => {
@@ -1036,6 +1083,11 @@ test('200% zoom keeps the counter usable at 360 px', async ({ page }) => {
     await expect(page.locator('[data-intake-form]')).toBeVisible();
     await expect(page.locator('[name="customer_name"]')).toBeVisible();
     await expectNoHorizontalOverflow(page);
+    await page.locator('[data-intake-next]').scrollIntoViewIfNeeded();
+    const nextBounds = await page.locator('[data-intake-next]').boundingBox();
+    expect(nextBounds!.y + nextBounds!.height).toBeLessThanOrEqual(800);
+    await page.locator('[data-intake-next]').click();
+    await expect(page.locator('[name="customer_name"]')).toBeFocused();
 
     await page.evaluate(() => {
         document.documentElement.style.zoom = '';
@@ -1052,10 +1104,13 @@ test('pending offline intake survives a tab close and syncs on reopen', async ({
     await page.click('[data-counter-new-intake]');
     await expect(page.locator('[data-intake-form]')).toBeVisible();
     await page.fill('[name="customer_name"]', 'Tab Close Customer');
+    await intakeStep(page, 1);
     await page.fill('[name="device_type"]', 'phone');
     await page.fill('[name="device_brand"]', 'Example');
     await page.fill('[name="device_model"]', 'Tab Close Demo');
+    await intakeStep(page, 2);
     await page.fill('[name="complaint"]', 'No power');
+    await intakeStep(page, 4);
     await page.locator('[data-intake-submit]').click();
 
     await expect(page.locator('#counter-root')).toContainText('Pending sync');
@@ -1084,10 +1139,13 @@ test('discard local work requires confirmation and removes pending offline data'
     await page.click('[data-counter-new-intake]');
     await expect(page.locator('[data-intake-form]')).toBeVisible();
     await page.fill('[name="customer_name"]', 'Discard Customer');
+    await intakeStep(page, 1);
     await page.fill('[name="device_type"]', 'phone');
     await page.fill('[name="device_brand"]', 'Example');
     await page.fill('[name="device_model"]', 'Discard Demo');
+    await intakeStep(page, 2);
     await page.fill('[name="complaint"]', 'No power');
+    await intakeStep(page, 4);
     await page.locator('[data-intake-submit]').click();
 
     await expect(page.locator('#counter-root')).toContainText('Pending sync');
@@ -1119,10 +1177,13 @@ test('offline intake survives a reload and syncs when reconnected', async ({ pag
     await page.click('[data-counter-new-intake]');
     await expect(page.locator('[data-intake-form]')).toBeVisible();
     await page.fill('[name="customer_name"]', 'Offline Browser Customer');
+    await intakeStep(page, 1);
     await page.fill('[name="device_type"]', 'phone');
     await page.fill('[name="device_brand"]', 'Example');
     await page.fill('[name="device_model"]', 'Offline Demo');
+    await intakeStep(page, 2);
     await page.fill('[name="complaint"]', 'No power');
+    await intakeStep(page, 4);
     await page.locator('[data-intake-submit]').click();
 
     await expect(page.locator('#counter-root')).toContainText('Pending sync');
@@ -1171,4 +1232,32 @@ test('offline intake survives a reload and syncs when reconnected', async ({ pag
     }));
 
     expect(commandStates).toContain('accepted');
+});
+
+test('returning customer search reuses a device at mobile and desktop widths', async ({ page }) => {
+    await signIn(page, fixtures.owner);
+    await page.goto('/account');
+    await page.getByRole('link', { name: 'Open repair counter' }).click();
+    await waitForCounter(page);
+    await selectAlphaMain(page);
+    for (const width of [360, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.locator('[data-counter-new-intake]').click();
+        await page.locator('[data-customer-mode][value="existing"]').check();
+        await page.locator('[data-customer-search]').fill('Seeded');
+        await page.locator('[data-customer-search-button]').click();
+        const reuse = page.locator('[data-customer-search-results] button').filter({ hasText: 'Reuse device' }).first();
+        await expect(reuse).toBeVisible();
+        await reuse.click();
+        await expect(page.locator('[name="customer_id"]')).not.toHaveValue('');
+        await expect(page.locator('[name="device_id"]')).not.toHaveValue('');
+        await expect(page.locator('[data-device-mode][value="existing"]')).toBeChecked();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await intakeStep(page, 2);
+    await page.fill('[name="complaint"]', 'Returning device check');
+        await intakeStep(page, 4);
+    await page.locator('[data-intake-submit]').click();
+        await expect(page.locator('[data-detail-notice]')).toContainText(/Repair RS-\d+ saved/);
+        await page.locator('[data-detail-back]').click();
+    }
 });

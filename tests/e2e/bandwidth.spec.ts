@@ -337,7 +337,7 @@ test('measure the counter bandwidth budget', async ({ browser, page, context }) 
     const guestPage = await guestContext.newPage();
     const stopGuest = startCapture(guestPage);
     await guestPage.goto(trackingUrl);
-    await expect(guestPage.locator('h1')).toHaveText('Under Diagnosis');
+    await expect(guestPage.locator('[data-public-repair-status]')).toHaveText('Under Diagnosis');
     const guestEntries = await stopGuest();
     const guestDocument = uniqueByUrl(guestEntries).filter((entry) => entry.path === new URL(trackingUrl).pathname);
     const guestAssets = uniqueByUrl(guestEntries).filter((entry) => entry.path.startsWith('/build/assets/'));
@@ -345,7 +345,7 @@ test('measure the counter bandwidth budget', async ({ browser, page, context }) 
 
     const stopGuestRefresh = startCapture(guestPage);
     await guestPage.reload();
-    await expect(guestPage.locator('h1')).toHaveText('Under Diagnosis');
+    await expect(guestPage.locator('[data-public-repair-status]')).toHaveText('Under Diagnosis');
     const guestRefreshEntries = await stopGuestRefresh();
     const guestRefreshDocument = uniqueByUrl(guestRefreshEntries)
         .filter((entry) => entry.path === new URL(trackingUrl).pathname);

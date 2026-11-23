@@ -6,7 +6,7 @@
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
         <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <x-pwa-head />
         <meta name="description" content="Repair tracking for electronics shops.">
 
         <title>{{ config('app.name', 'Repair Smart') }}</title>
@@ -15,33 +15,15 @@
             @vite(['resources/css/public.css', 'resources/js/public.js'])
         @endif
     </head>
-    <body class="min-h-screen bg-stone-50 text-stone-900 antialiased">
-        <main class="mx-auto flex min-h-screen max-w-3xl flex-col justify-center px-5 py-12 sm:px-8">
-            <div class="max-w-2xl">
-                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-teal-700">Repair Smart</p>
-
-                <h1 class="mt-4 text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
-                    Repair tracking for electronics shops.
-                </h1>
-
-                <p class="mt-5 max-w-xl text-base leading-7 text-stone-600">
-                    Check in a device, keep every repair organized, and give customers a clear
-                    status link from intake to collection.
-                </p>
-
-                @if (Route::has('login'))
-                    <a
-                        href="{{ route('login') }}"
-                        class="mt-8 inline-flex min-h-11 items-center justify-center rounded-md bg-stone-900 px-5 text-sm font-semibold text-white transition hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
-                    >
-                        Staff sign-in
-                    </a>
-                @endif
-            </div>
-
-            <p class="mt-12 border-t border-stone-200 pt-5 text-sm text-stone-500">
-                Customer tracking links are provided by the repairing shop.
-            </p>
+    <body class="home-page antialiased">
+        <header class="home-header"><a href="{{ url('/') }}" aria-label="Repair Smart home"><x-brand /></a><div class="home-header-actions"><x-install-button /><a class="home-signin" href="{{ route('login') }}">Staff sign-in <span aria-hidden="true">↗</span></a></div></header>
+        <main>
+            <section class="home-hero">
+                <div class="home-copy"><p class="public-eyebrow"><span></span> THE REPAIR WORKSPACE</p><h1>Good repairs.<br><em>Beautifully<br>in sync.</em></h1><p class="home-intro">Check in a device. Keep the work moving. Give every customer a clearer picture of what comes next.</p><a class="primary-action" href="{{ url('/counter') }}">Open repair counter <span aria-hidden="true">↗</span></a><p class="hero-footnote">For the people bringing devices back to life.</p></div>
+                <div class="home-visual"><div class="visual-heading"><span>FROM CHECK-IN TO COLLECTION</span><span>↗</span></div><x-workshop-art /><div class="visual-footer"><span class="live-dot"></span>Less admin. More repair.</div></div>
+            </section>
         </main>
+        <footer class="home-footer"><span>Repair Smart. Built for the workbench.</span><p>Customer tracking links are provided by the repairing shop.</p></footer>
+        <x-install-guide />
     </body>
 </html>

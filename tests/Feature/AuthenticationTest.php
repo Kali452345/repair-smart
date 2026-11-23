@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
@@ -60,6 +61,30 @@ class AuthenticationTest extends TestCase
         $this->get('/account')
             ->assertOk()
             ->assertSee($user->email);
+    }
+
+    public function test_counter_sign_in_returns_directly_to_the_counter_with_shared_install_metadata(): void
+    {
+        $user = User::factory()->create(['password' => 'synthetic-password-123']);
+
+        $this->get('/login?return_to=/counter')->assertOk()
+            ->assertSessionHas('url.intended', '/counter')
+            ->assertSee('/counter/manifest.webmanifest', false)
+            ->assertSee('viewport-fit=cover', false)
+            ->assertSee('enterkeyhint="next"', false);
+
+        $this->post('/login', ['email' => $user->email, 'password' => 'synthetic-password-123'])
+            ->assertRedirect('/counter');
+        $this->assertAuthenticatedAs($user);
+        $this->get('/account')->assertOk()->assertSee('/counter/manifest.webmanifest', false);
+    }
+
+    public function test_counter_return_hint_accepts_only_the_exact_counter_path(): void
+    {
+        foreach (['https://outside.example.test/counter', '//outside.example.test', '/account', '/counter/other', ['counter']] as $hint) {
+            $this->get('/login?'.http_build_query(['return_to' => $hint]))
+                ->assertOk()->assertSessionMissing('url.intended');
+        }
     }
 
     public function test_invalid_credentials_and_disabled_users_are_rejected(): void
@@ -152,6 +177,24 @@ class AuthenticationTest extends TestCase
             ->assertRedirect('/account');
     }
 
+    public function test_staff_login_skips_the_platform_destination_the_previous_account_used(): void
+    {
+        $staff = User::factory()->create(['password' => 'correct-password-123']);
+        $this->get('/platform')->assertRedirect('/login');
+        $this->post('/login', ['email' => $staff->email, 'password' => 'correct-password-123'])
+            ->assertRedirect('/account');
+        $this->get('/account')->assertOk()->assertSee('You signed in successfully.');
+        $this->get('/platform')->assertForbidden();
+    }
+
+    public function test_platform_login_preserves_an_authorized_platform_destination(): void
+    {
+        $admin = User::factory()->create(['is_platform_admin' => true, 'password' => 'correct-password-123']);
+        $this->get('/platform')->assertRedirect('/login');
+        $this->post('/login', ['email' => $admin->email, 'password' => 'correct-password-123'])
+            ->assertRedirect('/platform');
+    }
+
     public function test_same_origin_intended_url_is_preserved(): void
     {
         $user = User::factory()->create([
@@ -165,6 +208,23 @@ class AuthenticationTest extends TestCase
                 'password' => 'correct-password-123',
             ])
             ->assertRedirect('/account?tab=security');
+    }
+
+    public function test_password_reset_link_cannot_be_poisoned_by_the_request_host(): void
+    {
+        Notification::fake();
+        config()->set('app.url', 'https://repairs.example.test');
+        $user = User::factory()->create(['email' => 'reset-check@example.test']);
+        $this->withHeaders(['Host' => 'attacker.example.test'])
+            ->post('/forgot-password', ['email' => $user->email])->assertRedirect();
+        $this->app['url']->setRequest(Request::create('http://attacker.example.test/forgot-password'));
+        Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification) use ($user): bool {
+            $url = $notification->toMail($user)->actionUrl;
+            $this->assertSame('repairs.example.test', parse_url($url, PHP_URL_HOST));
+            $this->assertSame('https', parse_url($url, PHP_URL_SCHEME));
+
+            return true;
+        });
     }
 
     public function test_password_reset_link_is_sent_through_the_mail_notification(): void

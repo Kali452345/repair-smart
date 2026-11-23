@@ -7,6 +7,7 @@ use Filament\Forms\Components\KeyValue;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 
 class DeviceCatalogForm
@@ -20,6 +21,7 @@ class DeviceCatalogForm
                     ->maxLength(120)
                     ->rule('regex:/^[a-z0-9]+(-[a-z0-9]+)*$/')
                     ->unique(ignoreRecord: true)
+                    ->disabledOn('edit')
                     ->helperText('Immutable lowercase identifier, for example samsung-galaxy-a15.'),
                 Select::make('device_type')
                     ->options([
@@ -55,10 +57,12 @@ class DeviceCatalogForm
                     ])
                     ->required(),
                 TextInput::make('source')
+                    ->required(fn (Get $get): bool => $get('status') === 'published')
                     ->maxLength(500)
                     ->helperText('Where the facts came from: physical device, OEM spec page, or owner verification.'),
                 DateTimePicker::make('verified_at')
-                    ->helperText('When a technician last verified the facts.'),
+                    ->required(fn (Get $get): bool => $get('status') === 'published')
+                    ->helperText('When the source and model variant were checked. Photos are optional.'),
             ]);
     }
 }

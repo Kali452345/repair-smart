@@ -19,6 +19,8 @@ final class SmsIntentRecorder
 {
     public const INTAKE = 'intake';
 
+    public const STATUS_UPDATE = 'status_update';
+
     public const READY_FOR_COLLECTION = 'ready_for_collection';
 
     public const SUPPRESS_COLLECTION_DISABLED = 'collection_sms_disabled';
@@ -79,6 +81,32 @@ final class SmsIntentRecorder
         });
     }
 
+    public function recordStatusUpdate(
+        Repair $repair,
+        RepairStatusEvent $event,
+        ?string $trackingUrl,
+    ): ?SmsOutboxMessage {
+        return $this->tenantContext->run($repair->shop_id, function () use ($repair, $event, $trackingUrl): ?SmsOutboxMessage {
+            if (! $this->canSend($repair)) {
+                return null;
+            }
+
+            $suppressionReason = ($trackingUrl === null || $trackingUrl === '')
+                ? self::SUPPRESS_NO_TRACKING_LINK
+                : null;
+
+            return $this->firstOrCreate(
+                repair: $repair,
+                event: $event,
+                eventKey: self::STATUS_UPDATE.':'.$event->repair_version,
+                trackingUrl: $trackingUrl,
+                suppressionReason: $suppressionReason,
+                eventType: self::STATUS_UPDATE,
+                statusLabel: $event->public_label,
+            );
+        });
+    }
+
     private function canSend(Repair $repair): bool
     {
         return $repair->sms_opt_in && filled($repair->sms_recipient_phone);
@@ -90,7 +118,11 @@ final class SmsIntentRecorder
         string $eventKey,
         ?string $trackingUrl,
         ?string $suppressionReason,
+        ?string $eventType = null,
+        ?string $statusLabel = null,
     ): SmsOutboxMessage {
+        $type = $eventType ?? $eventKey;
+
         $existing = SmsOutboxMessage::query()
             ->where('shop_id', $repair->shop_id)
             ->where('repair_id', $repair->id)
@@ -103,24 +135,27 @@ final class SmsIntentRecorder
 
         $suppressed = $suppressionReason !== null;
 
+        $payload = $suppressed
+            ? ['template_key' => $type]
+            : array_filter([
+                'template_key' => $type,
+                'shop_name' => $repair->shop?->name,
+                'tracking_url' => $trackingUrl,
+                'status_label' => $statusLabel,
+            ], fn ($value): bool => $value !== null && $value !== '');
+
         $message = SmsOutboxMessage::create([
             'shop_id' => $repair->shop_id,
             'branch_id' => $repair->branch_id,
             'repair_id' => $repair->id,
             'repair_status_event_id' => $event->id,
             'event_key' => $eventKey,
-            'event_type' => $eventKey,
+            'event_type' => $type,
             'state' => $suppressed ? SmsDeliveryState::Suppressed : SmsDeliveryState::Pending,
             'attempts' => 0,
             'next_attempt_at' => $suppressed ? null : now(),
             'recipient' => $suppressed ? null : $repair->sms_recipient_phone,
-            'payload' => $suppressed
-                ? ['template_key' => $eventKey]
-                : [
-                    'template_key' => $eventKey,
-                    'shop_name' => $repair->shop?->name,
-                    'tracking_url' => $trackingUrl,
-                ],
+            'payload' => $payload,
             'suppressed_at' => $suppressed ? now() : null,
             'suppression_reason' => $suppressionReason,
         ]);

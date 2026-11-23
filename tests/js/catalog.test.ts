@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogResultsHtml, filterCatalog, selectedCatalogHtml } from '../../resources/counter/catalog';
+import { catalogResultsHtml, filterCatalog, selectedCatalogHtml, catalogModelCodes } from '../../resources/counter/catalog';
 import type { CounterCatalogEntry } from '../../resources/counter/types';
 
 const entries: CounterCatalogEntry[] = [
@@ -10,6 +10,7 @@ const entries: CounterCatalogEntry[] = [
         make: 'Samsung',
         model: 'Galaxy A15',
         variant: '128 GB',
+        aliases: ['SM-A155F'],
         key_specs: { display: '6.5 in', battery: '5000 mAh' },
         image: null,
     },
@@ -31,10 +32,21 @@ const entries: CounterCatalogEntry[] = [
 ];
 
 describe('counter catalog helpers', () => {
+    it('exposes manufacturer codes separately from marketing names and keeps code search available', () => {
+        const phone = { ...entries[0], make: 'TECNO', model: 'CAMON 17', key_specs: { display: 'Reviewed display', battery: 'Reviewed battery', introduced: '2021', 'model codes': 'TECNO CG6 / TECNO CG6j' } };
+        expect(catalogModelCodes(phone)).toEqual(['CG6', 'CG6j']);
+        expect(filterCatalog([phone], 'CG6j')).toEqual([phone]);
+        expect(catalogResultsHtml([phone], 'CG6j', 'ready', null)).toContain('data-catalog-model-codes');
+        expect(catalogResultsHtml([phone], 'CG6j', 'ready', null)).toContain('CG6 / CG6j');
+    });
     it('filters by make, model, variant, and spec text without case sensitivity', () => {
         expect(filterCatalog(entries, 'galaxy').map((entry) => entry.id)).toEqual(['catalog-1']);
         expect(filterCatalog(entries, '128').map((entry) => entry.id)).toEqual(['catalog-1']);
         expect(filterCatalog(entries, '16 GB').map((entry) => entry.id)).toEqual(['catalog-2']);
+        expect(filterCatalog(entries, 'Samsung A15').map((entry) => entry.id)).toEqual(['catalog-1']);
+        expect(filterCatalog(entries, 'sm-a155f').map((entry) => entry.id)).toEqual(['catalog-1']);
+        expect(filterCatalog(entries, 'A15 Samsung').map((entry) => entry.id)).toEqual(['catalog-1']);
+        expect(filterCatalog(entries, 'Samsung missing')).toEqual([]);
         expect(filterCatalog(entries, '')).toHaveLength(2);
     });
 
@@ -55,7 +67,7 @@ describe('counter catalog helpers', () => {
     it('renders loading, empty, error, and selected states', () => {
         expect(catalogResultsHtml([], '', 'loading', null)).toContain('Loading device list');
         expect(catalogResultsHtml([], '', 'ready', null)).toContain('No catalog devices');
-        expect(catalogResultsHtml([], 'missing', 'ready', null)).toContain('No matching catalog device');
+        expect(catalogResultsHtml([], 'missing', 'ready', null)).toContain('No matching saved model');
         expect(catalogResultsHtml([], '', 'error', 'Unavailable offline')).toContain('Unavailable offline');
         expect(selectedCatalogHtml(entries[0])).toContain('Selected catalog device');
         expect(selectedCatalogHtml(null)).toBe('');

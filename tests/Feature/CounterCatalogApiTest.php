@@ -39,6 +39,7 @@ class CounterCatalogApiTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $published->id)
+            ->assertJsonPath('data.0.aliases.0', 'Alias Search')
             ->assertJsonPath('data.0.image.url', route('catalog-images.show', $image))
             ->assertJsonPath('meta.count', 1);
 
@@ -109,6 +110,36 @@ class CounterCatalogApiTest extends TestCase
         $this->getJson('/api/counter/v1/catalog')->assertUnauthorized();
     }
 
+    public function test_pages_and_word_or_model_code_search_reach_entries_beyond_the_first_fifty(): void
+    {
+        $fixtures = TenantFixtures::create();
+        for ($index = 0; $index < 55; $index++) {
+            $this->entry('page-phone-'.$index, DeviceCatalogEntry::STATUS_PUBLISHED, [
+                'make' => 'Samsung',
+                'model' => sprintf('Review %03d', $index),
+                'key_specs' => ['model codes' => 'SM-REVIEW'.$index],
+            ]);
+        }
+        foreach (['Infinix', 'TECNO', 'itel', 'Apple'] as $make) {
+            $this->entry('page-'.strtolower($make), DeviceCatalogEntry::STATUS_PUBLISHED, ['make' => $make]);
+        }
+        $this->actingAs($fixtures->user('alpha_owner'));
+        $first = $this->getJson('/api/counter/v1/catalog?limit=50')->assertOk()
+            ->assertJsonCount(50, 'data')->assertJsonPath('meta.total', 59)->assertJsonPath('meta.has_more', true);
+        $second = $this->getJson('/api/counter/v1/catalog?limit=50&offset=50')->assertOk()
+            ->assertJsonCount(9, 'data')->assertJsonPath('meta.has_more', false)->assertJsonPath('meta.offset', 50);
+        $this->assertCount(5, array_unique(array_column($first->json('data'), 'make')));
+        $this->assertSame([], array_values(array_intersect(array_column($first->json('data'), 'id'), array_column($second->json('data'), 'id'))));
+
+        foreach (['Samsung Review 054', '054 Samsung', 'SM-REVIEW54'] as $term) {
+            $this->getJson('/api/counter/v1/catalog?limit=50&q='.urlencode($term))
+                ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.model', 'Review 054');
+        }
+        $this->getJson('/api/counter/v1/catalog?q=%25')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/counter/v1/catalog?offset=-1')->assertUnprocessable();
+        $this->getJson('/api/counter/v1/catalog?offset=10001')->assertUnprocessable();
+    }
+
     public function test_product_images_are_public_but_board_or_taken_down_images_are_not(): void
     {
         $fixtures = TenantFixtures::create();
@@ -139,6 +170,7 @@ class CounterCatalogApiTest extends TestCase
             'model' => ucfirst(str_replace('-', ' ', $slug)),
             'status' => $status,
             'source' => 'Test fixture',
+            'verified_at' => now(),
         ], $overrides));
     }
 

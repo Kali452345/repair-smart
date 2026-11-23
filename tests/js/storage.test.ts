@@ -364,9 +364,11 @@ describe('counter IndexedDB storage', () => {
             .rejects.toMatchObject({ code: 'SYNC_LEASE_LOST' });
     });
 
-    it('persists the last session and scope across reopen and clears them', async () => {
+    it.each(['owner', 'front_desk', 'technician'] as const)('persists the %s session and scope across reopen and clears them', async (role) => {
         await store.openScope(alphaMain);
-        await store.saveLastSession(sessionFor());
+        const session = sessionFor();
+        session.shops[0].role = role;
+        await store.saveLastSession(session);
         await store.saveLastScope(7, {
             shopSlug: 'alpha-repairs',
             branchId: 'branch-alpha-main',
@@ -378,6 +380,7 @@ describe('counter IndexedDB storage', () => {
 
         expect((await reopened.getLastSession())?.user.id).toBe(7);
         expect((await reopened.getLastSession())?.csrf_token).toBe('csrf-token');
+        expect((await reopened.getLastSession())?.shops[0].role).toBe(role);
         expect((await reopened.getLastSession())?.shops[0].branches[0].id).toBe('branch-alpha-main');
         expect(await reopened.getLastScope(7)).toEqual({
             shopSlug: 'alpha-repairs',

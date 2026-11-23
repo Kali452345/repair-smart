@@ -7,8 +7,12 @@
  */
 
 use App\Catalog\CatalogImageProcessor;
+use App\Enums\MembershipRole;
 use App\Models\DeviceCatalogEntry;
+use App\Models\MembershipBranchGrant;
 use App\Models\RepairStatus;
+use App\Models\ShopMembership;
+use App\Models\User;
 use App\Repairs\CreateRepair;
 use App\Repairs\IntakeValidator;
 use App\Tenancy\TenantContext;
@@ -50,6 +54,9 @@ app(TenantContext::class)->run($fixtures->shop('alpha')->id, function (): void {
 });
 
 $owner = $fixtures->user('alpha_owner');
+$technician = User::factory()->create(['name' => 'Alpha Technician', 'email' => 'technician@example.test', 'password' => $password, 'enabled' => true, 'email_verified_at' => now()]);
+$technicianMembership = ShopMembership::create(['shop_id' => $fixtures->shop('alpha')->id, 'user_id' => $technician->id, 'role' => MembershipRole::Technician, 'enabled' => true]);
+MembershipBranchGrant::create(['shop_id' => $fixtures->shop('alpha')->id, 'membership_id' => $technicianMembership->id, 'branch_id' => $fixtures->branch('alpha_main')->id, 'enabled' => true]);
 $intake = app(IntakeValidator::class)->validate(
     shop: $fixtures->shop('alpha'),
     branch: $fixtures->branch('alpha_main'),
@@ -78,6 +85,7 @@ $metadata = [
     'alpha_annex' => $fixtures->branch('alpha_annex')->id,
     'beta_main' => $fixtures->branch('beta_main')->id,
     'owner' => $fixtures->user('alpha_owner')->email,
+    'technician' => $technician->email,
     'beta_owner' => $fixtures->user('beta_owner')->email,
     'main_desk' => $fixtures->user('alpha_main_desk')->email,
     'multi_shop_desk' => $fixtures->user('multi_shop_desk')->email,
@@ -112,6 +120,29 @@ app(CatalogImageProcessor::class)->store(
 );
 @unlink($imagePath);
 $catalog->update(['status' => DeviceCatalogEntry::STATUS_PUBLISHED]);
+
+$references = json_decode(file_get_contents(__DIR__.'/../../database/catalog/phone-focus/catalog.json'), true, flags: JSON_THROW_ON_ERROR);
+$camon = collect($references['entries'])->firstWhere('slug', 'tecno-camon-17');
+DeviceCatalogEntry::create([
+    'slug' => $camon['slug'], 'device_type' => $camon['device_type'], 'make' => $camon['make'], 'model' => $camon['model'],
+    'aliases' => $camon['aliases'], 'key_specs' => $camon['key_specs'], 'source' => $camon['source'],
+    'verified_at' => $camon['verified_at'], 'status' => DeviceCatalogEntry::STATUS_PUBLISHED,
+]);
+
+// Synthetic reference rows only in the guarded browser-test database. More
+// than 50 records prove that online search/paging can reach the whole catalog.
+foreach (range(1, 55) as $number) {
+    DeviceCatalogEntry::create([
+        'slug' => 'e2e-infinix-'.str_pad((string) $number, 3, '0', STR_PAD_LEFT),
+        'device_type' => 'phone',
+        'make' => 'Infinix',
+        'model' => sprintf('E2E Review %03d', $number),
+        'aliases' => ['TESTCODE'.$number],
+        'status' => DeviceCatalogEntry::STATUS_PUBLISHED,
+        'source' => 'Synthetic E2E fixture',
+        'verified_at' => now(),
+    ]);
+}
 
 $path = __DIR__.'/../../storage/framework/testing/e2e-fixtures.json';
 

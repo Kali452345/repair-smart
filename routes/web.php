@@ -2,11 +2,11 @@
 
 use App\Http\Controllers\CatalogImageController;
 use App\Http\Controllers\CatalogImagePreviewController;
-use App\Http\Controllers\CounterReleaseController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\PublicLogoController;
 use App\Http\Controllers\PublicShopController;
 use App\Http\Controllers\PublicTrackingController;
+use App\Http\Controllers\RepairLabelController;
 use App\Http\Middleware\ProtectInvitationResponse;
 use App\Http\Middleware\ProtectPublicPageResponse;
 use App\Http\Middleware\ProtectTrackingResponse;
@@ -18,30 +18,27 @@ Route::get('/', function () {
     return view('public.home');
 });
 
-Route::get('/counter/sw.js', function () {
-    return response(file_get_contents(resource_path('counter/sw.js')), 200, [
-        'Content-Type' => 'application/javascript; charset=UTF-8',
-        'Cache-Control' => 'no-cache',
-        'Service-Worker-Allowed' => '/counter',
-    ]);
-})->name('counter.service-worker');
-
-Route::get('/counter/release.json', CounterReleaseController::class)->name('counter.release');
-
-Route::get('/counter/manifest.webmanifest', function () {
-    return response(file_get_contents(public_path('pwa/manifest.webmanifest')), 200, [
-        'Content-Type' => 'application/manifest+json',
-        'Cache-Control' => 'public, max-age=3600',
-    ]);
-})->name('counter.manifest');
-
-Route::view('/counter', 'counter.shell')->name('counter.shell');
+Route::get('/counter/shops/{shopSlug}/branches/{branchId}/repairs/{repairId}/label', RepairLabelController::class)
+    ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')->whereUuid('branchId')->whereUuid('repairId')
+    ->middleware(['auth', ProtectTrackingResponse::class, 'throttle:120,1'])->name('repairs.label');
 
 Route::get('/s/{shopSlug}/t/{token}', PublicTrackingController::class)
     ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')
     ->where('token', '[A-Za-z0-9_-]{32}')
     ->middleware([ProtectTrackingResponse::class, 'throttle:public-tracking'])
     ->name('public.tracking');
+
+Route::get('/s/{shopSlug}/q/{token}', PublicTrackingController::class)
+    ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')
+    ->where('token', '[A-Za-z0-9_-]{32}')
+    ->middleware([ProtectTrackingResponse::class, 'throttle:public-tracking'])
+    ->name('public.quote');
+
+Route::post('/s/{shopSlug}/q/{token}', PublicTrackingController::class)
+    ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')
+    ->where('token', '[A-Za-z0-9_-]{32}')
+    ->middleware([ProtectTrackingResponse::class, 'throttle:12,1'])
+    ->name('public.quote.respond');
 
 Route::get('/s/{shopSlug}', PublicShopController::class)
     ->where('shopSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')

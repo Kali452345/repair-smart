@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Repair;
 use App\Models\RepairStatus;
 use App\Models\RepairStatusEvent;
+use App\Models\RepairUnlock;
 use App\Models\User;
 use App\Sms\SmsIntentRecorder;
 use App\Tenancy\TenantContext;
@@ -100,6 +101,10 @@ final class ChangeRepairStatus
                 $locked->version++;
                 $locked->save();
 
+                if ($newStatus === 'collected') {
+                    RepairUnlock::where('shop_id', $repair->shop_id)->whereKey($locked->id)->delete();
+                }
+
                 $event = RepairStatusEvent::create([
                     'shop_id' => $repair->shop_id,
                     'branch_id' => $repair->branch_id,
@@ -122,16 +127,22 @@ final class ChangeRepairStatus
                     summary: 'Changed a repair status.',
                 );
 
-                $this->changeLog->append(
-                    $locked,
-                    $newStatus === 'collected' ? 'removal' : 'upsert',
-                );
+                // Collected repairs stay in the branch feed as read-only history.
+                $this->changeLog->append($locked, 'upsert');
+
+                $trackingUrl = $this->trackingTokens->currentUrl($locked);
 
                 if ($newStatus === 'ready') {
                     $this->smsIntents->recordReady(
                         repair: $locked,
                         event: $event,
-                        trackingUrl: $this->trackingTokens->currentUrl($locked),
+                        trackingUrl: $trackingUrl,
+                    );
+                } else {
+                    $this->smsIntents->recordStatusUpdate(
+                        repair: $locked,
+                        event: $event,
+                        trackingUrl: $trackingUrl,
                     );
                 }
 

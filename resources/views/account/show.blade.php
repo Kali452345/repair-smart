@@ -8,6 +8,10 @@
         You are signed in to Repair Smart.
     </p>
 
+    @if (session('account_destination_notice'))
+        <p role="status" class="mt-3 rounded-md border border-teal-100 bg-teal-50 p-3 text-sm text-teal-900">{{ session('account_destination_notice') }}</p>
+    @endif
+
     <dl class="mt-6 space-y-3 text-sm">
         <div>
             <dt class="font-medium text-stone-500">Name</dt>
@@ -20,6 +24,8 @@
     </dl>
 
     <div class="mt-8 space-y-3">
+        <a href="{{ url('/counter') }}" class="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-stone-900 px-5 text-sm font-semibold text-white transition hover:bg-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2">Open repair counter</a>
+        <p class="text-sm text-stone-600">Open your assigned shops, branches and repair tools.</p>
         @if (auth()->user()->is_platform_admin)
             <a
                 href="{{ route('filament.platform.pages.settings') }}"

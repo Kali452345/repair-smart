@@ -2,6 +2,7 @@
 
 namespace App\Filament\Platform\Resources\CatalogImages\Schemas;
 
+use App\Models\DeviceCatalogEntry;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -15,7 +16,8 @@ class CatalogImageForm
             Select::make('catalog_entry_id')
                 ->label('Device')
                 ->relationship('entry', 'model')
-                ->searchable()
+                ->getOptionLabelFromRecordUsing(fn (DeviceCatalogEntry $record): string => trim($record->make.' '.$record->model.($record->variant ? " ({$record->variant})" : '')))
+                ->searchable(['make', 'model', 'variant'])
                 ->preload()
                 ->required(),
             Select::make('kind')

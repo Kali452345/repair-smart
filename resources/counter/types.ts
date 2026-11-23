@@ -15,7 +15,7 @@ export interface ShopChoice {
     id: string;
     slug: string;
     name: string;
-    role: 'owner' | 'front_desk';
+    role: 'owner' | 'front_desk' | 'technician';
     branches: BranchChoice[];
 }
 
@@ -77,6 +77,7 @@ export interface CounterCatalogEntry {
     make: string;
     model: string;
     variant: string | null;
+    aliases?: string[];
     key_specs: Record<string, unknown>;
     image: CounterCatalogImage | null;
 }
@@ -86,6 +87,9 @@ export interface CounterCatalogResponse {
     meta: {
         count: number;
         limit: number;
+        offset?: number;
+        total?: number;
+        has_more?: boolean;
     };
 }
 
@@ -96,7 +100,7 @@ export interface IntakeCommandPayload {
     expected_version: null;
     data: {
         customer: { id: string } | { name: string; phone: string | null };
-        device: { id: string } | { type: string; brand: string; model: string; lock_state: string; catalog_device_id?: string };
+        device: { id: string } | { type: string; brand: string; model: string; model_code?: string; lock_state: string; catalog_device_id?: string };
         complaint: string;
         condition_note: string | null;
         sms_opt_in: boolean;
@@ -121,17 +125,20 @@ export interface RepairDetail {
         type: string | null;
         make: string | null;
         model: string | null;
+        model_code?: string | null;
         lock_state: string | null;
     };
     customer: {
         name: string | null;
         phone: string | null;
-    };
+    } | null;
     complaint: string | null;
     condition_note: string | null;
-    sms_opt_in: boolean;
+    sms_opt_in: boolean | null;
     allowed_transitions: string[];
     latest_event: RepairStatusEventView | null;
+    history?: RepairStatusEventView[];
+    unlock?: { kind: string; expires_at: string } | null;
     updated_at: string | null;
 }
 
@@ -186,6 +193,8 @@ export interface ActiveScope {
 
 export type CounterStatus = 'loading' | 'unauthenticated' | 'no_membership' | 'ready' | 'error';
 
+export type QueueView = 'active' | 'collected' | 'all';
+
 export interface CounterState {
     status: CounterStatus;
     user: SessionUser | null;
@@ -196,8 +205,9 @@ export interface CounterState {
     error: string | null;
     queueSearch: string;
     queueStatus: string;
+    queueView: QueueView;
     notice: string | null;
-    screen: 'queue' | 'intake' | 'detail';
+    screen: 'queue' | 'intake' | 'detail' | 'visit' | 'technician';
     intakeSubmitting: boolean;
     detail: RepairDetail | null;
     detailLoading: boolean;
@@ -220,8 +230,14 @@ export interface CounterState {
     catalog: CounterCatalogEntry[];
     catalogStatus: 'idle' | 'loading' | 'ready' | 'error';
     catalogError: string | null;
+    catalogRemoteQuery: string;
+    catalogRemoteType: 'phone' | 'laptop' | null;
+    catalogOffset: number;
+    catalogTotal: number | null;
+    catalogHasMore: boolean;
     intakeCatalogQuery: string;
     intakeCatalogId: string | null;
+    intakeCatalogEntry: CounterCatalogEntry | null;
     authPaused: boolean;
     syncPaused: boolean;
 }
@@ -237,6 +253,7 @@ export function createInitialState(): CounterState {
         error: null,
         queueSearch: '',
         queueStatus: 'all',
+        queueView: 'active',
         notice: null,
         screen: 'queue',
         intakeSubmitting: false,
@@ -261,8 +278,14 @@ export function createInitialState(): CounterState {
         catalog: [],
         catalogStatus: 'idle',
         catalogError: null,
+        catalogRemoteQuery: '',
+        catalogRemoteType: null,
+        catalogOffset: 0,
+        catalogTotal: null,
+        catalogHasMore: false,
         intakeCatalogQuery: '',
         intakeCatalogId: null,
+        intakeCatalogEntry: null,
         authPaused: false,
         syncPaused: false,
     };

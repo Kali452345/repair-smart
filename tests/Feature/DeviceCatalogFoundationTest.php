@@ -9,12 +9,34 @@ use App\Models\DeviceCatalogEntry;
 use App\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\Support\TenantFixtures;
 use Tests\TestCase;
 
 class DeviceCatalogFoundationTest extends TestCase
 {
     use DatabaseTransactions;
+
+    public function test_direct_model_writes_cannot_publish_unverified_data(): void
+    {
+        $entry = DeviceCatalogEntry::create([
+            'slug' => 'unverified-direct',
+            'device_type' => 'phone',
+            'make' => 'Example',
+            'model' => 'Unverified',
+            'status' => DeviceCatalogEntry::STATUS_DRAFT,
+        ]);
+
+        try {
+            $entry->update(['status' => DeviceCatalogEntry::STATUS_PUBLISHED]);
+            $this->fail('Unverified publication must fail.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('source', $exception->errors());
+            $this->assertArrayHasKey('verified_at', $exception->errors());
+        }
+
+        $this->assertSame(DeviceCatalogEntry::STATUS_DRAFT, $entry->fresh()->status);
+    }
 
     public function test_catalog_is_global_and_device_text_snapshot_is_not_rewritten(): void
     {
@@ -95,6 +117,8 @@ class DeviceCatalogFoundationTest extends TestCase
             'make' => 'Example',
             'model' => 'Delete Demo',
             'status' => DeviceCatalogEntry::STATUS_PUBLISHED,
+            'source' => 'Test fixture',
+            'verified_at' => now(),
         ]);
 
         $device = app(TenantContext::class)->run($shop->id, function () use ($shop, $entry): Device {
